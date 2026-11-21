@@ -1,4 +1,4 @@
-import { Check, Code, Copy, Mic, Pencil, Plus, RotateCcw, Rss, Trash2 } from 'lucide-react';
+import { Check, Code, Copy, Mic, Pencil, Play, Plus, RotateCcw, Rss, Trash2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { PlanLink, type PlanRef } from '../components/PlanLink';
@@ -23,6 +23,8 @@ export function PodcastPage() {
   const { data: integrations } = useApi<Integrations>('/api/integrations');
   const [editing, setEditing] = useState<Podcast | null>(null);
   const [embedding, setEmbedding] = useState(false);
+  // Nur die gewählte Episode bekommt einen Player: Hunderte <audio>-Elemente machen Safari sehr langsam
+  const [playing, setPlaying] = useState<string | null>(null);
   const [message, setMessage] = useState<{ kind: 'success' | 'warning'; text: string } | null>(null);
 
   // Solange Podcasts verarbeitet werden, regelmässig aktualisieren
@@ -100,14 +102,22 @@ export function PodcastPage() {
               <tbody>
                 {data.map((p) => (
                   <tr key={p.id}>
-                    <td style={{ width: 64 }}>{p.imageUrl && <img src={p.imageUrl} alt="" style={{ width: 52, height: 52, objectFit: 'cover', borderRadius: 6 }} />}</td>
+                    <td style={{ width: 64 }}>{p.imageUrl && <img src={p.imageUrl} alt="" loading="lazy" decoding="async" width={52} height={52} style={{ objectFit: 'cover', borderRadius: 6 }} />}</td>
                     <td>
                       <div className="cell-title">{p.title}</div>
                       <div className="cell-sub">
                         {[p.speaker, p.scripture, fmtDate(p.publishedAt ?? p.createdAt), p.fileSize ? fmtBytes(p.fileSize) : null].filter(Boolean).join(' · ')}
                       </div>
                       <div className="cell-sub">{p.planTitle ? `Plan: ${p.planTitle}` : p.imported ? 'Importiert, kein Plan verknüpft' : 'Kein Plan verknüpft'}</div>
-                      {p.status === 'published' && p.audioUrl && <audio controls preload="none" src={p.audioUrl} style={{ display: 'block', marginTop: 6, height: 32, maxWidth: 320 }} />}
+                      {p.status === 'published' &&
+                        p.audioUrl &&
+                        (playing === p.id ? (
+                          <audio controls autoPlay src={p.audioUrl} style={{ display: 'block', marginTop: 6, height: 32, maxWidth: 320 }} />
+                        ) : (
+                          <Button size="small" variant="ghost" icon={Play} onClick={() => setPlaying(p.id)} style={{ marginTop: 4 }}>
+                            Anhören
+                          </Button>
+                        ))}
                       {p.error && <div style={{ color: 'var(--danger)', fontSize: '0.82rem', whiteSpace: 'pre-wrap' }}>{p.error}</div>}
                     </td>
                     <td>
