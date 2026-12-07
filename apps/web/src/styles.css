@@ -170,7 +170,7 @@ svg.lucide { flex-shrink: 0; }
 .field { display: flex; flex-direction: column; gap: 6px; }
 .field > label, .label { font-weight: 600; font-size: 0.84rem; color: var(--text-2); }
 .field .hint { font-size: 0.8rem; color: var(--muted); }
-input[type='text'], input[type='number'], input[type='password'], input[type='email'], input[type='datetime-local'], input[type='date'], input[type='search'], input:not([type]), select, textarea {
+input[type='text'], input[type='number'], input[type='password'], input[type='email'], input[type='datetime-local'], input[type='date'], input[type='time'], input[type='search'], input:not([type]), select, textarea {
   font: inherit; font-size: 0.92rem; color: var(--text); background: var(--surface); border: 1px solid var(--border-strong); border-radius: var(--radius-sm); padding: 0 11px; height: 36px; width: 100%; transition: border-color 0.12s, box-shadow 0.12s;
 }
 select { padding-right: 28px; }
