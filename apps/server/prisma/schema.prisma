@@ -343,20 +343,31 @@ model Article {
   createdById     String?
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
+  /// Teil eines anderen Artikels (z.B. Case einer Stagebox). Nur eine Ebene.
+  parentId        String?
+  parent          Article?  @relation("ArticleParts", fields: [parentId], references: [id], onDelete: SetNull)
+  parts           Article[] @relation("ArticleParts")
 
-  files   ArticleFile[]
-  reports DefectReport[]
+  /// Produktbilder
+  files     ArticleFile[]
+  /// Quittungen/Dateien (eine Datei kann zu mehreren Artikeln gehören)
+  fileLinks ArticleFileLink[]
+  reports   DefectReport[]
 
   @@index([tenantId, category])
+  @@index([parentId])
 }
 
-/// Dateien zu einem Artikel (z.B. Quittung für Garantiefälle), in der Datenbank gespeichert
+/// Dateien zum Material, in der Datenbank gespeichert. Produktbilder hängen direkt am Artikel (articleId),
+/// Quittungen über ArticleFileLink an einem oder mehreren Artikeln (eine Quittung für mehrere Artikel).
 model ArticleFile {
   id          String   @id @default(cuid())
   tenantId    String
   tenant      Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  articleId   String
-  article     Article  @relation(fields: [articleId], references: [id], onDelete: Cascade)
+  /// Nur bei Bildern
+  articleId   String?
+  article     Article? @relation(fields: [articleId], references: [id], onDelete: Cascade)
+  links       ArticleFileLink[]
   /// receipt | other
   kind        String   @default("receipt")
   fileName    String   @db.VarChar(255)
@@ -366,6 +377,17 @@ model ArticleFile {
   createdById String?
   createdAt   DateTime @default(now())
 
+  @@index([articleId])
+}
+
+/// Verknüpfung Quittung ↔ Artikel
+model ArticleFileLink {
+  fileId    String
+  file      ArticleFile @relation(fields: [fileId], references: [id], onDelete: Cascade)
+  articleId String
+  article   Article     @relation(fields: [articleId], references: [id], onDelete: Cascade)
+
+  @@id([fileId, articleId])
   @@index([articleId])
 }
 

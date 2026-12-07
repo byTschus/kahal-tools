@@ -1,4 +1,4 @@
-import { AlertTriangle, Download, ExternalLink, FileText, Link2, Package, Plus, Search, Trash2, Upload, Wand2 } from 'lucide-react';
+import { AlertTriangle, Boxes, Download, ExternalLink, FileText, Link2, Package, Paperclip, Plus, Search, Trash2, Unlink, Upload, Wand2 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { CopyField } from '../components/CopyField';
@@ -30,6 +30,7 @@ export interface Article {
   warrantyUntil: string | null;
   status: ArticleStatus;
   notes: string | null;
+  parentId: string | null;
   fileCount?: number;
   openReports?: number;
 }
@@ -41,6 +42,8 @@ interface ArticleFile {
   mimeType: string;
   size: number;
   createdAt: string;
+  /** Artikel, zu denen die Datei gehört */
+  articles: { id: string; name: string }[];
 }
 
 interface DefectReport {
@@ -59,6 +62,8 @@ interface DefectReport {
 interface ArticleDetail extends Article {
   files: ArticleFile[];
   reports: DefectReport[];
+  parts: Article[];
+  parent: { id: string; name: string } | null;
   reportUrl: string;
 }
 
@@ -89,15 +94,30 @@ const REPORT_STATUS: Record<ReportStatus, { label: string; color?: 'green' | 're
 
 const fmtMoney = (v: number | null, currency: string) =>
   v == null ? '–' : `${currency} ${v.toLocaleString('de-CH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-/** "12 Artikel · Neuwert CHF 4'300.00" (Neupreis, sonst Kaufpreis, mal Anzahl) */
-function summary(list: Article[]) {
+/** Summe pro Währung (Neupreis bzw. Kaufpreis, mal Anzahl) */
+function totals(list: Article[], price: (a: Article) => number | null) {
   const byCurrency = new Map<string, number>();
   for (const a of list) {
-    const price = a.newPrice ?? a.purchasePrice;
-    if (price != null) byCurrency.set(a.currency, (byCurrency.get(a.currency) ?? 0) + price * Math.max(1, a.quantity));
+    const v = price(a);
+    if (v != null) byCurrency.set(a.currency, (byCurrency.get(a.currency) ?? 0) + v * Math.max(1, a.quantity));
   }
-  const values = [...byCurrency].map(([c, v]) => fmtMoney(v, c)).join(' + ');
+  return [...byCurrency].map(([c, v]) => fmtMoney(v, c)).join(' + ');
+}
+
+/** "12 Artikel · Neuwert CHF 4'300.00" (Neupreis, sonst Kaufpreis; Bestandteile eingerechnet) */
+function summary(list: Article[], partsOf: (id: string) => Article[]) {
+  const values = totals(
+    list.flatMap((a) => [a, ...partsOf(a.id)]),
+    (a) => a.newPrice ?? a.purchasePrice,
+  );
   return `${list.length} Artikel${values ? ` · Neuwert ${values}` : ''}`;
+}
+
+/** Bestandteile nach Hauptartikel */
+function groupParts(articles: Article[] | undefined) {
+  const map = new Map<string, Article[]>();
+  for (const a of articles ?? []) if (a.parentId) map.set(a.parentId, [...(map.get(a.parentId) ?? []), a]);
+  return (id: string) => map.get(id) ?? [];
 }
 
 /** Externe Bilder über den Server laden (Bild-CDNs sperren Abrufe aus dem Browser oft) */
@@ -136,7 +156,7 @@ export function MaterialPage() {
       <Tabs
         variant="underline"
         tabs={[
-          { key: 'articles', label: `Artikel${articles ? ` (${articles.length})` : ''}` },
+          { key: 'articles', label: `Artikel${articles ? ` (${articles.filter((a) => !a.parentId).length})` : ''}` },
           { key: 'reports', label: openCount ? `Meldungen (${openCount} offen)` : 'Meldungen' },
         ]}
         value={tab}
@@ -149,9 +169,11 @@ export function MaterialPage() {
       )}
       {editing && (
         <ArticleModal
-          id={editing === 'new' ? null : editing}
-          categories={[...new Set((articles ?? []).map((a) => a.category).filter((c): c is string => Boolean(c)))].sort()}
-          locations={[...new Set((articles ?? []).map((a) => a.location).filter((c): c is string => Boolean(c)))].sort()}
+          key={editing}
+          id={editing.startsWith('new') ? null : editing}
+          initialParentId={editing.startsWith('new:') ? editing.slice(4) : null}
+          articles={articles ?? []}
+          onOpen={setEditing}
           onClose={close}
           onSaved={(id) => {
             refresh();
@@ -172,12 +194,16 @@ function ArticleList({ articles, loading, error, onOpen }: { articles?: Article[
   const [category, setCategory] = useState('');
   const [status, setStatus] = useState<'' | ArticleStatus | 'active'>('active');
   const categories = useMemo(() => [...new Set((articles ?? []).map((a) => a.category ?? ''))].sort(), [articles]);
+  const partsOf = useMemo(() => groupParts(articles), [articles]);
 
+  const q = query.trim().toLowerCase();
+  const matches = (a: Article) => [a.name, a.brand, a.model, a.category, a.location, a.serialNumber, a.inventoryNumber].some((v) => v?.toLowerCase().includes(q));
+  // Bestandteile erscheinen beim Hauptartikel; die Suche findet auch sie
   const list = (articles ?? []).filter((a) => {
+    if (a.parentId) return false;
     if (category && (a.category ?? '') !== category) return false;
     if (status === 'active' ? a.status === 'retired' : status && a.status !== status) return false;
-    const q = query.trim().toLowerCase();
-    return !q || [a.name, a.brand, a.model, a.category, a.location, a.serialNumber, a.inventoryNumber].some((v) => v?.toLowerCase().includes(q));
+    return !q || matches(a) || partsOf(a.id).some(matches);
   });
 
   if (error) return <Alert>{error}</Alert>;
@@ -231,6 +257,7 @@ function ArticleList({ articles, loading, error, onOpen }: { articles?: Article[
           <tbody>
             {list.map((a) => {
               const expired = a.warrantyUntil && new Date(a.warrantyUntil) < new Date();
+              const parts = partsOf(a.id);
               return (
                 <tr key={a.id} className="clickable" onClick={() => onOpen(a.id)}>
                   <td>{a.imageUrl ? <img className="thumb square" src={imageSrc(a.imageUrl)} alt="" loading="lazy" /> : <div className="thumb square placeholder"><Package size={18} /></div>}</td>
@@ -240,12 +267,18 @@ function ArticleList({ articles, loading, error, onOpen }: { articles?: Article[
                       {a.quantity > 1 && <span className="muted"> × {a.quantity}</span>}
                     </div>
                     <div className="cell-sub">{[[a.brand, a.model].filter(Boolean).join(' '), a.inventoryNumber && `#${a.inventoryNumber}`].filter(Boolean).join(' · ')}</div>
+                    {parts.length > 0 && (
+                      <div className="cell-sub">
+                        <Boxes size={13} style={{ verticalAlign: -2, marginRight: 4 }} />
+                        mit {parts.map((p) => p.name).join(', ')}
+                      </div>
+                    )}
                   </td>
                   <td>{a.category ?? '–'}</td>
                   <td>{a.location ?? '–'}</td>
                   <td style={{ whiteSpace: 'nowrap', color: expired ? 'var(--muted)' : undefined }}>
                     {dateOnly(a.warrantyUntil)}
-                    {a.fileCount ? <FileText size={14} style={{ marginLeft: 6, verticalAlign: -2 }} aria-label="Quittung vorhanden" /> : null}
+                    {a.fileCount || parts.some((p) => p.fileCount) ? <FileText size={14} style={{ marginLeft: 6, verticalAlign: -2 }} aria-label="Quittung vorhanden" /> : null}
                   </td>
                   <td>
                     <Badge color={ARTICLE_STATUS[a.status].color}>{ARTICLE_STATUS[a.status].label}</Badge>
@@ -263,13 +296,14 @@ function ArticleList({ articles, loading, error, onOpen }: { articles?: Article[
           </tbody>
         </table>
         {!list.length && <p className="muted">Keine Artikel gefunden.</p>}
-        {list.length > 0 && <p className="muted" style={{ marginTop: 10 }}>{summary(list)}</p>}
+        {list.length > 0 && <p className="muted" style={{ marginTop: 10 }}>{summary(list, partsOf)}</p>}
       </div>
     </Card>
   );
 }
 
-type FormState = Omit<Article, 'id' | 'fileCount' | 'openReports' | 'purchasePrice' | 'newPrice' | 'quantity'> & {
+type FormState = Omit<Article, 'id' | 'fileCount' | 'openReports' | 'purchasePrice' | 'newPrice' | 'quantity' | 'parentId'> & {
+  parentId: string;
   purchasePrice: string;
   newPrice: string;
   quantity: string;
@@ -294,6 +328,7 @@ const EMPTY: FormState = {
   warrantyUntil: '',
   status: 'ok',
   notes: '',
+  parentId: '',
 };
 
 const toForm = (a: Article): FormState => ({
@@ -308,22 +343,36 @@ const toForm = (a: Article): FormState => ({
 
 function ArticleModal({
   id,
-  categories,
-  locations,
+  initialParentId,
+  articles,
+  onOpen,
   onClose,
   onSaved,
   onDeleted,
 }: {
   id: string | null;
-  categories: string[];
-  locations: string[];
+  /** Neuer Bestandteil eines Artikels */
+  initialParentId: string | null;
+  articles: Article[];
+  onOpen: (id: string) => void;
   onClose: () => void;
   onSaved: (id: string) => void;
   onDeleted: () => void;
 }) {
   const can = useCan();
   const { data: detail, reload, error: loadError } = useApi<ArticleDetail>(id ? `/api/material/articles/${id}` : null);
-  const [form, setForm] = useState<FormState>(EMPTY);
+  const parentArticle = articles.find((a) => a.id === initialParentId);
+  // Neuer Bestandteil: Standort, Kategorie usw. vom Hauptartikel übernehmen
+  const [form, setForm] = useState<FormState>(() =>
+    parentArticle
+      ? { ...EMPTY, parentId: parentArticle.id, category: parentArticle.category ?? '', location: parentArticle.location ?? '', purchaseDate: parentArticle.purchaseDate?.slice(0, 10) ?? '', currency: parentArticle.currency }
+      : EMPTY,
+  );
+  const categories = useMemo(() => [...new Set(articles.map((a) => a.category).filter((c): c is string => Boolean(c)))].sort(), [articles]);
+  const locations = useMemo(() => [...new Set(articles.map((a) => a.location).filter((c): c is string => Boolean(c)))].sort(), [articles]);
+  const hasParts = Boolean(detail?.parts.length);
+  /** Mögliche Hauptartikel: keine Bestandteile, nicht der Artikel selbst */
+  const parentOptions = articles.filter((a) => !a.parentId && a.id !== id).sort((a, b) => a.name.localeCompare(b.name));
   const [link, setLink] = useState('');
   const [metaInfo, setMetaInfo] = useState<string | null>(null);
   const save = useAction();
@@ -374,6 +423,7 @@ function ArticleModal({
       newPrice: form.newPrice === '' ? null : Number(form.newPrice),
       purchaseDate: form.purchaseDate || null,
       warrantyUntil: form.warrantyUntil || null,
+      parentId: form.parentId || null,
     };
     const res = await save.run(() => (id ? api.patch<Article>(`/api/material/articles/${id}`, body) : api.post<Article>('/api/material/articles', body)));
     if (!res) return;
@@ -398,7 +448,9 @@ function ArticleModal({
         <div className="row between" style={{ width: '100%' }}>
           <div>
             {id && can('material', 'delete') && (
-              <ConfirmButton question="Artikel mit Quittungen und Meldungen löschen?" onConfirm={async () => (await api.del(`/api/material/articles/${id}`), onDeleted())}>
+              <ConfirmButton
+                question={`Artikel mit Meldungen löschen?${hasParts ? ' Die Bestandteile bleiben als eigene Artikel erhalten.' : ''} Quittungen, die zu keinem anderen Artikel gehören, werden ebenfalls gelöscht.`}
+                onConfirm={async () => (await api.del(`/api/material/articles/${id}`), onDeleted())}>
                 Löschen
               </ConfirmButton>
             )}
@@ -416,6 +468,19 @@ function ArticleModal({
     >
       <div className="stack">
         <Alert>{loadError?.message ?? save.error}</Alert>
+        {(detail?.parent || (!id && parentArticle)) && (
+          <Alert kind="info">
+            Bestandteil von{' '}
+            {detail?.parent ? (
+              <button className="link-button" onClick={() => onOpen(detail.parent!.id)}>
+                {detail.parent.name}
+              </button>
+            ) : (
+              <b>{parentArticle!.name}</b>
+            )}
+            . Erscheint in der Materialliste beim Hauptartikel.
+          </Alert>
+        )}
         {editable && (
           <Field label="Link zum Artikel (Shop oder Hersteller)" hint="Bild, Beschreibung, Kategorie, Marke und Neupreis werden von der Seite übernommen, soweit vorhanden.">
             <div className="row" style={{ flexWrap: 'nowrap' }}>
@@ -506,6 +571,16 @@ function ArticleModal({
           <Field label="Garantie bis">
             <input type="date" value={form.warrantyUntil ?? ''} onChange={(e) => set('warrantyUntil', e.target.value)} disabled={!editable} />
           </Field>
+          <Field label="Teil von" hint={hasParts ? 'Hat eigene Bestandteile und kann deshalb nicht Teil eines anderen sein.' : 'Z.B. Case einer Stagebox: erscheint als ein Artikel.'}>
+            <select value={form.parentId} onChange={(e) => set('parentId', e.target.value)} disabled={!editable || hasParts}>
+              <option value="">– eigenständiger Artikel –</option>
+              {parentOptions.map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.name}
+                </option>
+              ))}
+            </select>
+          </Field>
           <Field label="Bild (URL)">
             <input type="text" value={form.imageUrl ?? ''} onChange={(e) => set('imageUrl', e.target.value)} disabled={!editable} />
           </Field>
@@ -526,9 +601,10 @@ function ArticleModal({
         <Field label="Notizen (intern)">
           <textarea className="prose" rows={2} value={form.notes ?? ''} onChange={(e) => set('notes', e.target.value)} disabled={!editable} />
         </Field>
-        {!id && <p className="muted">Quittungen können nach dem Erstellen hinterlegt werden.</p>}
+        {!id && <p className="muted">Quittungen und Bestandteile können nach dem Erstellen hinterlegt werden.</p>}
         {id && detail && (
           <>
+            {!detail.parentId && <PartsSection article={detail} articles={articles} onOpen={onOpen} onChanged={() => (reload(), onSaved(detail.id))} />}
             <FilesSection article={detail} onChanged={reload} />
             <ReportsSection article={detail} onChanged={reload} />
           </>
@@ -538,10 +614,77 @@ function ArticleModal({
   );
 }
 
+function PartsSection({ article, articles, onOpen, onChanged }: { article: ArticleDetail; articles: Article[]; onOpen: (id: string) => void; onChanged: () => void }) {
+  const can = useCan();
+  const action = useAction();
+  const all = [article, ...article.parts];
+  // Eigenständige Artikel ohne eigene Bestandteile können hinzugefügt werden
+  const candidates = articles.filter((a) => !a.parentId && a.id !== article.id && !articles.some((b) => b.parentId === a.id)).sort((a, b) => a.name.localeCompare(b.name));
+  const setParent = (id: string, parentId: string | null) =>
+    action.run(async () => {
+      await api.patch(`/api/material/articles/${id}`, { parentId });
+      onChanged();
+    });
+
+  if (!article.parts.length && !can('material', 'edit')) return null;
+  return (
+    <div className="section">
+      <div className="row between">
+        <h3>Bestandteile</h3>
+        {can('material', 'create') && (
+          <Button size="small" icon={Plus} onClick={() => onOpen(`new:${article.id}`)}>
+            Neuer Bestandteil
+          </Button>
+        )}
+      </div>
+      {article.parts.length === 0 ? (
+        <p className="muted">Gehört etwas fest dazu, das einzeln gekauft wurde (z.B. Case, Netzteil, Rack)? Als Bestandteil erscheint es mit eigenem Preis, aber als ein Artikel in der Liste.</p>
+      ) : (
+        <div className="stack" style={{ gap: 6 }}>
+          {article.parts.map((p) => (
+            <div key={p.id} className="row between file-row" style={{ flexWrap: 'nowrap' }}>
+              <button className="link-button row" style={{ gap: 10, textAlign: 'left' }} onClick={() => onOpen(p.id)}>
+                {p.imageUrl ? <img className="thumb square small" src={imageSrc(p.imageUrl)} alt="" /> : <span className="thumb square small placeholder"><Package size={14} /></span>}
+                <span>
+                  <span className="cell-title">{p.name}</span>
+                  <span className="cell-sub" style={{ display: 'block' }}>
+                    {[[p.brand, p.model].filter(Boolean).join(' '), p.serialNumber && `SN ${p.serialNumber}`].filter(Boolean).join(' · ')}
+                  </span>
+                </span>
+              </button>
+              <div className="row" style={{ gap: 6, flexWrap: 'nowrap' }}>
+                <small className="muted" style={{ whiteSpace: 'nowrap' }}>{fmtMoney(p.purchasePrice ?? p.newPrice, p.currency)}</small>
+                {can('material', 'edit') && (
+                  <Button size="small" variant="ghost" icon={Unlink} title="Als eigenständigen Artikel lösen" aria-label="Lösen" onClick={() => void setParent(p.id, null)} />
+                )}
+              </div>
+            </div>
+          ))}
+          <small className="muted">
+            Gesamt inkl. Bestandteile: Kaufpreis {totals(all, (a) => a.purchasePrice) || '–'} · Neuwert {totals(all, (a) => a.newPrice ?? a.purchasePrice) || '–'}
+          </small>
+        </div>
+      )}
+      {can('material', 'edit') && candidates.length > 0 && (
+        <select value="" onChange={(e) => e.target.value && void setParent(e.target.value, article.id)} disabled={action.busy}>
+          <option value="">Vorhandenen Artikel als Bestandteil hinzufügen …</option>
+          {candidates.map((a) => (
+            <option key={a.id} value={a.id}>
+              {a.name}
+            </option>
+          ))}
+        </select>
+      )}
+      <Alert>{action.error}</Alert>
+    </div>
+  );
+}
+
 function FilesSection({ article, onChanged }: { article: ArticleDetail; onChanged: () => void }) {
   const can = useCan();
   const input = useRef<HTMLInputElement>(null);
   const upload = useAction();
+  const [picking, setPicking] = useState(false);
 
   const onFiles = async (files: FileList | null) => {
     for (const file of Array.from(files ?? [])) {
@@ -552,48 +695,131 @@ function FilesSection({ article, onChanged }: { article: ArticleDetail; onChange
     onChanged();
   };
 
+  const unlink = async (f: ArticleFile) => {
+    await api.del(`/api/material/articles/${article.id}/files/${f.id}`);
+    onChanged();
+  };
+
   return (
     <div className="section">
       <div className="row between">
         <h3>Quittungen</h3>
         {can('material', 'edit') && (
-          <>
+          <div className="row" style={{ gap: 6 }}>
             <input ref={input} type="file" accept="application/pdf,image/jpeg,image/png,image/webp,image/heic" multiple hidden onChange={(e) => void onFiles(e.target.files)} />
+            <Button size="small" icon={Paperclip} onClick={() => setPicking(true)}>
+              Vorhandene verknüpfen
+            </Button>
             <Button size="small" icon={Upload} busy={upload.busy} onClick={() => input.current?.click()}>
               Hochladen
             </Button>
-          </>
+          </div>
         )}
       </div>
       <Alert>{upload.error}</Alert>
       {article.files.length === 0 ? (
-        <p className="muted">Noch keine Quittung hinterlegt (PDF oder Foto, max. 10 MB). Praktisch für Garantiefälle.</p>
+        <p className="muted">Noch keine Quittung hinterlegt (PDF oder Foto, max. 10 MB). Praktisch für Garantiefälle. Stehen mehrere Artikel auf einer Quittung, sie einmal hochladen und bei den anderen Artikeln mit „Vorhandene verknüpfen“ hinzufügen.</p>
       ) : (
         <div className="stack" style={{ gap: 6 }}>
-          {article.files.map((f) => (
-            <div key={f.id} className="row between file-row">
-              <a href={`/api/material/files/${f.id}`} target="_blank" rel="noreferrer" className="row" style={{ gap: 8 }}>
-                <FileText size={16} />
-                {f.fileName}
-              </a>
-              <div className="row" style={{ gap: 6 }}>
-                <small className="muted">
-                  {fmtBytes(f.size)} · {dateOnly(f.createdAt)}
-                </small>
-                <a className="btn small ghost icon-only" href={`/api/material/files/${f.id}?download=1`} title="Herunterladen">
-                  <Download size={15} />
-                </a>
-                {can('material', 'edit') && (
-                  <ConfirmButton question={`„${f.fileName}“ löschen?`} onConfirm={async () => (await api.del(`/api/material/files/${f.id}`), onChanged())}>
-                    <Trash2 size={15} />
-                  </ConfirmButton>
-                )}
+          {article.files.map((f) => {
+            const own = f.articles.some((a) => a.id === article.id);
+            const others = f.articles.filter((a) => a.id !== article.id);
+            return (
+              <div key={f.id} className="row between file-row">
+                <div>
+                  <a href={`/api/material/files/${f.id}`} target="_blank" rel="noreferrer" className="row" style={{ gap: 8 }}>
+                    <FileText size={16} />
+                    {f.fileName}
+                  </a>
+                  {others.length > 0 && (
+                    <small className="muted">
+                      {own ? 'Auch bei' : 'Von'}: {others.map((a) => a.name).join(', ')}
+                    </small>
+                  )}
+                </div>
+                <div className="row" style={{ gap: 6 }}>
+                  <small className="muted">
+                    {fmtBytes(f.size)} · {dateOnly(f.createdAt)}
+                  </small>
+                  <a className="btn small ghost icon-only" href={`/api/material/files/${f.id}?download=1`} title="Herunterladen">
+                    <Download size={15} />
+                  </a>
+                  {can('material', 'edit') && own && (
+                    <ConfirmButton
+                      title={others.length ? 'Von diesem Artikel entfernen' : 'Löschen'}
+                      question={
+                        others.length
+                          ? `„${f.fileName}“ von diesem Artikel entfernen? Bei ${others.map((a) => a.name).join(', ')} bleibt die Quittung erhalten.`
+                          : `„${f.fileName}“ löschen?`
+                      }
+                      onConfirm={() => unlink(f)}
+                    >
+                      {others.length ? <Unlink size={15} /> : <Trash2 size={15} />}
+                    </ConfirmButton>
+                  )}
+                </div>
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       )}
+      {picking && (
+        <FilePicker
+          article={article}
+          onClose={() => setPicking(false)}
+          onLinked={() => {
+            setPicking(false);
+            onChanged();
+          }}
+        />
+      )}
     </div>
+  );
+}
+
+/** Bereits hochgeladene Quittung mit diesem Artikel verknüpfen */
+function FilePicker({ article, onClose, onLinked }: { article: ArticleDetail; onClose: () => void; onLinked: () => void }) {
+  const { data, error } = useApi<ArticleFile[]>('/api/material/files');
+  const [query, setQuery] = useState('');
+  const link = useAction();
+  const q = query.trim().toLowerCase();
+  const list = (data ?? []).filter((f) => !f.articles.some((a) => a.id === article.id) && (!q || [f.fileName, ...f.articles.map((a) => a.name)].some((v) => v.toLowerCase().includes(q))));
+  return (
+    <Modal title="Vorhandene Quittung verknüpfen" onClose={onClose}>
+      <div className="stack">
+        <input type="search" placeholder="Suchen (Dateiname oder Artikel)" value={query} onChange={(e) => setQuery(e.target.value)} autoFocus />
+        <Alert>{error?.message ?? link.error}</Alert>
+        {!data ? (
+          <Spinner />
+        ) : list.length === 0 ? (
+          <p className="muted">Keine weiteren Quittungen vorhanden.</p>
+        ) : (
+          <div className="stack" style={{ gap: 6, maxHeight: 380, overflow: 'auto' }}>
+            {list.map((f) => (
+              <button
+                key={f.id}
+                className="file-row picker-row"
+                disabled={link.busy}
+                onClick={() =>
+                  void link.run(async () => {
+                    await api.post(`/api/material/articles/${article.id}/files/${f.id}`);
+                    onLinked();
+                  })
+                }
+              >
+                <span className="row" style={{ gap: 8 }}>
+                  <FileText size={16} />
+                  <b>{f.fileName}</b>
+                </span>
+                <small className="muted">
+                  {dateOnly(f.createdAt)} · {f.articles.map((a) => a.name).join(', ') || 'keinem Artikel zugeordnet'}
+                </small>
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+    </Modal>
   );
 }
 

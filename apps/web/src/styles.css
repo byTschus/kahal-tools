@@ -354,3 +354,8 @@ tr.clickable:hover td { background: var(--surface-2); }
 .secret-cell .truncate { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .log-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; font-size: 0.88rem; max-height: 180px; overflow: auto; }
 .badge svg { margin-left: -2px; }
+
+/* Material: Bestandteile, Quittung wählen */
+.thumb.square.small { width: 36px; height: 36px; }
+.picker-row { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; text-align: left; background: none; color: inherit; font: inherit; cursor: pointer; }
+.picker-row:hover { background: var(--surface-2); }

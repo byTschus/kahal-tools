@@ -96,7 +96,8 @@ async function renderForm(req: Request, res: Response, values: FormValues = {}, 
   if (!tenant) return notFoundPage(res);
   const fixedId = req.params.articleId ? String(req.params.articleId) : undefined;
   const articles = await prisma.article.findMany({
-    where: { tenantId: tenant.id, status: { not: 'retired' }, ...(fixedId ? { id: fixedId } : {}) },
+    // Auswahl: nur Hauptartikel (Bestandteile gehören dazu); direkter Link: auch ein Bestandteil
+    where: { tenantId: tenant.id, status: { not: 'retired' }, ...(fixedId ? { id: fixedId } : { parentId: null }) },
     select: { id: true, name: true, brand: true, model: true, category: true, location: true, inventoryNumber: true, imageUrl: true, status: true },
     orderBy: [{ category: 'asc' }, { name: 'asc' }],
   });

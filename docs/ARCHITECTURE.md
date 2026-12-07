@@ -44,6 +44,7 @@ Ressourcen sparen: Der Worker lädt **nur die Audiospur** und **nur den gewählt
 ## Material und Defektmeldungen
 
 * `Article`, `ArticleFile` (Quittungen und Produktbilder als `LONGBLOB` in der Datenbank, max. 10 MB) und `DefectReport`.
+* Bestandteile: `Article.parentId` (eine Ebene, beim Löschen des Hauptartikels `SET NULL`). Quittungen hängen über `ArticleFileLink` an beliebig vielen Artikeln; Bilder direkt über `ArticleFile.articleId`. Quittungen ohne Verknüpfung werden gelöscht.
 * Produktdaten aus einem Link: `lib/productMeta.ts` liest JSON-LD (`Product`, `BreadcrumbList`), dann Open-Graph/Meta-Tags. Abrufe sind gegen SSRF geschützt (nur http/https, keine privaten IP-Adressen, Weiterleitungen werden einzeln geprüft, Grössen- und Zeitlimit).
 * Öffentliche Meldeseite: serverseitig gerendertes HTML unter `/melden/<token>[/<artikel>]` (`routes/defectReport.ts`), Token in den Material-Einstellungen, `noindex`, Honeypot-Feld und Ratenlimit pro IP.
 

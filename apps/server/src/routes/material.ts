@@ -59,20 +59,29 @@ materialRouter.get('/api/material/articles', requirePerm('material', 'view'), as
   const articles = await prisma.article.findMany({
     where: { tenantId },
     orderBy: [{ category: 'asc' }, { name: 'asc' }],
-    include: { _count: { select: { files: { where: { kind: { not: 'image' } } }, reports: { where: { status: { not: 'resolved' } } } } } },
+    include: { _count: { select: { fileLinks: true, reports: { where: { status: { not: 'resolved' } } } } } },
   });
-  res.json(articles.map(({ _count, ...a }) => ({ ...toJson(a), fileCount: _count.files, openReports: _count.reports })));
+  res.json(articles.map(({ _count, ...a }) => ({ ...toJson(a), fileCount: _count.fileLinks, openReports: _count.reports })));
 });
 
 materialRouter.get('/api/material/articles/:id', requirePerm('material', 'view'), async (req, res) => {
   const tenantId = tid(req);
   const article = await findArticle(tenantId, String(req.params.id));
+  const [parts, parent] = await Promise.all([
+    prisma.article.findMany({ where: { parentId: article.id, tenantId }, orderBy: { name: 'asc' } }),
+    article.parentId ? prisma.article.findFirst({ where: { id: article.parentId, tenantId }, select: { id: true, name: true } }) : null,
+  ]);
   const [files, reports, token] = await Promise.all([
-    prisma.articleFile.findMany({ where: { articleId: article.id, kind: { not: 'image' } }, select: { id: true, kind: true, fileName: true, mimeType: true, size: true, createdAt: true }, orderBy: { createdAt: 'asc' } }),
+    // Eigene Quittungen und die der Bestandteile
+    prisma.articleFile.findMany({
+      where: { tenantId, links: { some: { articleId: { in: [article.id, ...parts.map((p) => p.id)] } } } },
+      select: fileSelect,
+      orderBy: { createdAt: 'asc' },
+    }),
     prisma.defectReport.findMany({ where: { articleId: article.id }, orderBy: { createdAt: 'desc' } }),
     ensureReportToken(tenantId),
   ]);
-  res.json({ ...toJson(article), files, reports, reportUrl: reportUrl(token, article.id) });
+  res.json({ ...toJson(article), parent, parts: parts.map(toJson), files: files.map(presentFile), reports, reportUrl: reportUrl(token, article.id) });
 });
 
 const optText = (max: number) =>
@@ -115,10 +124,39 @@ const articleSchema = z.object({
   warrantyUntil: optDate,
   status: z.enum(STATUS).default('ok'),
   notes: optText(20_000),
+  /** Teil eines anderen Artikels */
+  parentId: z.string().nullish().transform((v) => (v === undefined ? undefined : v || null)),
 });
+
+/** Bestandteile gibt es nur eine Ebene tief: kein Teil von sich selbst, nicht Teil eines Teils, ein Artikel mit Teilen kann kein Teil sein */
+async function checkParent(tenantId: string, parentId: string | null | undefined, articleId?: string) {
+  if (!parentId) return;
+  if (parentId === articleId) throw new HttpError(400, 'Ein Artikel kann nicht Teil von sich selbst sein');
+  const parent = await prisma.article.findFirst({ where: { id: parentId, tenantId }, select: { parentId: true } });
+  if (!parent) throw new HttpError(400, 'Hauptartikel nicht gefunden');
+  if (parent.parentId) throw new HttpError(400, 'Dieser Artikel ist selbst ein Bestandteil. Bitte den Hauptartikel wählen.');
+  if (articleId && (await prisma.article.count({ where: { parentId: articleId } })))
+    throw new HttpError(400, 'Dieser Artikel hat eigene Bestandteile und kann deshalb nicht Teil eines anderen sein');
+}
+
+const fileSelect = {
+  id: true,
+  kind: true,
+  fileName: true,
+  mimeType: true,
+  size: true,
+  createdAt: true,
+  links: { select: { article: { select: { id: true, name: true } } } },
+} as const;
+
+const presentFile = ({ links, ...f }: Prisma.ArticleFileGetPayload<{ select: typeof fileSelect }>) => ({ ...f, articles: links.map((l) => l.article) });
+
+/** Quittungen ohne verknüpften Artikel löschen */
+const deleteOrphanFiles = (tenantId: string) => prisma.articleFile.deleteMany({ where: { tenantId, kind: { not: 'image' }, links: { none: {} } } });
 
 materialRouter.post('/api/material/articles', requirePerm('material', 'create'), async (req, res) => {
   const body = articleSchema.parse(req.body);
+  await checkParent(tid(req), body.parentId);
   const article = await prisma.article.create({ data: { ...body, tenantId: tid(req), createdById: req.user!.id } });
   res.status(201).json(toJson(await storeImage(article, req.user!.id)));
 });
@@ -126,13 +164,16 @@ materialRouter.post('/api/material/articles', requirePerm('material', 'create'),
 materialRouter.patch('/api/material/articles/:id', requirePerm('material', 'edit'), async (req, res) => {
   const body = articleSchema.partial().parse(req.body);
   const article = await findArticle(tid(req), String(req.params.id));
+  if (body.parentId !== undefined && body.parentId !== article.parentId) await checkParent(article.tenantId, body.parentId, article.id);
   const updated = await prisma.article.update({ where: { id: article.id }, data: body });
   res.json(toJson(body.imageUrl !== undefined && body.imageUrl !== article.imageUrl ? await storeImage(updated, req.user!.id) : updated));
 });
 
 materialRouter.delete('/api/material/articles/:id', requirePerm('material', 'delete'), async (req, res) => {
   const article = await findArticle(tid(req), String(req.params.id));
+  // Bestandteile bleiben als eigene Artikel erhalten (parentId wird leer)
   await prisma.article.delete({ where: { id: article.id } });
+  await deleteOrphanFiles(article.tenantId);
   res.json({ ok: true });
 });
 
@@ -168,12 +209,38 @@ materialRouter.put(
     const fileName = String(req.query.name ?? 'Quittung').replace(/[\\/\r\n"]/g, '_').slice(0, 200) || 'Quittung';
     const kind = req.query.kind === 'other' ? 'other' : 'receipt';
     const file = await prisma.articleFile.create({
-      data: { tenantId, articleId: article.id, kind, fileName, mimeType, size: data.length, data: new Uint8Array(data), createdById: req.user!.id },
-      select: { id: true, kind: true, fileName: true, mimeType: true, size: true, createdAt: true },
+      data: { tenantId, kind, fileName, mimeType, size: data.length, data: new Uint8Array(data), createdById: req.user!.id, links: { create: { articleId: article.id } } },
+      select: fileSelect,
     });
-    res.status(201).json(file);
+    res.status(201).json(presentFile(file));
   },
 );
+
+/** Alle Quittungen (zum Verknüpfen einer bereits hochgeladenen Quittung mit weiteren Artikeln) */
+materialRouter.get('/api/material/files', requirePerm('material', 'view'), async (req, res) => {
+  const files = await prisma.articleFile.findMany({ where: { tenantId: tid(req), kind: { not: 'image' } }, select: fileSelect, orderBy: { createdAt: 'desc' }, take: 1000 });
+  res.json(files.map(presentFile));
+});
+
+/** Vorhandene Quittung mit einem Artikel verknüpfen */
+materialRouter.post('/api/material/articles/:id/files/:fileId', requirePerm('material', 'edit'), async (req, res) => {
+  const tenantId = tid(req);
+  const article = await findArticle(tenantId, String(req.params.id));
+  const file = await prisma.articleFile.findFirst({ where: { id: String(req.params.fileId), tenantId, kind: { not: 'image' } }, select: { id: true } });
+  if (!file) throw notFound('Datei');
+  await prisma.articleFileLink.upsert({ where: { fileId_articleId: { fileId: file.id, articleId: article.id } }, create: { fileId: file.id, articleId: article.id }, update: {} });
+  res.json({ ok: true });
+});
+
+/** Quittung vom Artikel lösen. Gehört sie danach zu keinem Artikel mehr, wird sie gelöscht. */
+materialRouter.delete('/api/material/articles/:id/files/:fileId', requirePerm('material', 'edit'), async (req, res) => {
+  const tenantId = tid(req);
+  const article = await findArticle(tenantId, String(req.params.id));
+  const { count } = await prisma.articleFileLink.deleteMany({ where: { articleId: article.id, fileId: String(req.params.fileId), file: { tenantId } } });
+  if (!count) throw notFound('Datei');
+  const deleted = await deleteOrphanFiles(tenantId);
+  res.json({ ok: true, deleted: deleted.count > 0 });
+});
 
 materialRouter.get('/api/material/files/:id', requirePerm('material', 'view'), async (req, res) => {
   const file = await prisma.articleFile.findFirst({ where: { id: String(req.params.id), tenantId: tid(req) } });
