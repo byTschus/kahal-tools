@@ -99,8 +99,8 @@ async function renderForm(req: Request, res: Response, values: FormValues = {}, 
   const articles = await prisma.article.findMany({
     // Auswahl: nur Hauptartikel (Bestandteile gehören dazu); direkter Link: auch ein Bestandteil
     where: { tenantId: tenant.id, status: { not: 'retired' }, ...(fixedId ? { id: fixedId } : { parentId: null }) },
-    select: { id: true, name: true, brand: true, model: true, category: true, location: true, inventoryNumber: true, imageUrl: true, status: true },
-    orderBy: [{ category: 'asc' }, { name: 'asc' }],
+    select: { id: true, name: true, brand: true, model: true, category: true, subcategory: true, location: true, inventoryNumber: true, imageUrl: true, status: true },
+    orderBy: [{ category: 'asc' }, { subcategory: 'asc' }, { name: 'asc' }],
   });
   if (fixedId && !articles.length) return notFoundPage(res);
   const fixed = fixedId ? articles[0] : undefined;
@@ -111,7 +111,9 @@ async function renderForm(req: Request, res: Response, values: FormValues = {}, 
   const label = (a: (typeof articles)[number]) =>
     [a.name, a.location ? `(${a.location})` : '', a.inventoryNumber ? `#${a.inventoryNumber}` : ''].filter(Boolean).join(' ');
   const groups = new Map<string, typeof articles>();
-  for (const a of articles) groups.set(a.category ?? 'Ohne Kategorie', [...(groups.get(a.category ?? 'Ohne Kategorie') ?? []), a]);
+  // Gruppen in der Auswahl: "Kategorie › Unterkategorie"
+  const groupOf = (a: (typeof articles)[number]) => (a.category ? [a.category, a.subcategory].filter(Boolean).join(' › ') : 'Ohne Kategorie');
+  for (const a of articles) groups.set(groupOf(a), [...(groups.get(groupOf(a)) ?? []), a]);
 
   const articleField = fixed
     ? `<div class="article">${fixed.imageUrl ? `<img src="${esc(imageSrc(fixed)!)}" alt="" referrerpolicy="no-referrer">` : ''}<div><b>${esc(fixed.name)}</b><span class="muted">${esc(

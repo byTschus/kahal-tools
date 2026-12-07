@@ -16,6 +16,7 @@ export interface Article {
   brand: string | null;
   model: string | null;
   category: string | null;
+  subcategory: string | null;
   description: string | null;
   imageUrl: string | null;
   productUrl: string | null;
@@ -113,6 +114,18 @@ function summary(list: Article[], partsOf: (id: string) => Article[]) {
   return `${list.length} Artikel${values ? ` · Neuwert ${values}` : ''}`;
 }
 
+/** [Kategorie, Unterkategorien[]] sortiert; Artikel ohne Kategorie unter "" */
+function categoryTree(articles: Article[]): [string, string[]][] {
+  const map = new Map<string, Set<string>>();
+  for (const a of articles) {
+    const cat = a.category ?? '';
+    if (!map.has(cat)) map.set(cat, new Set());
+    if (a.category && a.subcategory) map.get(cat)!.add(a.subcategory);
+  }
+  const sort = (x: string, y: string) => x.localeCompare(y, 'de');
+  return [...map].sort(([x], [y]) => sort(x, y)).map(([c, subs]) => [c, [...subs].sort(sort)]);
+}
+
 /** Bestandteile nach Hauptartikel */
 function groupParts(articles: Article[] | undefined) {
   const map = new Map<string, Article[]>();
@@ -193,15 +206,21 @@ function ArticleList({ articles, loading, error, onOpen }: { articles?: Article[
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState('');
   const [status, setStatus] = useState<'' | ArticleStatus | 'active'>('active');
-  const categories = useMemo(() => [...new Set((articles ?? []).map((a) => a.category ?? ''))].sort(), [articles]);
+  /** Kategorien mit ihren Unterkategorien, alphabetisch */
+  const categories = useMemo(() => categoryTree(articles ?? []), [articles]);
   const partsOf = useMemo(() => groupParts(articles), [articles]);
 
   const q = query.trim().toLowerCase();
-  const matches = (a: Article) => [a.name, a.brand, a.model, a.category, a.location, a.serialNumber, a.inventoryNumber].some((v) => v?.toLowerCase().includes(q));
+  const matches = (a: Article) => [a.name, a.brand, a.model, a.category, a.subcategory, a.location, a.serialNumber, a.inventoryNumber].some((v) => v?.toLowerCase().includes(q));
   // Bestandteile erscheinen beim Hauptartikel; die Suche findet auch sie
   const list = (articles ?? []).filter((a) => {
     if (a.parentId) return false;
-    if (category && (a.category ?? '') !== category) return false;
+    if (category) {
+      // Filterwert: Kategorie oder "Kategorie\u0000Unterkategorie"
+      const [cat, sub] = category.split('\u0000');
+      if ((a.category ?? '') !== cat) return false;
+      if (sub !== undefined && (a.subcategory ?? '') !== sub) return false;
+    }
     if (status === 'active' ? a.status === 'retired' : status && a.status !== status) return false;
     return !q || matches(a) || partsOf(a.id).some(matches);
   });
@@ -226,11 +245,16 @@ function ArticleList({ articles, loading, error, onOpen }: { articles?: Article[
         </div>
         <select value={category} onChange={(e) => setCategory(e.target.value)} style={{ flex: '0 1 200px' }}>
           <option value="">Alle Kategorien</option>
-          {categories.map((c) => (
+          {categories.map(([c, subs]) => [
             <option key={c} value={c}>
               {c || 'Ohne Kategorie'}
-            </option>
-          ))}
+            </option>,
+            ...subs.map((sub) => (
+              <option key={`${c}\u0000${sub}`} value={`${c}\u0000${sub}`}>
+                {c} › {sub}
+              </option>
+            )),
+          ])}
         </select>
         <select value={status} onChange={(e) => setStatus(e.target.value as typeof status)} style={{ flex: '0 1 180px' }}>
           <option value="active">Ohne ausgemusterte</option>
@@ -274,7 +298,10 @@ function ArticleList({ articles, loading, error, onOpen }: { articles?: Article[
                       </div>
                     )}
                   </td>
-                  <td>{a.category ?? '–'}</td>
+                  <td>
+                    {a.category ?? '–'}
+                    {a.subcategory && <div className="cell-sub">› {a.subcategory}</div>}
+                  </td>
                   <td>{a.location ?? '–'}</td>
                   <td style={{ whiteSpace: 'nowrap', color: expired ? 'var(--muted)' : undefined }}>
                     {dateOnly(a.warrantyUntil)}
@@ -314,6 +341,7 @@ const EMPTY: FormState = {
   brand: '',
   model: '',
   category: '',
+  subcategory: '',
   description: '',
   imageUrl: '',
   productUrl: '',
@@ -365,10 +393,15 @@ function ArticleModal({
   // Neuer Bestandteil: Standort, Kategorie usw. vom Hauptartikel übernehmen
   const [form, setForm] = useState<FormState>(() =>
     parentArticle
-      ? { ...EMPTY, parentId: parentArticle.id, category: parentArticle.category ?? '', location: parentArticle.location ?? '', purchaseDate: parentArticle.purchaseDate?.slice(0, 10) ?? '', currency: parentArticle.currency }
+      ? { ...EMPTY, parentId: parentArticle.id, category: parentArticle.category ?? '', subcategory: parentArticle.subcategory ?? '', location: parentArticle.location ?? '', purchaseDate: parentArticle.purchaseDate?.slice(0, 10) ?? '', currency: parentArticle.currency }
       : EMPTY,
   );
   const categories = useMemo(() => [...new Set(articles.map((a) => a.category).filter((c): c is string => Boolean(c)))].sort(), [articles]);
+  /** Vorschläge: Unterkategorien, die es in der gewählten Kategorie schon gibt */
+  const subcategories = useMemo(
+    () => [...new Set(articles.filter((a) => a.category && a.category === form.category?.trim()).map((a) => a.subcategory).filter((c): c is string => Boolean(c)))].sort(),
+    [articles, form.category],
+  );
   const locations = useMemo(() => [...new Set(articles.map((a) => a.location).filter((c): c is string => Boolean(c)))].sort(), [articles]);
   const hasParts = Boolean(detail?.parts.length);
   /** Mögliche Hauptartikel: keine Bestandteile, nicht der Artikel selbst */
@@ -424,6 +457,7 @@ function ArticleModal({
       purchaseDate: form.purchaseDate || null,
       warrantyUntil: form.warrantyUntil || null,
       parentId: form.parentId || null,
+      subcategory: form.category?.trim() ? form.subcategory : null,
     };
     const res = await save.run(() => (id ? api.patch<Article>(`/api/material/articles/${id}`, body) : api.post<Article>('/api/material/articles', body)));
     if (!res) return;
@@ -509,13 +543,30 @@ function ArticleModal({
             </div>
           )}
           <div className="grid grid-2" style={{ flex: 1 }}>
-            <Field label="Name *">
-              <input type="text" value={form.name} onChange={(e) => set('name', e.target.value)} disabled={!editable} />
-            </Field>
+            <div style={{ gridColumn: '1 / -1' }}>
+              <Field label="Name *">
+                <input type="text" value={form.name} onChange={(e) => set('name', e.target.value)} disabled={!editable} />
+              </Field>
+            </div>
             <Field label="Kategorie">
               <input type="text" value={form.category ?? ''} onChange={(e) => set('category', e.target.value)} list="material-categories" disabled={!editable} />
               <datalist id="material-categories">
                 {categories.map((c) => (
+                  <option key={c} value={c} />
+                ))}
+              </datalist>
+            </Field>
+            <Field label="Unterkategorie">
+              <input
+                type="text"
+                value={form.subcategory ?? ''}
+                onChange={(e) => set('subcategory', e.target.value)}
+                list="material-subcategories"
+                disabled={!editable || !form.category?.trim()}
+                placeholder={form.category?.trim() ? 'z.B. Mikrofone' : 'Zuerst eine Kategorie wählen'}
+              />
+              <datalist id="material-subcategories">
+                {subcategories.map((c) => (
                   <option key={c} value={c} />
                 ))}
               </datalist>

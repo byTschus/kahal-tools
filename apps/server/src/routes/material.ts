@@ -58,7 +58,7 @@ materialRouter.get('/api/material/articles', requirePerm('material', 'view'), as
   const tenantId = tid(req);
   const articles = await prisma.article.findMany({
     where: { tenantId },
-    orderBy: [{ category: 'asc' }, { name: 'asc' }],
+    orderBy: [{ category: 'asc' }, { subcategory: 'asc' }, { name: 'asc' }],
     include: { _count: { select: { fileLinks: true, reports: { where: { status: { not: 'resolved' } } } } } },
   });
   res.json(articles.map(({ _count, ...a }) => ({ ...toJson(a), fileCount: _count.fileLinks, openReports: _count.reports })));
@@ -110,6 +110,7 @@ const articleSchema = z.object({
   brand: optText(190),
   model: optText(190),
   category: optText(190),
+  subcategory: optText(190),
   description: optText(20_000),
   imageUrl: optText(2000),
   productUrl: optText(2000),
@@ -156,6 +157,7 @@ const deleteOrphanFiles = (tenantId: string) => prisma.articleFile.deleteMany({ 
 
 materialRouter.post('/api/material/articles', requirePerm('material', 'create'), async (req, res) => {
   const body = articleSchema.parse(req.body);
+  if (!body.category) body.subcategory = null;
   await checkParent(tid(req), body.parentId);
   const article = await prisma.article.create({ data: { ...body, tenantId: tid(req), createdById: req.user!.id } });
   res.status(201).json(toJson(await storeImage(article, req.user!.id)));
@@ -164,6 +166,8 @@ materialRouter.post('/api/material/articles', requirePerm('material', 'create'),
 materialRouter.patch('/api/material/articles/:id', requirePerm('material', 'edit'), async (req, res) => {
   const body = articleSchema.partial().parse(req.body);
   const article = await findArticle(tid(req), String(req.params.id));
+  // Ohne Kategorie keine Unterkategorie
+  if (body.category === null) body.subcategory = null;
   if (body.parentId !== undefined && body.parentId !== article.parentId) await checkParent(article.tenantId, body.parentId, article.id);
   const updated = await prisma.article.update({ where: { id: article.id }, data: body });
   res.json(toJson(body.imageUrl !== undefined && body.imageUrl !== article.imageUrl ? await storeImage(updated, req.user!.id) : updated));
