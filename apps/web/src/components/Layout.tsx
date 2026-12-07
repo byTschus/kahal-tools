@@ -1,4 +1,4 @@
-import { LayoutGrid, LogOut, Menu, Mic, Package, Radio, Settings, Users, X, type LucideIcon } from 'lucide-react';
+import { KeyRound, LayoutGrid, LogOut, Menu, Mic, Package, Radio, Settings, Users, X, type LucideIcon } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
 import { api } from '../lib/api';
@@ -12,6 +12,7 @@ export const TOOL_META: Record<ToolKey, { icon: LucideIcon; path: string; descri
   podcast: { icon: Mic, path: '/podcast', description: 'Predigten aus Streams schneiden und veröffentlichen' },
   visitors: { icon: Users, path: '/visitors', description: 'Besucher erfassen und auswerten' },
   material: { icon: Package, path: '/material', description: 'Technik-Material erfassen und Defekte melden' },
+  passwords: { icon: KeyRound, path: '/passwords', description: 'Zugangsdaten sicher ablegen und teilen' },
 };
 
 function NavItem({ to, icon: Icon, children, end, active }: { to: string; icon: LucideIcon; children: ReactNode; end?: boolean; active?: boolean }) {

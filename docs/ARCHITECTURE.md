@@ -47,6 +47,13 @@ Ressourcen sparen: Der Worker lädt **nur die Audiospur** und **nur den gewählt
 * Produktdaten aus einem Link: `lib/productMeta.ts` liest JSON-LD (`Product`, `BreadcrumbList`), dann Open-Graph/Meta-Tags. Abrufe sind gegen SSRF geschützt (nur http/https, keine privaten IP-Adressen, Weiterleitungen werden einzeln geprüft, Grössen- und Zeitlimit).
 * Öffentliche Meldeseite: serverseitig gerendertes HTML unter `/melden/<token>[/<artikel>]` (`routes/defectReport.ts`), Token in den Material-Einstellungen, `noindex`, Honeypot-Feld und Ratenlimit pro IP.
 
+## Passwortmanager
+
+* `PasswordEntry.secret` enthält Passwort und Notizen, verschlüsselt mit AES-256-GCM (`ENCRYPTION_KEY`, wie die OAuth-Tokens). Titel, Benutzername und Adresse sind nicht verschlüsselt, damit die Suche funktioniert.
+* Die Übersicht liefert nie Passwörter; `GET /api/passwords/:id/secret` entschlüsselt einen Eintrag und protokolliert das (`PasswordLog`, gleiche Person und Eintrag höchstens alle 10 Minuten). Alle Antworten mit `Cache-Control: no-store`.
+* `PasswordCategory.groupIds` schränkt den Zugriff ein (leer = alle mit `passwords:view`, Admins immer). Nicht sichtbare Einträge antworten mit 404; eine Kategorie mit Einträgen lässt sich nicht löschen (sonst würden sie für alle sichtbar).
+* Kein Zero-Knowledge-Tresor: Wer Server und `ENCRYPTION_KEY` hat, kann die Passwörter lesen. Für die Zugänge einer Gemeinde ist das ein bewusster Kompromiss zugunsten einfacher gemeinsamer Nutzung.
+
 ## Erweiterungspunkte
 
 | Was | Wo |

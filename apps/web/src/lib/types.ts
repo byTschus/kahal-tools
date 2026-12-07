@@ -1,4 +1,4 @@
-export type ToolKey = 'livestream' | 'podcast' | 'visitors' | 'material';
+export type ToolKey = 'livestream' | 'podcast' | 'visitors' | 'material' | 'passwords';
 export type ActionKey = 'view' | 'create' | 'edit' | 'delete' | 'settings' | 'notify';
 export type PermissionMap = Partial<Record<ToolKey, ActionKey[]>>;
 

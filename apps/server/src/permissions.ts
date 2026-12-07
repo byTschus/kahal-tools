@@ -24,6 +24,7 @@ export const TOOLS = [
   { key: 'podcast', label: 'Podcast', actions: BASIC },
   { key: 'visitors', label: 'Besucherzähler', actions: BASIC },
   { key: 'material', label: 'Material', actions: [...BASIC, 'notify'] as ActionKey[] },
+  { key: 'passwords', label: 'Passwörter', actions: BASIC },
 ] as const;
 
 export type ToolKey = (typeof TOOLS)[number]['key'];
