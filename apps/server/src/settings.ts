@@ -120,6 +120,12 @@ export const settingsSchemas = {
       })
       .default({ enabled: false, onTrimmed: true, playlistId: '', triggerText: '', cut: 'video', itemTitle: 'Predigt', maxAgeDays: 7, userId: '' }),
   }),
+  material: z.object({
+    /** Geheimer Teil der öffentlichen Meldeseite (/melden/<token>), wird vom Server vergeben */
+    reportToken: z.string().default(''),
+    /** Öffentliche Meldeseite aktiv */
+    reportEnabled: z.boolean().default(true),
+  }),
   visitors: z.object({
     livestreamEnabled: z.boolean().default(false),
     livestreamMode: z.enum(['concurrent', 'views']).default('concurrent'),

@@ -28,7 +28,7 @@ Die PCO-Tokens jedes Benutzers werden gespeichert und automatisch erneuert. Abfr
 
 ## Rechte
 
-`apps/server/src/permissions.ts`: Tools × Aktionen (`view`, `create`, `edit`, `delete`, `settings`). Rechte werden direkt am Benutzer und/oder über Gruppen vergeben (Vereinigung). Admins haben alles und verwalten Benutzer/Gruppen.
+`apps/server/src/permissions.ts`: Tools × Aktionen (`view`, `create`, `edit`, `delete`, `settings`). Rechte werden direkt am Benutzer und/oder über Gruppen vergeben (Vereinigung). Admins haben alles und verwalten Benutzer/Gruppen. Einzelne Tools können zusätzliche Aktionen haben (`actions` in `TOOLS`), z.B. Material → `notify` („Meldungen erhalten“). Für Benachrichtigungen zählen nur ausdrücklich vergebene Rechte (`explicitPermissions`), Admins sind nur der Rückfall.
 
 ## Podcast-Warteschlange (Skalierung)
 
@@ -40,6 +40,12 @@ Die PCO-Tokens jedes Benutzers werden gespeichert und automatisch erneuert. Abfr
 * Optional startet der Server die Worker-Instanz per OpenStack-API (Application Credential in der .env, ein gemeinsamer Server für alle Gemeinden) nur bei Bedarf und fährt sie nach einer Leerlaufzeit wieder herunter (`services/workerServer.ts`, Scheduler + direkt beim Einreihen eines Auftrags).
 
 Ressourcen sparen: Der Worker lädt **nur die Audiospur** und **nur den gewählten Ausschnitt** (`yt-dlp --download-sections`), kodiert einmal direkt nach MP3 (Standard 96 kbit/s mono) und löscht alle temporären Dateien sofort.
+
+## Material und Defektmeldungen
+
+* `Article`, `ArticleFile` (Quittungen und Produktbilder als `LONGBLOB` in der Datenbank, max. 10 MB) und `DefectReport`.
+* Produktdaten aus einem Link: `lib/productMeta.ts` liest JSON-LD (`Product`, `BreadcrumbList`), dann Open-Graph/Meta-Tags. Abrufe sind gegen SSRF geschützt (nur http/https, keine privaten IP-Adressen, Weiterleitungen werden einzeln geprüft, Grössen- und Zeitlimit).
+* Öffentliche Meldeseite: serverseitig gerendertes HTML unter `/melden/<token>[/<artikel>]` (`routes/defectReport.ts`), Token in den Material-Einstellungen, `noindex`, Honeypot-Feld und Ratenlimit pro IP.
 
 ## Erweiterungspunkte
 

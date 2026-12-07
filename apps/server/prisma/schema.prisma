@@ -36,6 +36,9 @@ model Tenant {
   oauthApps      OAuthApp[]
   automationRuns AutomationRun[]
   autoCreated    AutoCreatedPlan[]
+  articles       Article[]
+  articleFiles   ArticleFile[]
+  defectReports  DefectReport[]
 
   @@unique([planningProvider, externalOrgId])
 }
@@ -306,4 +309,81 @@ model AutoCreatedPlan {
   createdAt  DateTime @default(now())
 
   @@id([tenantId, tool, planId])
+}
+
+/// Material (z.B. Technik-Inventar)
+model Article {
+  id              String    @id @default(cuid())
+  tenantId        String
+  tenant          Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  name            String    @db.VarChar(255)
+  brand           String?   @db.VarChar(190)
+  model           String?   @db.VarChar(190)
+  category        String?   @db.VarChar(190)
+  description     String?   @db.Text
+  imageUrl        String?   @db.Text
+  /// Link zum Artikel im Shop / beim Hersteller
+  productUrl      String?   @db.Text
+  serialNumber    String?   @db.VarChar(190)
+  inventoryNumber String?   @db.VarChar(190)
+  location        String?   @db.VarChar(190)
+  quantity        Int       @default(1)
+  purchaseDate    DateTime?
+  purchasePrice   Decimal?  @db.Decimal(10, 2)
+  /// Aktueller Neupreis (z.B. aus dem Shop gelesen)
+  newPrice        Decimal?  @db.Decimal(10, 2)
+  currency        String    @default("CHF") @db.VarChar(8)
+  warrantyUntil   DateTime?
+  /// ok | defect | repair | retired
+  status          String    @default("ok")
+  notes           String?   @db.Text
+  createdById     String?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  files   ArticleFile[]
+  reports DefectReport[]
+
+  @@index([tenantId, category])
+}
+
+/// Dateien zu einem Artikel (z.B. Quittung für Garantiefälle), in der Datenbank gespeichert
+model ArticleFile {
+  id          String   @id @default(cuid())
+  tenantId    String
+  tenant      Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  articleId   String
+  article     Article  @relation(fields: [articleId], references: [id], onDelete: Cascade)
+  /// receipt | other
+  kind        String   @default("receipt")
+  fileName    String   @db.VarChar(255)
+  mimeType    String   @db.VarChar(100)
+  size        Int
+  data        Bytes    @db.LongBlob
+  createdById String?
+  createdAt   DateTime @default(now())
+
+  @@index([articleId])
+}
+
+/// Defektmeldung (auch über die öffentliche Meldeseite)
+model DefectReport {
+  id            String    @id @default(cuid())
+  tenantId      String
+  tenant        Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  articleId     String
+  article       Article   @relation(fields: [articleId], references: [id], onDelete: Cascade)
+  reporterName  String    @db.VarChar(190)
+  reporterEmail String?   @db.VarChar(190)
+  description   String    @db.Text
+  /// open | in_progress | resolved
+  status        String    @default("open")
+  /// Interne Notiz der Verantwortlichen
+  note          String?   @db.Text
+  resolvedAt    DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@index([tenantId, status])
+  @@index([articleId])
 }

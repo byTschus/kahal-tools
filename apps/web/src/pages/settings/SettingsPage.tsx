@@ -7,8 +7,9 @@ import { PlanningSettings } from './PlanningSettings';
 import { PodcastSettings } from './PodcastSettings';
 import { UsersSettings } from './UsersSettings';
 import { VisitorSettings } from './VisitorSettings';
+import { MaterialSettings } from './MaterialSettings';
 
-type TabKey = 'users' | 'groups' | 'planning' | 'livestream' | 'podcast' | 'visitors';
+type TabKey = 'users' | 'groups' | 'planning' | 'livestream' | 'podcast' | 'visitors' | 'material';
 
 export function SettingsPage() {
   const { me } = useMe();
@@ -24,6 +25,7 @@ export function SettingsPage() {
     { key: 'livestream', label: 'Livestream', visible: can('livestream', 'settings') },
     { key: 'podcast', label: 'Podcast', visible: can('podcast', 'settings') },
     { key: 'visitors', label: 'Besucherzähler', visible: can('visitors', 'settings') },
+    { key: 'material', label: 'Material', visible: can('material', 'settings') },
   ];
   const visible = tabs.filter((t) => t.visible);
   if (!visible.length) return <Navigate to="/" replace />;
@@ -39,6 +41,7 @@ export function SettingsPage() {
       {current === 'livestream' && <LivestreamSettings />}
       {current === 'podcast' && <PodcastSettings />}
       {current === 'visitors' && <VisitorSettings />}
+      {current === 'material' && <MaterialSettings />}
     </>
   );
 }

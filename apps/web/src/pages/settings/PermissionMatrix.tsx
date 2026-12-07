@@ -30,7 +30,8 @@ export function PermissionMatrix({
     onChange({ ...value, [tool]: [...actions] });
   };
 
-  const toggleTool = (tool: ToolKey, on: boolean) => onChange({ ...value, [tool]: on ? me.actions.map((a) => a.key) : [] });
+  const toolActions = (tool: ToolKey) => me.tools.find((t) => t.key === tool)?.actions ?? [];
+  const toggleTool = (tool: ToolKey, on: boolean) => onChange({ ...value, [tool]: on ? [...toolActions(tool)] : [] });
 
   return (
     <div className="table-wrap">
@@ -49,6 +50,7 @@ export function PermissionMatrix({
             <tr key={t.key}>
               <td>{t.label}</td>
               {me.actions.map((a) => {
+                if (!t.actions.includes(a.key)) return <td key={a.key} />;
                 const viaGroup = has(inherited, t.key, a.key) && !has(value, t.key, a.key);
                 return (
                   <td key={a.key} title={viaGroup ? 'Über Gruppe vergeben' : undefined}>
@@ -66,7 +68,7 @@ export function PermissionMatrix({
                 <input
                   type="checkbox"
                   disabled={disabled}
-                  checked={me.actions.every((a) => has(value, t.key, a.key))}
+                  checked={t.actions.every((a) => has(value, t.key, a))}
                   onChange={(e) => toggleTool(t.key, e.target.checked)}
                 />
               </td>

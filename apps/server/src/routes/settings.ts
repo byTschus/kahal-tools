@@ -49,7 +49,9 @@ settingsRouter.get('/api/settings/:tool', requireUser, settingsKey, async (req, 
 settingsRouter.put('/api/settings/:tool', requireUser, settingsKey, async (req, res) => {
   const key = String(req.params.tool) as SettingsKey;
   checkAccess(req, key, true);
-  const body = key === 'livestream' || key === 'podcast' ? await withAutoUser(req, key) : req.body;
+  let body = key === 'livestream' || key === 'podcast' ? await withAutoUser(req, key) : req.body;
+  // Den Link der Meldeseite vergibt nur der Server
+  if (key === 'material') body = { ...body, reportToken: (await getSettings(tid(req), 'material')).reportToken };
   const saved = await saveSettings(tid(req), key, body);
   // Feed-Angaben geändert: feed.xml beim nächsten Worker-Lauf aktualisieren
   if (key === 'podcast') await syncFeed(tid(req));

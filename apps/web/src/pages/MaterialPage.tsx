@@ -1,0 +1,807 @@
+import { AlertTriangle, Download, ExternalLink, FileText, Link2, Package, Plus, Search, Trash2, Upload, Wand2 } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import { CopyField } from '../components/CopyField';
+import { Alert, Badge, Button, Card, ConfirmButton, Empty, Field, Modal, PageHeader, Spinner, Tabs } from '../components/ui';
+import { api, useAction, useApi } from '../lib/api';
+import { useCan } from '../lib/auth';
+import { fmtBytes, fmtDate } from '../lib/format';
+
+export type ArticleStatus = 'ok' | 'defect' | 'repair' | 'retired';
+export type ReportStatus = 'open' | 'in_progress' | 'resolved';
+
+export interface Article {
+  id: string;
+  name: string;
+  brand: string | null;
+  model: string | null;
+  category: string | null;
+  description: string | null;
+  imageUrl: string | null;
+  productUrl: string | null;
+  serialNumber: string | null;
+  inventoryNumber: string | null;
+  location: string | null;
+  quantity: number;
+  purchaseDate: string | null;
+  purchasePrice: number | null;
+  newPrice: number | null;
+  currency: string;
+  warrantyUntil: string | null;
+  status: ArticleStatus;
+  notes: string | null;
+  fileCount?: number;
+  openReports?: number;
+}
+
+interface ArticleFile {
+  id: string;
+  kind: string;
+  fileName: string;
+  mimeType: string;
+  size: number;
+  createdAt: string;
+}
+
+interface DefectReport {
+  id: string;
+  articleId: string;
+  reporterName: string;
+  reporterEmail: string | null;
+  description: string;
+  status: ReportStatus;
+  note: string | null;
+  resolvedAt: string | null;
+  createdAt: string;
+  article?: { id: string; name: string; imageUrl: string | null; location: string | null; status: ArticleStatus };
+}
+
+interface ArticleDetail extends Article {
+  files: ArticleFile[];
+  reports: DefectReport[];
+  reportUrl: string;
+}
+
+interface ProductMeta {
+  name?: string;
+  description?: string;
+  imageUrl?: string;
+  category?: string;
+  brand?: string;
+  model?: string;
+  price?: number;
+  currency?: string;
+  url: string;
+}
+
+export const ARTICLE_STATUS: Record<ArticleStatus, { label: string; color?: 'green' | 'red' | 'blue' | 'yellow' }> = {
+  ok: { label: 'In Ordnung', color: 'green' },
+  defect: { label: 'Defekt', color: 'red' },
+  repair: { label: 'In Reparatur', color: 'yellow' },
+  retired: { label: 'Ausgemustert' },
+};
+
+const REPORT_STATUS: Record<ReportStatus, { label: string; color?: 'green' | 'red' | 'blue' | 'yellow' }> = {
+  open: { label: 'Offen', color: 'red' },
+  in_progress: { label: 'In Bearbeitung', color: 'yellow' },
+  resolved: { label: 'Erledigt', color: 'green' },
+};
+
+const fmtMoney = (v: number | null, currency: string) =>
+  v == null ? '–' : `${currency} ${v.toLocaleString('de-CH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+/** "12 Artikel · Neuwert CHF 4'300.00" (Neupreis, sonst Kaufpreis, mal Anzahl) */
+function summary(list: Article[]) {
+  const byCurrency = new Map<string, number>();
+  for (const a of list) {
+    const price = a.newPrice ?? a.purchasePrice;
+    if (price != null) byCurrency.set(a.currency, (byCurrency.get(a.currency) ?? 0) + price * Math.max(1, a.quantity));
+  }
+  const values = [...byCurrency].map(([c, v]) => fmtMoney(v, c)).join(' + ');
+  return `${list.length} Artikel${values ? ` · Neuwert ${values}` : ''}`;
+}
+
+/** Externe Bilder über den Server laden (Bild-CDNs sperren Abrufe aus dem Browser oft) */
+export const imageSrc = (url: string | null | undefined) => (url && /^https?:\/\//i.test(url) ? `/api/material/image?url=${encodeURIComponent(url)}` : (url ?? undefined));
+
+const dateOnly = (iso: string | null) => (iso ? fmtDate(iso, false) : '–');
+
+export function MaterialPage() {
+  const can = useCan();
+  const [params, setParams] = useSearchParams();
+  const tab = params.get('tab') === 'reports' ? 'reports' : 'articles';
+  const { data: articles, loading, error, reload } = useApi<Article[]>('/api/material/articles');
+  const { data: reports, reload: reloadReports } = useApi<DefectReport[]>('/api/material/reports');
+  const [editing, setEditing] = useState<string | 'new' | null>(params.get('article'));
+  const openCount = reports?.filter((r) => r.status !== 'resolved').length ?? 0;
+
+  const setTab = (t: string) => setParams(t === 'reports' ? { tab: t } : {});
+  const close = () => {
+    setEditing(null);
+    if (params.get('article')) setParams(tab === 'reports' ? { tab } : {});
+  };
+  const refresh = () => {
+    void reload();
+    void reloadReports();
+  };
+
+  return (
+    <>
+      <PageHeader title="Material" description="Technik-Material erfassen, Quittungen hinterlegen und Defekte verwalten.">
+        {can('material', 'create') && (
+          <Button variant="primary" icon={Plus} onClick={() => setEditing('new')}>
+            Neuer Artikel
+          </Button>
+        )}
+      </PageHeader>
+      <Tabs
+        variant="underline"
+        tabs={[
+          { key: 'articles', label: `Artikel${articles ? ` (${articles.length})` : ''}` },
+          { key: 'reports', label: openCount ? `Meldungen (${openCount} offen)` : 'Meldungen' },
+        ]}
+        value={tab}
+        onChange={setTab}
+      />
+      {tab === 'articles' ? (
+        <ArticleList articles={articles} loading={loading} error={error?.message} onOpen={setEditing} />
+      ) : (
+        <ReportList reports={reports} highlight={params.get('report')} onChanged={refresh} onOpenArticle={setEditing} />
+      )}
+      {editing && (
+        <ArticleModal
+          id={editing === 'new' ? null : editing}
+          categories={[...new Set((articles ?? []).map((a) => a.category).filter((c): c is string => Boolean(c)))].sort()}
+          locations={[...new Set((articles ?? []).map((a) => a.location).filter((c): c is string => Boolean(c)))].sort()}
+          onClose={close}
+          onSaved={(id) => {
+            refresh();
+            setEditing(id);
+          }}
+          onDeleted={() => {
+            refresh();
+            close();
+          }}
+        />
+      )}
+    </>
+  );
+}
+
+function ArticleList({ articles, loading, error, onOpen }: { articles?: Article[]; loading: boolean; error?: string; onOpen: (id: string) => void }) {
+  const [query, setQuery] = useState('');
+  const [category, setCategory] = useState('');
+  const [status, setStatus] = useState<'' | ArticleStatus | 'active'>('active');
+  const categories = useMemo(() => [...new Set((articles ?? []).map((a) => a.category ?? ''))].sort(), [articles]);
+
+  const list = (articles ?? []).filter((a) => {
+    if (category && (a.category ?? '') !== category) return false;
+    if (status === 'active' ? a.status === 'retired' : status && a.status !== status) return false;
+    const q = query.trim().toLowerCase();
+    return !q || [a.name, a.brand, a.model, a.category, a.location, a.serialNumber, a.inventoryNumber].some((v) => v?.toLowerCase().includes(q));
+  });
+
+  if (error) return <Alert>{error}</Alert>;
+  if (loading && !articles) return <Spinner />;
+  if (!articles?.length)
+    return (
+      <Card>
+        <Empty icon={Package} title="Noch kein Material erfasst">
+          Mit „Neuer Artikel“ das erste Gerät erfassen. Mit einem Link zum Shop werden Bild, Beschreibung und Preis automatisch übernommen.
+        </Empty>
+      </Card>
+    );
+
+  return (
+    <Card>
+      <div className="row" style={{ flexWrap: 'wrap', marginBottom: 12 }}>
+        <div style={{ position: 'relative', flex: '1 1 220px' }}>
+          <Search size={16} style={{ position: 'absolute', left: 10, top: 10, opacity: 0.5 }} />
+          <input type="search" placeholder="Suchen (Name, Marke, Standort, Seriennummer …)" value={query} onChange={(e) => setQuery(e.target.value)} style={{ paddingLeft: 32 }} />
+        </div>
+        <select value={category} onChange={(e) => setCategory(e.target.value)} style={{ flex: '0 1 200px' }}>
+          <option value="">Alle Kategorien</option>
+          {categories.map((c) => (
+            <option key={c} value={c}>
+              {c || 'Ohne Kategorie'}
+            </option>
+          ))}
+        </select>
+        <select value={status} onChange={(e) => setStatus(e.target.value as typeof status)} style={{ flex: '0 1 180px' }}>
+          <option value="active">Ohne ausgemusterte</option>
+          <option value="">Alle</option>
+          {Object.entries(ARTICLE_STATUS).map(([k, v]) => (
+            <option key={k} value={k}>
+              {v.label}
+            </option>
+          ))}
+        </select>
+      </div>
+      <div className="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th style={{ width: 64 }} />
+              <th>Artikel</th>
+              <th>Kategorie</th>
+              <th>Standort</th>
+              <th>Garantie bis</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            {list.map((a) => {
+              const expired = a.warrantyUntil && new Date(a.warrantyUntil) < new Date();
+              return (
+                <tr key={a.id} className="clickable" onClick={() => onOpen(a.id)}>
+                  <td>{a.imageUrl ? <img className="thumb square" src={imageSrc(a.imageUrl)} alt="" loading="lazy" /> : <div className="thumb square placeholder"><Package size={18} /></div>}</td>
+                  <td>
+                    <div className="cell-title">
+                      {a.name}
+                      {a.quantity > 1 && <span className="muted"> × {a.quantity}</span>}
+                    </div>
+                    <div className="cell-sub">{[[a.brand, a.model].filter(Boolean).join(' '), a.inventoryNumber && `#${a.inventoryNumber}`].filter(Boolean).join(' · ')}</div>
+                  </td>
+                  <td>{a.category ?? '–'}</td>
+                  <td>{a.location ?? '–'}</td>
+                  <td style={{ whiteSpace: 'nowrap', color: expired ? 'var(--muted)' : undefined }}>
+                    {dateOnly(a.warrantyUntil)}
+                    {a.fileCount ? <FileText size={14} style={{ marginLeft: 6, verticalAlign: -2 }} aria-label="Quittung vorhanden" /> : null}
+                  </td>
+                  <td>
+                    <Badge color={ARTICLE_STATUS[a.status].color}>{ARTICLE_STATUS[a.status].label}</Badge>
+                    {a.openReports ? (
+                      <div>
+                        <small style={{ color: 'var(--danger)' }}>
+                          {a.openReports} offene Meldung{a.openReports > 1 ? 'en' : ''}
+                        </small>
+                      </div>
+                    ) : null}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+        {!list.length && <p className="muted">Keine Artikel gefunden.</p>}
+        {list.length > 0 && <p className="muted" style={{ marginTop: 10 }}>{summary(list)}</p>}
+      </div>
+    </Card>
+  );
+}
+
+type FormState = Omit<Article, 'id' | 'fileCount' | 'openReports' | 'purchasePrice' | 'newPrice' | 'quantity'> & {
+  purchasePrice: string;
+  newPrice: string;
+  quantity: string;
+};
+
+const EMPTY: FormState = {
+  name: '',
+  brand: '',
+  model: '',
+  category: '',
+  description: '',
+  imageUrl: '',
+  productUrl: '',
+  serialNumber: '',
+  inventoryNumber: '',
+  location: '',
+  quantity: '1',
+  purchaseDate: '',
+  purchasePrice: '',
+  newPrice: '',
+  currency: 'CHF',
+  warrantyUntil: '',
+  status: 'ok',
+  notes: '',
+};
+
+const toForm = (a: Article): FormState => ({
+  ...EMPTY,
+  ...Object.fromEntries(Object.entries(a).map(([k, v]) => [k, v ?? ''])),
+  purchaseDate: a.purchaseDate?.slice(0, 10) ?? '',
+  warrantyUntil: a.warrantyUntil?.slice(0, 10) ?? '',
+  purchasePrice: a.purchasePrice?.toString() ?? '',
+  newPrice: a.newPrice?.toString() ?? '',
+  quantity: String(a.quantity ?? 1),
+});
+
+function ArticleModal({
+  id,
+  categories,
+  locations,
+  onClose,
+  onSaved,
+  onDeleted,
+}: {
+  id: string | null;
+  categories: string[];
+  locations: string[];
+  onClose: () => void;
+  onSaved: (id: string) => void;
+  onDeleted: () => void;
+}) {
+  const can = useCan();
+  const { data: detail, reload, error: loadError } = useApi<ArticleDetail>(id ? `/api/material/articles/${id}` : null);
+  const [form, setForm] = useState<FormState>(EMPTY);
+  const [link, setLink] = useState('');
+  const [metaInfo, setMetaInfo] = useState<string | null>(null);
+  const save = useAction();
+  const meta = useAction();
+  const editable = id ? can('material', 'edit') : can('material', 'create');
+
+  useEffect(() => {
+    if (detail) setForm(toForm(detail));
+  }, [detail]);
+
+  const set = <K extends keyof FormState>(key: K, value: FormState[K]) => setForm((f) => ({ ...f, [key]: value }));
+
+  /** Angaben aus dem Link übernehmen; bereits ausgefüllte Felder bleiben, ausser sie sind leer */
+  const readLink = async () => {
+    setMetaInfo(null);
+    const url = link.trim() || form.productUrl?.trim();
+    if (!url) return;
+    const res = await meta.run(() => api.post<ProductMeta>('/api/material/metadata', { url }));
+    if (!res) return;
+    const found: string[] = [];
+    const next: FormState = { ...form, productUrl: res.url };
+    const fill = (key: keyof FormState, value: string | undefined, label: string) => {
+      if (!value) return;
+      found.push(label);
+      if (!form[key]) (next as Record<string, unknown>)[key] = value;
+    };
+    fill('name', res.name, 'Name');
+    fill('brand', res.brand, 'Marke');
+    fill('model', res.model, 'Modell');
+    fill('category', res.category, 'Kategorie');
+    fill('description', res.description, 'Beschreibung');
+    fill('imageUrl', res.imageUrl, 'Bild');
+    if (res.price != null) {
+      found.push('Neupreis');
+      next.newPrice = String(res.price);
+      if (res.currency) next.currency = res.currency;
+    }
+    setForm(next);
+    setLink('');
+    setMetaInfo(found.length ? `Übernommen: ${found.join(', ')}. Bereits ausgefüllte Felder wurden nicht überschrieben.` : 'Auf dieser Seite wurden keine Produktangaben gefunden.');
+  };
+
+  const submit = async () => {
+    const body = {
+      ...form,
+      quantity: Number(form.quantity) || 0,
+      purchasePrice: form.purchasePrice === '' ? null : Number(form.purchasePrice),
+      newPrice: form.newPrice === '' ? null : Number(form.newPrice),
+      purchaseDate: form.purchaseDate || null,
+      warrantyUntil: form.warrantyUntil || null,
+    };
+    const res = await save.run(() => (id ? api.patch<Article>(`/api/material/articles/${id}`, body) : api.post<Article>('/api/material/articles', body)));
+    if (!res) return;
+    // Neu erstellt: offen lassen, damit gleich die Quittung hochgeladen werden kann
+    onSaved(res.id);
+    if (id) onClose();
+  };
+
+  if (id && !detail && !loadError)
+    return (
+      <Modal title="Artikel" onClose={onClose} wide>
+        <Spinner />
+      </Modal>
+    );
+
+  return (
+    <Modal
+      title={id ? form.name || 'Artikel' : 'Neuer Artikel'}
+      onClose={onClose}
+      wide
+      footer={
+        <div className="row between" style={{ width: '100%' }}>
+          <div>
+            {id && can('material', 'delete') && (
+              <ConfirmButton question="Artikel mit Quittungen und Meldungen löschen?" onConfirm={async () => (await api.del(`/api/material/articles/${id}`), onDeleted())}>
+                Löschen
+              </ConfirmButton>
+            )}
+          </div>
+          <div className="row">
+            <Button onClick={onClose}>{editable ? 'Abbrechen' : 'Schliessen'}</Button>
+            {editable && (
+              <Button variant="primary" busy={save.busy} onClick={submit}>
+                {id ? 'Speichern' : 'Erstellen'}
+              </Button>
+            )}
+          </div>
+        </div>
+      }
+    >
+      <div className="stack">
+        <Alert>{loadError?.message ?? save.error}</Alert>
+        {editable && (
+          <Field label="Link zum Artikel (Shop oder Hersteller)" hint="Bild, Beschreibung, Kategorie, Marke und Neupreis werden von der Seite übernommen, soweit vorhanden.">
+            <div className="row" style={{ flexWrap: 'nowrap' }}>
+              <input
+                type="text"
+                placeholder={form.productUrl || 'https://…'}
+                value={link}
+                onChange={(e) => setLink(e.target.value)}
+                onKeyDown={(e) => e.key === 'Enter' && void readLink()}
+              />
+              <Button icon={Wand2} busy={meta.busy} onClick={readLink} disabled={!link.trim() && !form.productUrl}>
+                Daten übernehmen
+              </Button>
+            </div>
+          </Field>
+        )}
+        <Alert>{meta.error}</Alert>
+        {metaInfo && <Alert kind="info">{metaInfo}</Alert>}
+
+        <div className="article-head">
+          {form.imageUrl ? (
+            <img className="article-image" src={imageSrc(form.imageUrl)} alt="" />
+          ) : (
+            <div className="article-image placeholder">
+              <Package size={32} />
+            </div>
+          )}
+          <div className="grid grid-2" style={{ flex: 1 }}>
+            <Field label="Name *">
+              <input type="text" value={form.name} onChange={(e) => set('name', e.target.value)} disabled={!editable} />
+            </Field>
+            <Field label="Kategorie">
+              <input type="text" value={form.category ?? ''} onChange={(e) => set('category', e.target.value)} list="material-categories" disabled={!editable} />
+              <datalist id="material-categories">
+                {categories.map((c) => (
+                  <option key={c} value={c} />
+                ))}
+              </datalist>
+            </Field>
+            <Field label="Marke">
+              <input type="text" value={form.brand ?? ''} onChange={(e) => set('brand', e.target.value)} disabled={!editable} />
+            </Field>
+            <Field label="Modell / Artikelnummer">
+              <input type="text" value={form.model ?? ''} onChange={(e) => set('model', e.target.value)} disabled={!editable} />
+            </Field>
+          </div>
+        </div>
+
+        <div className="grid grid-3">
+          <Field label="Standort">
+            <input type="text" value={form.location ?? ''} onChange={(e) => set('location', e.target.value)} list="material-locations" disabled={!editable} />
+            <datalist id="material-locations">
+              {locations.map((c) => (
+                <option key={c} value={c} />
+              ))}
+            </datalist>
+          </Field>
+          <Field label="Anzahl">
+            <input type="number" min={0} value={form.quantity} onChange={(e) => set('quantity', e.target.value)} disabled={!editable} />
+          </Field>
+          <Field label="Status">
+            <select value={form.status} onChange={(e) => set('status', e.target.value as ArticleStatus)} disabled={!editable}>
+              {Object.entries(ARTICLE_STATUS).map(([k, v]) => (
+                <option key={k} value={k}>
+                  {v.label}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field label="Inventar-Nr.">
+            <input type="text" value={form.inventoryNumber ?? ''} onChange={(e) => set('inventoryNumber', e.target.value)} disabled={!editable} />
+          </Field>
+          <Field label="Seriennummer">
+            <input type="text" value={form.serialNumber ?? ''} onChange={(e) => set('serialNumber', e.target.value)} disabled={!editable} />
+          </Field>
+          <Field label="Währung">
+            <input type="text" value={form.currency} onChange={(e) => set('currency', e.target.value)} disabled={!editable} />
+          </Field>
+          <Field label="Kaufdatum">
+            <input type="date" value={form.purchaseDate ?? ''} onChange={(e) => set('purchaseDate', e.target.value)} disabled={!editable} />
+          </Field>
+          <Field label="Kaufpreis">
+            <input type="number" min={0} step="0.05" value={form.purchasePrice} onChange={(e) => set('purchasePrice', e.target.value)} disabled={!editable} />
+          </Field>
+          <Field label="Neupreis" hint="Aktueller Preis, z.B. aus dem Shop">
+            <input type="number" min={0} step="0.05" value={form.newPrice} onChange={(e) => set('newPrice', e.target.value)} disabled={!editable} />
+          </Field>
+          <Field label="Garantie bis">
+            <input type="date" value={form.warrantyUntil ?? ''} onChange={(e) => set('warrantyUntil', e.target.value)} disabled={!editable} />
+          </Field>
+          <Field label="Bild (URL)">
+            <input type="text" value={form.imageUrl ?? ''} onChange={(e) => set('imageUrl', e.target.value)} disabled={!editable} />
+          </Field>
+          <Field label="Link zum Artikel">
+            <div className="row" style={{ flexWrap: 'nowrap' }}>
+              <input type="text" value={form.productUrl ?? ''} onChange={(e) => set('productUrl', e.target.value)} disabled={!editable} />
+              {form.productUrl && (
+                <a className="btn icon-only" href={form.productUrl} target="_blank" rel="noreferrer" title="Öffnen">
+                  <ExternalLink size={16} />
+                </a>
+              )}
+            </div>
+          </Field>
+        </div>
+        <Field label="Beschreibung">
+          <textarea className="prose" rows={4} value={form.description ?? ''} onChange={(e) => set('description', e.target.value)} disabled={!editable} />
+        </Field>
+        <Field label="Notizen (intern)">
+          <textarea className="prose" rows={2} value={form.notes ?? ''} onChange={(e) => set('notes', e.target.value)} disabled={!editable} />
+        </Field>
+        {!id && <p className="muted">Quittungen können nach dem Erstellen hinterlegt werden.</p>}
+        {id && detail && (
+          <>
+            <FilesSection article={detail} onChanged={reload} />
+            <ReportsSection article={detail} onChanged={reload} />
+          </>
+        )}
+      </div>
+    </Modal>
+  );
+}
+
+function FilesSection({ article, onChanged }: { article: ArticleDetail; onChanged: () => void }) {
+  const can = useCan();
+  const input = useRef<HTMLInputElement>(null);
+  const upload = useAction();
+
+  const onFiles = async (files: FileList | null) => {
+    for (const file of Array.from(files ?? [])) {
+      const ok = await upload.run(() => api.upload(`/api/material/articles/${article.id}/files?name=${encodeURIComponent(file.name)}`, file));
+      if (ok === undefined) break;
+    }
+    if (input.current) input.current.value = '';
+    onChanged();
+  };
+
+  return (
+    <div className="section">
+      <div className="row between">
+        <h3>Quittungen</h3>
+        {can('material', 'edit') && (
+          <>
+            <input ref={input} type="file" accept="application/pdf,image/jpeg,image/png,image/webp,image/heic" multiple hidden onChange={(e) => void onFiles(e.target.files)} />
+            <Button size="small" icon={Upload} busy={upload.busy} onClick={() => input.current?.click()}>
+              Hochladen
+            </Button>
+          </>
+        )}
+      </div>
+      <Alert>{upload.error}</Alert>
+      {article.files.length === 0 ? (
+        <p className="muted">Noch keine Quittung hinterlegt (PDF oder Foto, max. 10 MB). Praktisch für Garantiefälle.</p>
+      ) : (
+        <div className="stack" style={{ gap: 6 }}>
+          {article.files.map((f) => (
+            <div key={f.id} className="row between file-row">
+              <a href={`/api/material/files/${f.id}`} target="_blank" rel="noreferrer" className="row" style={{ gap: 8 }}>
+                <FileText size={16} />
+                {f.fileName}
+              </a>
+              <div className="row" style={{ gap: 6 }}>
+                <small className="muted">
+                  {fmtBytes(f.size)} · {dateOnly(f.createdAt)}
+                </small>
+                <a className="btn small ghost icon-only" href={`/api/material/files/${f.id}?download=1`} title="Herunterladen">
+                  <Download size={15} />
+                </a>
+                {can('material', 'edit') && (
+                  <ConfirmButton question={`„${f.fileName}“ löschen?`} onConfirm={async () => (await api.del(`/api/material/files/${f.id}`), onChanged())}>
+                    <Trash2 size={15} />
+                  </ConfirmButton>
+                )}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function ReportsSection({ article, onChanged }: { article: ArticleDetail; onChanged: () => void }) {
+  const [text, setText] = useState('');
+  const [adding, setAdding] = useState(false);
+  const add = useAction();
+
+  const submit = async () => {
+    const ok = await add.run(() => api.post(`/api/material/articles/${article.id}/reports`, { description: text }));
+    if (ok) {
+      setText('');
+      setAdding(false);
+      onChanged();
+    }
+  };
+
+  return (
+    <div className="section">
+      <div className="row between">
+        <h3>Defektmeldungen</h3>
+        {!adding && (
+          <Button size="small" icon={AlertTriangle} onClick={() => setAdding(true)}>
+            Defekt erfassen
+          </Button>
+        )}
+      </div>
+      {adding && (
+        <div className="stack">
+          <textarea className="prose" rows={3} placeholder="Was ist defekt?" value={text} onChange={(e) => setText(e.target.value)} autoFocus />
+          <Alert>{add.error}</Alert>
+          <div className="row">
+            <Button variant="primary" size="small" busy={add.busy} onClick={submit}>
+              Melden
+            </Button>
+            <Button size="small" onClick={() => setAdding(false)}>
+              Abbrechen
+            </Button>
+          </div>
+        </div>
+      )}
+      {article.reports.length === 0 ? (
+        <p className="muted">Keine Meldungen.</p>
+      ) : (
+        <div className="stack" style={{ gap: 8 }}>
+          {article.reports.map((r) => (
+            <div key={r.id} className="report-row">
+              <div className="row between">
+                <small className="muted">
+                  {fmtDate(r.createdAt)} · {r.reporterName}
+                </small>
+                <Badge color={REPORT_STATUS[r.status].color}>{REPORT_STATUS[r.status].label}</Badge>
+              </div>
+              <div style={{ whiteSpace: 'pre-wrap' }}>{r.description}</div>
+              {r.note && <small className="muted">Notiz: {r.note}</small>}
+            </div>
+          ))}
+        </div>
+      )}
+      <Field label="Direkter Melde-Link für diesen Artikel" hint="Z.B. als QR-Code auf das Gerät kleben. Jede Person mit dem Link kann einen Defekt melden.">
+        <CopyField value={article.reportUrl} />
+      </Field>
+    </div>
+  );
+}
+
+function ReportList({
+  reports,
+  highlight,
+  onChanged,
+  onOpenArticle,
+}: {
+  reports?: DefectReport[];
+  highlight: string | null;
+  onChanged: () => void;
+  onOpenArticle: (id: string) => void;
+}) {
+  const [filter, setFilter] = useState<'open' | 'all'>('open');
+  if (!reports) return <Spinner />;
+  const list = reports.filter((r) => filter === 'all' || r.status !== 'resolved');
+  return (
+    <Card>
+      <div className="row between" style={{ marginBottom: 12 }}>
+        <Tabs
+          tabs={[
+            { key: 'open', label: 'Offen' },
+            { key: 'all', label: 'Alle' },
+          ]}
+          value={filter}
+          onChange={setFilter}
+        />
+        <ReportLinkHint />
+      </div>
+      {list.length === 0 ? (
+        <Empty icon={AlertTriangle} title={filter === 'open' ? 'Keine offenen Meldungen' : 'Noch keine Meldungen'} />
+      ) : (
+        <div className="stack" style={{ gap: 10 }}>
+          {list.map((r) => (
+            <ReportCard key={r.id} report={r} highlight={r.id === highlight} onChanged={onChanged} onOpenArticle={onOpenArticle} />
+          ))}
+        </div>
+      )}
+    </Card>
+  );
+}
+
+function ReportCard({ report, highlight, onChanged, onOpenArticle }: { report: DefectReport; highlight: boolean; onChanged: () => void; onOpenArticle: (id: string) => void }) {
+  const can = useCan();
+  const [note, setNote] = useState(report.note ?? '');
+  const update = useAction();
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (highlight) ref.current?.scrollIntoView({ block: 'center' });
+  }, [highlight]);
+
+  const patch = async (body: Record<string, unknown>) => {
+    const ok = await update.run(() => api.patch(`/api/material/reports/${report.id}`, body));
+    if (ok) onChanged();
+  };
+
+  return (
+    <div ref={ref} className={`report-row ${highlight ? 'highlight' : ''}`}>
+      <div className="row between" style={{ alignItems: 'flex-start' }}>
+        <div className="row" style={{ alignItems: 'flex-start' }}>
+          {report.article?.imageUrl ? (
+            <img className="thumb square" src={imageSrc(report.article.imageUrl)} alt="" />
+          ) : (
+            <div className="thumb square placeholder">
+              <Package size={18} />
+            </div>
+          )}
+          <div>
+            <button className="link-button cell-title" onClick={() => report.article && onOpenArticle(report.article.id)}>
+              {report.article?.name}
+            </button>
+            <div className="cell-sub">
+              {fmtDate(report.createdAt)} · {report.reporterName}
+              {report.reporterEmail && (
+                <>
+                  {' · '}
+                  <a href={`mailto:${report.reporterEmail}`}>{report.reporterEmail}</a>
+                </>
+              )}
+              {report.article?.location && ` · ${report.article.location}`}
+            </div>
+          </div>
+        </div>
+        <Badge color={REPORT_STATUS[report.status].color}>{REPORT_STATUS[report.status].label}</Badge>
+      </div>
+      <div style={{ whiteSpace: 'pre-wrap', margin: '8px 0' }}>{report.description}</div>
+      {can('material', 'edit') ? (
+        <div className="stack" style={{ gap: 8 }}>
+          <input type="text" placeholder="Interne Notiz (z.B. „zur Reparatur gebracht“)" value={note} onChange={(e) => setNote(e.target.value)} onBlur={() => note !== (report.note ?? '') && void patch({ note })} />
+          <Alert>{update.error}</Alert>
+          <div className="row" style={{ flexWrap: 'wrap' }}>
+            {report.status === 'open' && (
+              <Button size="small" busy={update.busy} onClick={() => void patch({ status: 'in_progress', note })}>
+                In Bearbeitung
+              </Button>
+            )}
+            {report.status !== 'resolved' ? (
+              <>
+                <Button size="small" variant="primary" busy={update.busy} onClick={() => void patch({ status: 'resolved', note, articleOk: true })}>
+                  Erledigt, Artikel wieder in Ordnung
+                </Button>
+                <Button size="small" busy={update.busy} onClick={() => void patch({ status: 'resolved', note })}>
+                  Erledigt
+                </Button>
+              </>
+            ) : (
+              <Button size="small" busy={update.busy} onClick={() => void patch({ status: 'open' })}>
+                Wieder öffnen
+              </Button>
+            )}
+            {can('material', 'delete') && (
+              <ConfirmButton question="Meldung löschen?" onConfirm={async () => (await api.del(`/api/material/reports/${report.id}`), onChanged())}>
+                Löschen
+              </ConfirmButton>
+            )}
+          </div>
+        </div>
+      ) : (
+        report.note && <small className="muted">Notiz: {report.note}</small>
+      )}
+    </div>
+  );
+}
+
+/** Kurzer Hinweis mit dem öffentlichen Melde-Link */
+function ReportLinkHint() {
+  const [open, setOpen] = useState(false);
+  const { data } = useApi<{ url: string }>(open ? '/api/material/report-link' : null);
+  return (
+    <>
+      <Button size="small" icon={Link2} onClick={() => setOpen(true)}>
+        Melde-Link
+      </Button>
+      {open && (
+        <Modal title="Öffentlicher Melde-Link" onClose={() => setOpen(false)}>
+          <div className="stack">
+            <p className="muted">
+              Über diesen Link kann jede Person ohne Anmeldung einen Defekt melden. Der Link ist geheim und wird nicht von Suchmaschinen gefunden; teile ihn z.B. im
+              Technik-Chat oder als Aushang. Jeder Artikel hat zusätzlich einen eigenen Link (im Artikel unten).
+            </p>
+            {data ? <CopyField value={data.url} /> : <Spinner />}
+          </div>
+        </Modal>
+      )}
+    </>
+  );
+}

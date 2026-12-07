@@ -13,6 +13,7 @@ import { PodcastCreatePage } from './pages/PodcastCreatePage';
 import { PodcastPage } from './pages/PodcastPage';
 import { SettingsPage } from './pages/settings/SettingsPage';
 import { VisitorsPage } from './pages/VisitorsPage';
+import { MaterialPage } from './pages/MaterialPage';
 
 export function App() {
   const location = useLocation();
@@ -43,6 +44,7 @@ export function App() {
           <Route path="/podcast" element={<PodcastPage />} />
           <Route path="/podcast/new" element={<PodcastCreatePage />} />
           <Route path="/visitors" element={<VisitorsPage />} />
+          <Route path="/material" element={<MaterialPage />} />
           <Route path="/settings/:tab?" element={<SettingsPage />} />
           <Route path="/pending" element={<Navigate to="/" replace />} />
           <Route path="*" element={<Navigate to="/" replace />} />

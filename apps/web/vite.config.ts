@@ -15,6 +15,7 @@ export default defineConfig({
       '/feeds': { target },
       '/embed': { target },
       '/datenschutz': { target },
+      '/melden': { target },
       '/privacy': { target },
       '/impressum': { target },
       '/imprint': { target },

@@ -1,12 +1,13 @@
-export type ToolKey = 'livestream' | 'podcast' | 'visitors';
-export type ActionKey = 'view' | 'create' | 'edit' | 'delete' | 'settings';
+export type ToolKey = 'livestream' | 'podcast' | 'visitors' | 'material';
+export type ActionKey = 'view' | 'create' | 'edit' | 'delete' | 'settings' | 'notify';
 export type PermissionMap = Partial<Record<ToolKey, ActionKey[]>>;
 
 export interface Me {
   user: { id: string; name: string; email: string | null; avatarUrl: string | null; isAdmin: boolean; status: string };
   tenant: { id: string; name: string; slug: string; provider: string; timeZone: string };
   permissions: PermissionMap;
-  tools: { key: ToolKey; label: string }[];
+  /** actions = Aktionen, die es bei diesem Tool gibt */
+  tools: { key: ToolKey; label: string; actions: ActionKey[] }[];
   actions: { key: ActionKey; label: string }[];
 }
 

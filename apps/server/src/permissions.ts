@@ -4,34 +4,42 @@
  *
  * Neues Tool? -> Hier in TOOLS eintragen.
  */
-export const TOOLS = [
-  { key: 'livestream', label: 'Livestream' },
-  { key: 'podcast', label: 'Podcast' },
-  { key: 'visitors', label: 'Besucherzähler' },
-] as const;
-
 export const ACTIONS = [
   { key: 'view', label: 'Ansehen' },
   { key: 'create', label: 'Erstellen' },
   { key: 'edit', label: 'Bearbeiten' },
   { key: 'delete', label: 'Löschen' },
   { key: 'settings', label: 'Einstellungen' },
+  /** Nur Material: wird bei Defektmeldungen per E-Mail benachrichtigt */
+  { key: 'notify', label: 'Meldungen erhalten' },
+] as const;
+
+export type ActionKey = (typeof ACTIONS)[number]['key'];
+
+const BASIC: ActionKey[] = ['view', 'create', 'edit', 'delete', 'settings'];
+
+/** Tools mit den Aktionen, die es bei ihnen gibt */
+export const TOOLS = [
+  { key: 'livestream', label: 'Livestream', actions: BASIC },
+  { key: 'podcast', label: 'Podcast', actions: BASIC },
+  { key: 'visitors', label: 'Besucherzähler', actions: BASIC },
+  { key: 'material', label: 'Material', actions: [...BASIC, 'notify'] as ActionKey[] },
 ] as const;
 
 export type ToolKey = (typeof TOOLS)[number]['key'];
-export type ActionKey = (typeof ACTIONS)[number]['key'];
+
+const toolActions = new Map<string, Set<string>>(TOOLS.map((t) => [t.key, new Set(t.actions)]));
 export type PermissionMap = Partial<Record<ToolKey, ActionKey[]>>;
 
-const toolKeys = new Set<string>(TOOLS.map((t) => t.key));
-const actionKeys = new Set<string>(ACTIONS.map((a) => a.key));
 
 /** Bereinigt eine beliebige Eingabe zu einer gültigen PermissionMap. */
 export function sanitizePermissions(input: unknown): PermissionMap {
   const out: PermissionMap = {};
   if (!input || typeof input !== 'object') return out;
   for (const [tool, actions] of Object.entries(input as Record<string, unknown>)) {
-    if (!toolKeys.has(tool) || !Array.isArray(actions)) continue;
-    const valid = [...new Set(actions.filter((a): a is ActionKey => typeof a === 'string' && actionKeys.has(a)))];
+    const allowed = toolActions.get(tool);
+    if (!allowed || !Array.isArray(actions)) continue;
+    const valid = [...new Set(actions.filter((a): a is ActionKey => typeof a === 'string' && allowed.has(a)))];
     // Wer etwas darf, darf das Tool auch ansehen
     if (valid.length && !valid.includes('view')) valid.unshift('view');
     if (valid.length) out[tool as ToolKey] = valid;
@@ -50,7 +58,7 @@ export function mergePermissions(...maps: PermissionMap[]): PermissionMap {
 }
 
 export function allPermissions(): PermissionMap {
-  return Object.fromEntries(TOOLS.map((t) => [t.key, ACTIONS.map((a) => a.key)])) as PermissionMap;
+  return Object.fromEntries(TOOLS.map((t) => [t.key, [...t.actions]])) as PermissionMap;
 }
 
 export function effectivePermissions(user: {
@@ -63,6 +71,11 @@ export function effectivePermissions(user: {
     sanitizePermissions(user.permissions),
     ...(user.groups ?? []).map((g) => sanitizePermissions(g.group.permissions)),
   );
+}
+
+/** Rechte ohne den Admin-Status (z.B. für "Meldungen erhalten": Admins nur, wenn ausdrücklich vergeben) */
+export function explicitPermissions(user: { permissions: unknown; groups?: { group: { permissions: unknown } }[] }): PermissionMap {
+  return mergePermissions(sanitizePermissions(user.permissions), ...(user.groups ?? []).map((g) => sanitizePermissions(g.group.permissions)));
 }
 
 export function can(perms: PermissionMap, tool: ToolKey, action: ActionKey) {
