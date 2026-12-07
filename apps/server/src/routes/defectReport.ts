@@ -1,5 +1,6 @@
 import express, { Router, type Request, type Response } from 'express';
 import { prisma } from '../db.js';
+import { createLimiter } from '../lib/rateLimit.js';
 import { createDefectReport } from '../services/material.js';
 
 /**
@@ -8,20 +9,20 @@ import { createDefectReport } from '../services/material.js';
  * Serverseitig gerendert und ohne JavaScript nutzbar. Schutz vor Spam: verstecktes Feld und Begrenzung pro IP.
  */
 export const defectReportRouter = Router();
+defectReportRouter.use('/melden', (_req, res, next) => {
+  res.setHeader('Content-Security-Policy', PAGE_CSP);
+  next();
+});
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
 const STATUS_LABEL: Record<string, string> = { ok: '', defect: 'bereits als defekt gemeldet', repair: 'in Reparatur', retired: 'ausgemustert' };
 
 /** Max. 10 Meldungen pro Stunde und IP */
-const hits = new Map<string, number[]>();
-function rateLimited(ip: string) {
-  const now = Date.now();
-  const list = (hits.get(ip) ?? []).filter((t) => now - t < 3600_000);
-  hits.set(ip, list);
-  if (hits.size > 5000) for (const [k, v] of hits) if (!v.some((t) => now - t < 3600_000)) hits.delete(k);
-  return list.length >= 10;
-}
+const rateLimited = createLimiter({ max: 10, windowMs: 3600_000 });
+
+/** Eigene, strenge Policy: kein JavaScript, Bilder und Formular nur von hier, nicht einbettbar */
+const PAGE_CSP = "default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'";
 
 async function tenantForToken(token: string) {
   if (!/^[A-Za-z0-9_-]{10,40}$/.test(token)) return null;
@@ -195,7 +196,6 @@ defectReportRouter.post(['/melden/:token', '/melden/:token/:articleId'], express
   if (values.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(values.email)) return renderForm(req, res, values, 'Die E-Mail-Adresse ist ungültig.');
   const article = await prisma.article.findFirst({ where: { id: values.articleId, tenantId: tenant.id, status: { not: 'retired' } }, select: { id: true } });
   if (!article) return renderForm(req, res, { ...values, articleId: '' }, 'Bitte den Artikel auswählen.');
-  hits.get(req.ip ?? 'unknown')?.push(Date.now());
   await createDefectReport(tenant.id, article.id, { reporterName: values.name!, reporterEmail: values.email || null, description: values.description! });
   done();
 });

@@ -247,6 +247,8 @@ materialRouter.get('/api/material/files/:id', requirePerm('material', 'view'), a
   if (!file) throw notFound('Datei');
   res.setHeader('Content-Type', file.mimeType);
   res.setHeader('Content-Length', String(file.size));
+  // PDF-Betrachter der Browser vertragen die App-Policy nicht; erlaubt sind ohnehin nur PDF und Bilder (nosniff)
+  if (file.mimeType === 'application/pdf') res.removeHeader('Content-Security-Policy');
   res.setHeader('Content-Disposition', `${req.query.download ? 'attachment' : 'inline'}; filename*=UTF-8''${encodeURIComponent(file.fileName)}`);
   res.setHeader('Cache-Control', 'private, max-age=300');
   res.send(Buffer.from(file.data));

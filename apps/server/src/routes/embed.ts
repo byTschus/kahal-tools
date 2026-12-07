@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { createHash } from 'node:crypto';
 import { prisma } from '../db.js';
 import { notFound } from '../lib/http.js';
 import { durationOf, matchingStreamUrl } from '../services/podcasts.js';
@@ -18,6 +19,9 @@ const esc = (s: string | null | undefined) =>
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#39;');
+
+/** Nur http(s)-Links ausgeben (z.B. keine javascript:-Adressen aus importierten Feeds) */
+const safeUrl = (url: string | null | undefined) => (url && /^https?:\/\//i.test(url.trim()) ? url.trim() : '');
 
 const MONTHS = ['Jan', 'Feb', 'Mär', 'Apr', 'Mai', 'Jun', 'Jul', 'Aug', 'Sep', 'Okt', 'Nov', 'Dez'];
 
@@ -99,6 +103,8 @@ const SCRIPT = `
   bar.addEventListener('keydown',function(e){if(e.key==='ArrowRight'){a.currentTime+=15;draw()}if(e.key==='ArrowLeft'){a.currentTime-=15;draw()}});
 })();
 `;
+/** Hash des Skripts für die Content-Security-Policy (kein 'unsafe-inline' nötig) */
+const SCRIPT_HASH = `sha256-${createHash('sha256').update(SCRIPT).digest('base64')}`;
 
 embedRouter.get('/embed/:slug/podcast', async (req, res) => {
   const tenant = await prisma.tenant.findUnique({ where: { slug: String(req.params.slug) } });
@@ -126,7 +132,8 @@ embedRouter.get('/embed/:slug/podcast', async (req, res) => {
     const d = dateParts(episode.publishedAt ?? episode.createdAt, tenant.timeZone);
     const meta = [episode.scripture, episode.speaker].filter(Boolean).map(esc).join(' · ');
     const duration = durationOf(episode);
-    const video = await matchingStreamUrl(episode);
+    const video = safeUrl(await matchingStreamUrl(episode));
+    const audioUrl = safeUrl(episode.audioUrl);
     body = `<article class="card">
   <div class="head">
     <div class="date" aria-hidden="true"><div class="d">${esc(d.day)}</div><div class="m">${esc(d.month)}</div><div class="y">${esc(d.year)}</div></div>
@@ -139,11 +146,11 @@ embedRouter.get('/embed/:slug/podcast', async (req, res) => {
     <button class="play" id="play" type="button" aria-label="Abspielen" data-play='${ICONS.play}' data-pause='${ICONS.pause}'>${ICONS.play}</button>
     <div class="bar" id="bar" role="slider" tabindex="0" aria-label="Position" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span></span></div>
     <div class="time" id="time">0:00 / ${fmtTime(duration)}</div>
-    <audio id="audio" preload="none" src="${esc(episode.audioUrl)}" data-duration="${duration}"></audio>
+    <audio id="audio" preload="none" src="${esc(audioUrl)}" data-duration="${duration}"></audio>
   </div>
   <div class="foot">
     ${video ? `<a class="btn" href="${esc(video)}" target="_blank" rel="noopener" title="Video ansehen" aria-label="Video ansehen">${ICONS.video}</a>` : ''}
-    <a class="btn" href="${esc(episode.audioUrl)}" target="_blank" rel="noopener" download title="MP3 herunterladen" aria-label="MP3 herunterladen">${ICONS.headphones}</a>
+    <a class="btn" href="${esc(audioUrl)}" target="_blank" rel="noopener" download title="MP3 herunterladen" aria-label="MP3 herunterladen">${ICONS.headphones}</a>
     <nav class="nav" aria-label="Weitere Predigten">
       ${nr + 1 < total ? `<a href="${link(nr + 1)}" aria-label="Ältere Predigt">${ICONS.prev}</a>` : `<span>${ICONS.prev}</span>`}
       ${nr > 0 ? `<a href="${link(nr - 1)}" aria-label="Neuere Predigt">${ICONS.next}</a>` : `<span>${ICONS.next}</span>`}
@@ -155,7 +162,11 @@ embedRouter.get('/embed/:slug/podcast', async (req, res) => {
 
   const title = settings.feed.title || tenant.name;
   res.removeHeader('X-Frame-Options');
-  res.setHeader('Content-Security-Policy', "frame-ancestors *");
+  // Überall einbettbar, aber nur das eigene (feste) Skript; Audio/Bilder von https
+  res.setHeader(
+    'Content-Security-Policy',
+    `default-src 'none'; script-src '${SCRIPT_HASH}'; style-src 'unsafe-inline'; img-src 'self' data: https:; media-src https:; base-uri 'none'; form-action 'none'; frame-ancestors *`,
+  );
   res.setHeader('Cache-Control', 'public, max-age=120');
   res.type('html').send(`<!doctype html>
 <html lang="de" data-theme="${theme}">

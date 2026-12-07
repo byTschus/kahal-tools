@@ -5,6 +5,7 @@ import { config } from '../config.js';
 import { prisma } from '../db.js';
 import { decryptJson, encryptJson } from '../lib/crypto.js';
 import { HttpError } from '../lib/http.js';
+import { assertPublicHost } from '../lib/safeFetch.js';
 import { consumeOAuthState, createOAuthState } from '../lib/session.js';
 import { getPodcastHost, listPodcastHosts, type HostConfig } from '../providers/podcastHost/index.js';
 import { getStreamingProvider, listStreamingProviders } from '../providers/streaming/index.js';
@@ -109,6 +110,8 @@ async function splitHostConfig(tenantId: string, input: z.infer<typeof hostSchem
     else cfg[field.key] = value ?? field.default ?? null;
     if (field.required && !(field.secret ? secrets[field.key] : cfg[field.key])) throw new HttpError(400, `Feld "${field.label}" ist erforderlich`);
   }
+  // Kein Zugriff aufs interne Netz des Servers (lokal zum Testen erlaubt, z.B. FTP im Docker)
+  if (config.isProduction && typeof cfg.host === 'string') await assertPublicHost(cfg.host);
   return { provider, cfg, secrets };
 }
 

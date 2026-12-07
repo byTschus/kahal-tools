@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { requirePerm, tid } from '../auth/middleware.js';
 import { prisma } from '../db.js';
 import { HttpError } from '../lib/http.js';
+import { safeFetchImage } from '../lib/safeFetch.js';
 import { requireStreaming } from '../services/integrations.js';
 import type { Broadcast } from '../providers/streaming/types.js';
 import { assertPlanFree } from '../services/planLinks.js';
@@ -134,19 +135,9 @@ livestreamsRouter.put(
  * (fremde Bilder dürfen ohne CORS nicht in ein Canvas gelesen werden).
  */
 livestreamsRouter.get('/api/livestreams/image', requirePerm('livestream', 'create'), async (req, res) => {
-  let url: URL;
-  try {
-    url = new URL(String(req.query.url ?? ''));
-  } catch {
-    throw new HttpError(400, 'Ungültige Bild-Adresse');
-  }
-  if (!/^https?:$/.test(url.protocol)) throw new HttpError(400, 'Ungültige Bild-Adresse');
-  const upstream = await fetch(url, { signal: AbortSignal.timeout(20_000) }).catch(() => null);
-  const type = upstream?.headers.get('content-type') ?? '';
-  if (!upstream?.ok || !type.startsWith('image/')) throw new HttpError(400, 'Das Bild konnte nicht geladen werden');
-  const data = Buffer.from(await upstream.arrayBuffer());
-  if (data.length > 20 * 1024 * 1024) throw new HttpError(400, 'Das Bild ist zu gross');
-  res.setHeader('Content-Type', type);
+  // Geschützter Abruf: keine internen Adressen, nur Rasterbilder, höchstens 20 MB
+  const { data, contentType } = await safeFetchImage(String(req.query.url ?? ''), { maxBytes: 20 * 1024 * 1024 });
+  res.setHeader('Content-Type', contentType);
   res.setHeader('Cache-Control', 'private, max-age=600');
   res.send(data);
 });

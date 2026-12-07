@@ -55,6 +55,18 @@ Ressourcen sparen: Der Worker lädt **nur die Audiospur** und **nur den gewählt
 * `PasswordCategory.groupIds` schränkt den Zugriff ein (leer = alle mit `passwords:view`, Admins immer). Nicht sichtbare Einträge antworten mit 404; eine Kategorie mit Einträgen lässt sich nicht löschen (sonst würden sie für alle sichtbar).
 * Kein Zero-Knowledge-Tresor: Wer Server und `ENCRYPTION_KEY` hat, kann die Passwörter lesen. Für die Zugänge einer Gemeinde ist das ein bewusster Kompromiss zugunsten einfacher gemeinsamer Nutzung.
 
+## Sicherheit
+
+* **Trennung der Gemeinden:** Jede Abfrage filtert nach dem Tenant der Sitzung; fremde IDs ergeben 404.
+* **Sitzung:** signiertes JWT im Cookie `kt_session` (HttpOnly, SameSite=Lax, Secure bei https). Der Benutzer wird bei jeder Anfrage neu geladen: Deaktivieren oder Löschen wirkt sofort.
+* **CSRF:** schreibende Aufrufe unter `/api` und `/auth` nur mit eigener `Origin` bzw. `Sec-Fetch-Site: same-origin` (ausser Worker-API mit Token).
+* **Header:** Content-Security-Policy (App: Skripte nur von hier und vom YouTube-Player; Meldeseite und Rechtliches ohne JavaScript; Einbettung nur mit dem eigenen Skript per Hash), HSTS in Produktion, `nosniff`, `X-Frame-Options`, `Permissions-Policy`.
+* **Abrufe fremder Adressen** (Produktseiten, Bilder, Feeds, Thumbnails) nur über `lib/safeFetch.ts`: keine internen/privaten Ziele (geprüft beim Verbindungsaufbau, auch nach Weiterleitungen), Grössen- und Zeitlimit. FTP-Server dürfen in Produktion nicht im internen Netz liegen. Das Planning-Center-Token geht nur an `api.planningcenteronline.com`.
+* **Ratenlimits** (`lib/rateLimit.ts`, im Speicher pro Instanz): Login, öffentliche Seiten, API, Defektmeldungen, Passwort-Abrufe (60 pro 10 Minuten und Person).
+* **Fehlermeldungen:** Datenbank- und Programmfehler gehen nur ins Server-Log, der Browser erhält eine allgemeine Meldung.
+* **Geheimnisse:** OAuth-Tokens, FTP-Passwörter und Passwortmanager-Einträge AES-256-GCM-verschlüsselt (`ENCRYPTION_KEY`); in Produktion müssen `SESSION_SECRET` und `ENCRYPTION_KEY` mind. 32 zufällige Zeichen haben.
+* **Uploads:** nur erlaubte Dateitypen (PDF/Bilder) und Grössen; Auslieferung mit dem gespeicherten Typ und `nosniff`.
+
 ## Erweiterungspunkte
 
 | Was | Wo |

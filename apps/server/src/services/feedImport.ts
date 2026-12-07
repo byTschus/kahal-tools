@@ -1,6 +1,7 @@
 import { XMLParser } from 'fast-xml-parser';
 import { prisma } from '../db.js';
 import { HttpError } from '../lib/http.js';
+import { safeFetch } from '../lib/safeFetch.js';
 
 /**
  * Import eines bestehenden Podcast-Feeds (RSS 2.0 / iTunes). Die Episoden werden als veröffentlichte,
@@ -108,23 +109,15 @@ export function parseFeed(xml: string): ParsedFeed {
 }
 
 export async function fetchFeed(url: string): Promise<ParsedFeed> {
-  let parsed: URL;
-  try {
-    parsed = new URL(url);
-  } catch {
-    throw new HttpError(400, 'Ungültige Adresse');
-  }
-  if (!/^https?:$/.test(parsed.protocol)) throw new HttpError(400, 'Nur http- und https-Adressen sind erlaubt');
-  let res: Response;
-  try {
-    res = await fetch(parsed, { headers: { 'User-Agent': 'kahal.tools Feed-Import', Accept: 'application/rss+xml, application/xml, text/xml, */*' }, signal: AbortSignal.timeout(30_000) });
-  } catch (err) {
-    throw new HttpError(400, `Feed konnte nicht geladen werden: ${err instanceof Error ? err.message : err}`);
-  }
-  if (!res.ok) throw new HttpError(400, `Feed konnte nicht geladen werden (HTTP ${res.status})`);
-  const xml = await res.text();
-  if (xml.length > 20_000_000) throw new HttpError(400, 'Der Feed ist zu gross');
-  return parseFeed(xml);
+  // Geschützter Abruf: keine internen Adressen, höchstens 20 MB
+  const res = await safeFetch(url, {
+    what: 'Der Feed',
+    maxBytes: 20_000_000,
+    timeoutMs: 30_000,
+    headers: { 'User-Agent': 'kahal.tools Feed-Import', Accept: 'application/rss+xml, application/xml, text/xml, */*' },
+  });
+  if (res.truncated) throw new HttpError(400, 'Der Feed ist zu gross');
+  return parseFeed(res.data.toString('utf8'));
 }
 
 /** GUIDs, die bei dieser Gemeinde schon importiert sind */

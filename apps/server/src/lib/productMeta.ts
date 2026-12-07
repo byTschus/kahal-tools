@@ -1,6 +1,4 @@
-import { lookup } from 'node:dns/promises';
-import { isIP } from 'node:net';
-import { HttpError } from './http.js';
+import { safeFetch, safeFetchImage } from './safeFetch.js';
 
 /**
  * Liest Produktangaben (Name, Bild, Beschreibung, Kategorie, Preis, Marke …) aus einer Shop- oder Herstellerseite.
@@ -21,58 +19,6 @@ export interface ProductMeta {
 }
 
 const MAX_BYTES = 3 * 1024 * 1024;
-
-/** Private, lokale und reservierte Adressen (Schutz vor Abrufen ins interne Netz) */
-function isPrivateAddress(ip: string) {
-  if (isIP(ip) === 4) {
-    const [a, b] = ip.split('.').map(Number);
-    return a === 10 || a === 127 || a === 0 || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127) || a >= 224;
-  }
-  const v6 = ip.toLowerCase();
-  if (v6.startsWith('::ffff:')) return isPrivateAddress(v6.slice(7));
-  return v6 === '::1' || v6 === '::' || v6.startsWith('fc') || v6.startsWith('fd') || v6.startsWith('fe80');
-}
-
-async function assertPublicUrl(url: URL) {
-  if (!/^https?:$/.test(url.protocol)) throw new HttpError(400, 'Nur http- und https-Adressen sind möglich');
-  const host = url.hostname.replace(/^\[|\]$/g, '');
-  const addresses = isIP(host) ? [host] : (await lookup(host, { all: true }).catch(() => [])).map((a) => a.address);
-  if (!addresses.length) throw new HttpError(400, 'Die Adresse wurde nicht gefunden');
-  if (addresses.some(isPrivateAddress)) throw new HttpError(400, 'Diese Adresse ist nicht erlaubt');
-}
-
-/** Lädt eine öffentliche Adresse; jede Weiterleitung wird einzeln geprüft. Liest höchstens maxBytes. */
-async function safeFetch(input: string, opts: { headers: Record<string, string>; maxBytes: number; what: string }) {
-  let url: URL;
-  try {
-    url = new URL(input.trim());
-  } catch {
-    throw new HttpError(400, 'Ungültige Adresse');
-  }
-  for (let hop = 0; hop < 5; hop++) {
-    await assertPublicUrl(url);
-    const res = await fetch(url, { redirect: 'manual', signal: AbortSignal.timeout(15_000), headers: opts.headers }).catch((err) => {
-      throw new HttpError(502, `${opts.what} konnte nicht geladen werden (${err instanceof Error ? err.message : err})`);
-    });
-    if (res.status >= 300 && res.status < 400 && res.headers.get('location')) {
-      url = new URL(res.headers.get('location')!, url);
-      continue;
-    }
-    if (!res.ok) throw new HttpError(502, `${opts.what} antwortet mit Fehler ${res.status}${res.status === 403 ? ' (automatische Abrufe gesperrt)' : ''}`);
-    const chunks: Uint8Array[] = [];
-    let size = 0;
-    const reader = res.body?.getReader();
-    while (reader && size < opts.maxBytes) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      chunks.push(value);
-      size += value.length;
-    }
-    void reader?.cancel().catch(() => {});
-    return { data: Buffer.concat(chunks), url: url.toString(), contentType: (res.headers.get('content-type') ?? '').split(';')[0].trim().toLowerCase(), truncated: size >= opts.maxBytes };
-  }
-  throw new HttpError(502, 'Zu viele Weiterleitungen');
-}
 
 async function fetchPage(input: string): Promise<{ html: string; url: string }> {
   const res = await safeFetch(input, {
@@ -96,14 +42,7 @@ const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'imag
  * mit neutraler Kennung klappt es meist – deshalb werden Bilder über den Server geladen und beim Artikel gespeichert.
  */
 export async function fetchImage(input: string): Promise<{ data: Buffer; contentType: string }> {
-  const res = await safeFetch(input, {
-    what: 'Das Bild',
-    maxBytes: MAX_IMAGE + 1,
-    headers: { 'User-Agent': 'kahal.tools/1.0 (+https://kahal.tools)', Accept: 'image/webp,image/png,image/jpeg,image/*;q=0.8' },
-  });
-  if (!IMAGE_TYPES.includes(res.contentType)) throw new HttpError(400, 'Die Adresse liefert kein Bild (JPG, PNG, WebP, GIF)');
-  if (res.truncated) throw new HttpError(400, 'Das Bild ist grösser als 5 MB');
-  return { data: res.data, contentType: res.contentType };
+  return safeFetchImage(input, { maxBytes: MAX_IMAGE, types: IMAGE_TYPES });
 }
 
 const ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', auml: 'ä', ouml: 'ö', uuml: 'ü', Auml: 'Ä', Ouml: 'Ö', Uuml: 'Ü', szlig: 'ß', eacute: 'é', egrave: 'è' };

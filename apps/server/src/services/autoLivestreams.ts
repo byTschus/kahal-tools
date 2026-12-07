@@ -1,6 +1,7 @@
 import type { Prisma } from '@prisma/client';
 import { prisma } from '../db.js';
 import { HttpError } from '../lib/http.js';
+import { safeFetchImage } from '../lib/safeFetch.js';
 import { formatDate, render } from '../lib/template.js';
 import type { PlanningEventDetail } from '../providers/planning/types.js';
 import { getSettings, type Settings } from '../settings.js';
@@ -46,13 +47,11 @@ export function conditionFails(event: PlanningEventDetail, auto: AutoSettings, t
 /** Lädt das Thumbnail aus der Vorlage und setzt es, falls das Format passt (ohne Zuschneiden) */
 async function setThumbnailFromUrl(client: Awaited<ReturnType<typeof requireStreaming>>['client'], videoId: string, url: string): Promise<string | undefined> {
   try {
-    const res = await fetch(url, { signal: AbortSignal.timeout(20_000) });
-    const type = (res.headers.get('content-type') ?? '').split(';')[0].trim();
-    if (!res.ok) return 'Thumbnail konnte nicht geladen werden';
-    if (type !== 'image/jpeg' && type !== 'image/png') return 'Thumbnail nicht gesetzt (nur JPEG/PNG möglich)';
-    const data = Buffer.from(await res.arrayBuffer());
-    if (data.length > MAX_THUMBNAIL) return 'Thumbnail nicht gesetzt (Bild grösser als 2 MB)';
-    await client.setThumbnail(videoId, data, type);
+    // Die Adresse stammt aus dem Plan: geschützt laden (keine internen Adressen, Grössenlimit)
+    const img = await safeFetchImage(url, { maxBytes: 20 * 1024 * 1024, types: ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/avif'] });
+    if (img.contentType !== 'image/jpeg' && img.contentType !== 'image/png') return 'Thumbnail nicht gesetzt (nur JPEG/PNG möglich)';
+    if (img.data.length > MAX_THUMBNAIL) return 'Thumbnail nicht gesetzt (Bild grösser als 2 MB)';
+    await client.setThumbnail(videoId, img.data, img.contentType);
     return undefined;
   } catch (err) {
     return `Thumbnail nicht gesetzt: ${err instanceof Error ? err.message : err}`;

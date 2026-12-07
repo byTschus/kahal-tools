@@ -1,6 +1,16 @@
 import type { NextFunction, Request, Response } from 'express';
 import { ZodError } from 'zod';
 
+/**
+ * Fehlermeldung für den Browser: Datenbank- und Programmfehler können interne Details enthalten (Tabellen, Pfade)
+ * und werden nicht weitergegeben. Meldungen von Diensten (FTP, YouTube …) bleiben, damit man den Fehler versteht.
+ */
+function publicMessage(err: unknown) {
+  if (!(err instanceof Error)) return 'Unbekannter Fehler';
+  const internal = err.constructor.name.startsWith('PrismaClient') || err instanceof TypeError || err instanceof ReferenceError || err instanceof RangeError || err instanceof SyntaxError;
+  return internal ? 'Interner Fehler. Bitte später erneut versuchen oder den Betreiber informieren.' : err.message;
+}
+
 export class HttpError extends Error {
   constructor(
     public status: number,
@@ -33,8 +43,7 @@ export function errorHandler(err: unknown, _req: Request, res: Response, _next: 
     return;
   }
   console.error(err);
-  const message = err instanceof Error ? err.message : 'Unbekannter Fehler';
-  res.status(500).json({ error: message });
+  res.status(500).json({ error: publicMessage(err) });
 }
 
 /** Fetch-Hilfsfunktion für externe JSON-APIs mit verständlichen Fehlermeldungen. */

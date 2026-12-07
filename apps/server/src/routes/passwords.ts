@@ -6,6 +6,7 @@ import { prisma } from '../db.js';
 import { decryptJson, encryptJson } from '../lib/crypto.js';
 import { HttpError, notFound } from '../lib/http.js';
 import { can } from '../permissions.js';
+import { rateLimit } from '../lib/rateLimit.js';
 
 /**
  * Einfacher Passwortmanager. Passwort und Notizen werden mit dem Server-Schlüssel (ENCRYPTION_KEY) verschlüsselt gespeichert
@@ -129,7 +130,15 @@ passwordsRouter.post('/api/passwords', requirePerm('passwords', 'create'), async
 });
 
 /** Passwort und Notizen eines Eintrags (wird protokolliert) */
-passwordsRouter.get('/api/passwords/:id/secret', requirePerm('passwords', 'view'), async (req, res) => {
+/** Massenhaftes Auslesen bremsen (z.B. mit einer gestohlenen Sitzung): höchstens 60 Passwörter in 10 Minuten pro Person */
+const secretLimit = rateLimit({
+  max: 60,
+  windowMs: 10 * 60_000,
+  key: (req) => `pw:${req.user!.id}`,
+  message: 'Zu viele Passwörter in kurzer Zeit abgerufen. Bitte in ein paar Minuten erneut versuchen.',
+});
+
+passwordsRouter.get('/api/passwords/:id/secret', requirePerm('passwords', 'view'), secretLimit, async (req, res) => {
   const entry = await findEntry(req, String(req.params.id));
   const secret = decryptJson<Secret>(entry.secret) ?? { password: '', notes: '' };
   // Mehrfaches Anzeigen innert 10 Minuten nur einmal protokollieren

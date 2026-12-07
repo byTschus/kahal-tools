@@ -104,6 +104,8 @@ class PcoClient implements PlanningClient {
 
   private async get(pathOrUrl: string, retry = true): Promise<JsonApiDoc> {
     const url = pathOrUrl.startsWith('http') ? pathOrUrl : `${API}${pathOrUrl}`;
+    // Das Zugangs-Token nur an Planning Center schicken (z.B. bei "next"-Links aus Antworten)
+    if (!url.startsWith(`${API}/`)) throw new Error(`Unerwartete Adresse für Planning Center: ${url}`);
     const res = await fetch(url, { headers: { Authorization: `Bearer ${this.accessToken}` } });
     if (res.status === 429 && retry) {
       const wait = Number(res.headers.get('Retry-After') ?? '2');

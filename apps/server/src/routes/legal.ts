@@ -9,6 +9,12 @@ import { config } from '../config.js';
  */
 export const legalRouter = Router();
 
+/** Statische Seiten: kein JavaScript, nicht einbettbar */
+legalRouter.use(['/datenschutz', '/privacy', '/impressum', '/imprint'], (_req, res, next) => {
+  res.setHeader('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'");
+  next();
+});
+
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
 /** Stand der Erklärung – bei inhaltlichen Änderungen anpassen */

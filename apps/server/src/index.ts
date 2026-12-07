@@ -8,6 +8,7 @@ import { loadUser } from './auth/middleware.js';
 import { config } from './config.js';
 import { prisma } from './db.js';
 import { errorHandler, HttpError } from './lib/http.js';
+import { rateLimit } from './lib/rateLimit.js';
 import { authRouter } from './routes/auth.js';
 import { embedRouter } from './routes/embed.js';
 import { legalRouter } from './routes/legal.js';
@@ -43,24 +44,58 @@ const app = express();
 app.set('trust proxy', 1);
 app.disable('x-powered-by');
 
+/**
+ * Content-Security-Policy der App: Skripte nur von hier (und dem YouTube-Player), keine fremden Formulare/Frames.
+ * Seiten, die der Server selbst erzeugt (Meldeseite, Einbettung, Rechtliches), setzen eine eigene, strengere Policy.
+ */
+const APP_CSP = [
+  "default-src 'self'",
+  "script-src 'self' https://www.youtube.com https://s.ytimg.com",
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data: blob: https:",
+  "media-src 'self' blob: https:",
+  "frame-src https://www.youtube.com https://www.youtube-nocookie.com",
+  "connect-src 'self'",
+  "font-src 'self' data:",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "form-action 'self'",
+  "frame-ancestors 'self'",
+].join('; ');
+
 app.use((_req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
   res.setHeader('X-Frame-Options', 'SAMEORIGIN');
+  res.setHeader('Content-Security-Policy', APP_CSP);
+  res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=(), usb=()');
+  res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
+  // HTTPS erzwingen (nur in Produktion mit https-Adresse)
+  if (config.isProduction && config.appUrl.startsWith('https://')) res.setHeader('Strict-Transport-Security', 'max-age=31536000');
   next();
 });
 app.use(express.json({ limit: '1mb' }));
 app.use(cookieParser());
 
-// CSRF-Schutz: schreibende API-Aufrufe nur von der eigenen Origin
+// CSRF-Schutz: schreibende Aufrufe nur von der eigenen Origin (zusätzlich zu SameSite=Lax beim Session-Cookie)
 const appOrigin = new URL(config.appUrl).origin;
 app.use((req: Request, _res: Response, next: NextFunction) => {
+  if (req.method === 'GET' || req.method === 'HEAD' || req.method === 'OPTIONS') return next();
+  if (!(req.path.startsWith('/api/') || req.path.startsWith('/auth/')) || req.path.startsWith('/api/worker/')) return next();
   const origin = req.headers.origin;
-  if (req.method !== 'GET' && req.method !== 'HEAD' && req.path.startsWith('/api/') && !req.path.startsWith('/api/worker/') && origin && origin !== appOrigin) {
+  const site = req.headers['sec-fetch-site'];
+  if ((origin && origin !== appOrigin) || (!origin && site && site !== 'same-origin' && site !== 'none')) {
     throw new HttpError(403, 'Ungültige Herkunft der Anfrage');
   }
   next();
 });
+
+// Ratenlimits pro IP-Adresse (Schutz vor Durchprobieren und Überlastung)
+const FIVE_MIN = 5 * 60_000;
+app.use('/auth', rateLimit({ max: 60, windowMs: FIVE_MIN, message: 'Zu viele Anmeldeversuche. Bitte in ein paar Minuten erneut versuchen.' }));
+app.use(['/melden', '/embed', '/feeds', '/datenschutz', '/impressum'], rateLimit({ max: 300, windowMs: FIVE_MIN }));
+app.use('/api/worker', rateLimit({ max: 3000, windowMs: FIVE_MIN }));
+app.use('/api', rateLimit({ max: 1500, windowMs: FIVE_MIN }));
 
 app.get('/api/health', async (_req, res) => {
   await prisma.$queryRaw`SELECT 1`;
