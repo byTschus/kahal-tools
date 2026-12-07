@@ -3,14 +3,15 @@ import { z } from 'zod';
 import { requirePerm, tid } from '../auth/middleware.js';
 import { prisma } from '../db.js';
 import { HttpError, notFound } from '../lib/http.js';
-import { render } from '../lib/template.js';
 import { existingGuids, fetchFeed } from '../services/feedImport.js';
 import { podcastHostFor, requirePodcastHost, requireStreaming } from '../services/integrations.js';
+import { runAutoPodcasts } from '../services/autoPodcasts.js';
 import { enqueueJob } from '../services/jobs.js';
+import { buildPodcastDraft, createPodcast, streamPlan } from '../services/podcastCreate.js';
 import { assertPlanFree } from '../services/planLinks.js';
 import { matchPlans } from '../services/planMatch.js';
 import { planningClientFor } from '../services/planning.js';
-import { nextFileBase, PODCAST_JOB, syncFeed } from '../services/podcasts.js';
+import { PODCAST_JOB, syncFeed } from '../services/podcasts.js';
 import { getSettings, saveSettings } from '../settings.js';
 
 export const podcastsRouter = Router();
@@ -35,13 +36,6 @@ podcastsRouter.get('/api/podcasts', requirePerm('podcast', 'view'), async (req, 
   const locked = new Set(streams.map((s) => `${s.provider}:${s.externalId}`));
   res.json(podcasts.map((p) => ({ ...p, planLocked: locked.has(`${p.sourceProvider}:${p.sourceVideoId}`) })));
 });
-
-/** Plan des Livestreams, aus dem eine Episode geschnitten wird (Livestreams aus kahal.tools haben immer einen) */
-async function streamPlan(tenantId: string, provider: string | null, videoId: string | null) {
-  if (!provider || !videoId) return null;
-  const stream = await prisma.livestream.findFirst({ where: { tenantId, provider, externalId: videoId }, select: { planId: true, planTitle: true } });
-  return stream?.planId ? { planId: stream.planId, planTitle: stream.planTitle } : null;
-}
 
 /** Vergangene Livestreams als Quelle für neue Podcasts */
 podcastsRouter.get('/api/podcasts/sources', requirePerm('podcast', 'create'), async (req, res) => {
@@ -77,13 +71,7 @@ podcastsRouter.post('/api/podcasts/prepare', requirePerm('podcast', 'create'), a
   const planLocked = Boolean(local?.planId);
   const eventId = local?.planId ?? body.eventId ?? null;
   const event = eventId ? await (await planningClientFor(req.user!)).getEvent(eventId) : null;
-  const vars = {
-    ...(event?.variables ?? { event: { title: broadcast.title, date: broadcast.actualStart ?? broadcast.scheduledStart } }),
-    video: { title: broadcast.title, description: broadcast.description, date: broadcast.actualStart ?? broadcast.scheduledStart },
-    freitext: body.freitext ?? '',
-  };
-  const opts = { timeZone: req.user!.tenant.timeZone };
-  const planImageUrl = render(settings.imageTemplate, vars, opts).trim();
+  const draft = buildPodcastDraft(broadcast, event, settings, req.user!.tenant.timeZone, body.freitext ?? '');
   const linked = eventId ? await prisma.podcast.findFirst({ where: { tenantId, planId: eventId }, select: { title: true } }) : null;
   res.json({
     eventId,
@@ -92,16 +80,7 @@ podcastsRouter.post('/api/podcasts/prepare', requirePerm('podcast', 'create'), a
     /** Plan stammt vom Livestream und kann nicht geändert werden */
     planLocked,
     video: { ...broadcast, durationSec: stats[body.videoId]?.durationSec ?? null },
-    title: render(settings.titleTemplate, vars, opts).trim() || broadcast.title,
-    speaker: render(settings.speakerTemplate, vars, opts).trim(),
-    scripture: render(settings.scriptureTemplate, vars, opts).trim(),
-    description: render(settings.descriptionTemplate, vars, opts).trim(),
-    /** Zur Auswahl beim Erstellen: Bild aus dem Plan (Vorlage) oder Bild des Podcast-Kanals */
-    planImageUrl,
-    channelImageUrl: settings.feed.imageUrl,
-    defaultImage: settings.defaultImage,
-    // Vorauswahl gemäss Einstellung, sonst das andere Bild
-    imageUrl: (settings.defaultImage === 'channel' ? settings.feed.imageUrl || planImageUrl : planImageUrl || settings.feed.imageUrl) ?? '',
+    ...draft,
   });
 });
 
@@ -125,33 +104,7 @@ podcastsRouter.post('/api/podcasts', requirePerm('podcast', 'create'), async (re
   const tenantId = tid(req);
   await requirePodcastHost(tenantId);
   const { provider } = await requireStreaming(tenantId);
-  // Der Plan des Livestreams hat Vorrang vor dem mitgeschickten
-  const fixed = await streamPlan(tenantId, provider.key, body.videoId);
-  if (fixed) {
-    body.eventId = fixed.planId;
-    body.eventTitle = fixed.planTitle ?? body.eventTitle;
-  }
-  await assertPlanFree('podcast', tenantId, body.eventId);
-  const podcast = await prisma.podcast.create({
-    data: {
-      tenantId,
-      sourceProvider: provider.key,
-      sourceVideoId: body.videoId,
-      planId: body.eventId,
-      planTitle: body.eventTitle ?? null,
-      title: body.title,
-      speaker: body.speaker || null,
-      scripture: body.scripture || null,
-      description: body.description || null,
-      imageUrl: body.imageUrl || null,
-      startSec: body.startSec,
-      endSec: body.endSec,
-      fileName: `${await nextFileBase(tenantId)}.mp3`,
-      status: 'queued',
-      createdById: req.user!.id,
-    },
-  });
-  await enqueueJob(tenantId, PODCAST_JOB, podcast.id);
+  const podcast = await createPodcast(tenantId, { ...body, provider: provider.key }, req.user!.id);
   res.status(201).json(podcast);
 });
 
@@ -309,4 +262,31 @@ podcastsRouter.post('/api/podcasts/import-feed', requirePerm('podcast', 'create'
   }
   await syncFeed(tenantId);
   res.json({ imported: fresh.length, skipped: feed.episodes.length - fresh.length, linked: match?.matches.size ?? 0, matchError: match?.error });
+});
+
+// ----- Automatik: Podcasts aus Livestreams erstellen -----
+
+const autoRunSchema = z.object({ dryRun: z.boolean().default(true) });
+
+/** Automatik sofort ausführen oder als Testlauf anzeigen, was erstellt würde */
+podcastsRouter.post('/api/podcasts/auto/run', requirePerm('podcast', 'create'), async (req, res) => {
+  const body = autoRunSchema.parse(req.body ?? {});
+  res.json(await runAutoPodcasts(tid(req), { dryRun: body.dryRun, manual: true }));
+});
+
+/** Playlists des YouTube-Kanals (für den Auslöser "Video in Playlist") */
+podcastsRouter.get('/api/podcasts/auto/playlists', requirePerm('podcast', 'settings'), async (req, res) => {
+  const { client } = await requireStreaming(tid(req));
+  res.json(await client.listPlaylists());
+});
+
+/** Letzte Läufe und verantwortliche Person */
+podcastsRouter.get('/api/podcasts/auto', requirePerm('podcast', 'view'), async (req, res) => {
+  const tenantId = tid(req);
+  const { auto } = await getSettings(tenantId, 'podcast');
+  const [user, runs] = await Promise.all([
+    auto.userId ? prisma.user.findFirst({ where: { id: auto.userId, tenantId }, select: { id: true, name: true } }) : null,
+    prisma.automationRun.findMany({ where: { tenantId, tool: 'podcast' }, orderBy: { startedAt: 'desc' }, take: 10 }),
+  ]);
+  res.json({ user, runs });
 });

@@ -1,14 +1,12 @@
 import type { Prisma } from '@prisma/client';
-import { config } from '../config.js';
 import { prisma } from '../db.js';
 import { HttpError } from '../lib/http.js';
 import { formatDate, render } from '../lib/template.js';
-import { can, effectivePermissions } from '../permissions.js';
 import type { PlanningEventDetail } from '../providers/planning/types.js';
 import { getSettings, type Settings } from '../settings.js';
 import { requireStreaming } from './integrations.js';
 import { buildStreamDraft, createStream } from './livestreams.js';
-import { mailEnabled, sendMail } from './mail.js';
+import { failedMessage, notifyError, responsibleUser, type AutoLogEntry, type AutoRunResult } from './automation.js';
 import { linkedEntries } from './planLinks.js';
 import { planningClientFor } from './planning.js';
 
@@ -21,24 +19,6 @@ import { planningClientFor } from './planning.js';
 
 const TOOL = 'livestream';
 const MAX_THUMBNAIL = 2 * 1024 * 1024;
-
-export interface AutoLogEntry {
-  planId: string;
-  title: string;
-  startsAt: string | null;
-  action: 'created' | 'skipped' | 'failed' | 'planned';
-  reason?: string;
-  streamTitle?: string;
-  scheduledStart?: string | null;
-  url?: string;
-}
-
-export interface AutoRunResult {
-  created: number;
-  skipped: number;
-  error?: string;
-  log: AutoLogEntry[];
-}
 
 type AutoSettings = Settings<'livestream'>['auto'];
 
@@ -79,16 +59,6 @@ async function setThumbnailFromUrl(client: Awaited<ReturnType<typeof requireStre
   }
 }
 
-/** Die Person, in deren Namen die Automatik läuft (oder ein Fehlertext) */
-async function responsibleUser(tenantId: string, userId: string) {
-  if (!userId) return { error: 'Keine verantwortliche Person hinterlegt. Bitte die Automatik in den Einstellungen neu speichern.' } as const;
-  const user = await prisma.user.findFirst({ where: { id: userId, tenantId }, include: { tenant: true, groups: { include: { group: true } } } });
-  if (!user || user.status !== 'active') return { error: 'Die verantwortliche Person ist nicht mehr aktiv. Bitte die Automatik neu speichern.' } as const;
-  if (!can(effectivePermissions(user), 'livestream', 'create'))
-    return { error: `${user.name} darf keine Livestreams mehr erstellen. Bitte die Automatik neu speichern.` } as const;
-  return { user } as const;
-}
-
 /**
  * Ein Lauf der Automatik. dryRun = nur anzeigen, was erstellt würde (wird nicht im Verlauf gespeichert).
  */
@@ -113,12 +83,12 @@ async function runOnce(tenantId: string, opts: { dryRun?: boolean; manual?: bool
   let responsible: { name: string; email: string | null } | null = null;
 
   try {
-    const who = await responsibleUser(tenantId, auto.userId);
+    const who = await responsibleUser(tenantId, auto.userId, 'livestream');
     if ('error' in who) throw new Error(who.error);
     const user = who.user;
     responsible = { name: user.name, email: user.email };
     const timeZone = user.tenant.timeZone;
-    const streaming = await requireStreaming(tenantId);
+    await requireStreaming(tenantId);
     const planning = await planningClientFor(user);
 
     const now = new Date();
@@ -203,7 +173,7 @@ async function runOnce(tenantId: string, opts: { dryRun?: boolean; manual?: bool
   result.created = result.log.filter((e) => e.action === 'created').length;
   result.skipped = result.log.filter((e) => e.action === 'skipped').length;
   const failed = result.log.filter((e) => e.action === 'failed');
-  if (!result.error && failed.length) result.error = `${failed.length} Livestream(s) konnten nicht erstellt werden`;
+  if (!result.error && failed.length) result.error = failedMessage('livestream', failed.length);
 
   if (run) {
     await prisma.automationRun.update({
@@ -216,32 +186,9 @@ async function runOnce(tenantId: string, opts: { dryRun?: boolean; manual?: bool
         log: result.log as unknown as Prisma.InputJsonValue,
       },
     });
-    if (result.error && !opts.manual) await notifyError(tenantId, result, responsible);
+    if (result.error && !opts.manual) await notifyError(tenantId, 'livestream', result, responsible);
   }
   return result;
-}
-
-/** Fehler per E-Mail an die verantwortliche Person melden (falls SMTP eingerichtet) */
-async function notifyError(tenantId: string, result: AutoRunResult, to: { name: string; email: string | null } | null) {
-  if (!to?.email || !mailEnabled()) return;
-  const lines = [
-    `Hallo ${to.name}`,
-    '',
-    'Beim automatischen Erstellen der Livestreams in kahal.tools ist ein Fehler aufgetreten:',
-    '',
-    result.error ?? '',
-    ...result.log.filter((e) => e.action === 'failed').map((e) => `- ${e.title}: ${e.reason}`),
-    '',
-    result.created ? `${result.created} Livestream(s) wurden trotzdem erstellt.` : '',
-    `Details: ${config.appUrl}/settings/livestream`,
-  ].filter((l, i, a) => l !== '' || a[i - 1] !== '');
-  const text = lines.join('\n');
-  const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-  try {
-    await sendMail({ to: to.email, subject: 'kahal.tools: Fehler beim automatischen Erstellen der Livestreams', text, html: `<pre style="font-family:inherit">${esc(text)}</pre>` });
-  } catch (err) {
-    console.warn(`[auto-livestreams] ${tenantId}: E-Mail fehlgeschlagen:`, err instanceof Error ? err.message : err);
-  }
 }
 
 /** Vom Scheduler aufgerufen: alle Gemeinden, deren tägliche Zeit erreicht ist und die heute noch nicht gelaufen sind */

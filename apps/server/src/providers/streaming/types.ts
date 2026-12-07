@@ -57,6 +57,8 @@ export interface StreamingClient {
   listPlaylists(): Promise<{ id: string; name: string }[]>;
   createPlaylist(name: string, privacy: Privacy): Promise<{ id: string; name: string }>;
   addToPlaylist(videoId: string, playlistId: string): Promise<void>;
+  /** Ist das Video in der Playlist? */
+  isInPlaylist(videoId: string, playlistId: string): Promise<boolean>;
   /** Eigenes Vorschaubild (JPEG/PNG, max. 2 MB) */
   setThumbnail(videoId: string, image: Buffer, contentType: string): Promise<void>;
   listBroadcasts(status: 'upcoming' | 'active' | 'completed' | 'all', pageToken?: string): Promise<{ items: Broadcast[]; nextPageToken?: string }>;

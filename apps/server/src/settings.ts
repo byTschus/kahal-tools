@@ -99,6 +99,26 @@ export const settingsSchemas = {
       }),
     /** Feed zusätzlich als feed.xml auf das Podcast-Hosting hochladen */
     uploadFeed: z.boolean().default(false),
+    /** Podcasts automatisch aus Livestreams erstellen, sobald ein Auslöser zutrifft */
+    auto: z
+      .object({
+        enabled: z.boolean().default(false),
+        /** Auslöser (einer genügt) */
+        onTrimmed: z.boolean().default(true),
+        /** Video wurde dieser Playlist hinzugefügt ('' = aus) */
+        playlistId: z.string().default(''),
+        /** Text in der Videobeschreibung ('' = aus), optional gefolgt von Zeiten "12:30-55:10" */
+        triggerText: z.string().default(''),
+        /** Ausschnitt, wenn das Video nicht geschnitten ist und keine Zeiten angegeben sind */
+        cut: z.enum(['video', 'item']).default('video'),
+        /** cut=item: Titel (oder Teil davon) des Plan-Items, z.B. "Predigt" */
+        itemTitle: z.string().default('Predigt'),
+        /** Nur Livestreams, die höchstens so viele Tage zurückliegen */
+        maxAgeDays: z.coerce.number().int().min(1).max(60).default(7),
+        /** Benutzer, in dessen Namen das Planungstool gelesen wird (vom Server gesetzt) */
+        userId: z.string().default(''),
+      })
+      .default({ enabled: false, onTrimmed: true, playlistId: '', triggerText: '', cut: 'video', itemTitle: 'Predigt', maxAgeDays: 7, userId: '' }),
   }),
   visitors: z.object({
     livestreamEnabled: z.boolean().default(false),

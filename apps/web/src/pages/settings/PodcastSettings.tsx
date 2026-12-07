@@ -5,6 +5,7 @@ import { api, useAction, useApi } from '../../lib/api';
 import { useCan } from '../../lib/auth';
 import type { HostField, Integrations } from '../../lib/types';
 import { useSettings } from './useSettings';
+import { AutoPodcastCard, type AutoPodcastSettings } from './AutoPodcastCard';
 import { FeedImportCard } from './ImportCards';
 import { WorkerServerCard } from './WorkerServerCard';
 
@@ -30,6 +31,7 @@ interface PodcastSettingsData {
     explicit: boolean;
   };
   uploadFeed: boolean;
+  auto: AutoPodcastSettings;
 }
 
 export function PodcastSettings() {
@@ -140,6 +142,7 @@ export function PodcastSettings() {
           </Card>
         </>
       )}
+      {s.form && can('podcast', 'settings') && <AutoPodcastCard form={s.form} onChange={(auto) => s.set('auto', auto)} onSaved={s.setForm} sample={sample} />}
       {can('podcast', 'create') && <FeedImportCard />}
     </>
   );

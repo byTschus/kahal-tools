@@ -167,6 +167,11 @@ class YouTubeClient implements StreamingClient {
     await this.call('POST', 'playlistItems', { part: 'snippet' }, { snippet: { playlistId, resourceId: { kind: 'youtube#video', videoId } } });
   }
 
+  async isInPlaylist(videoId: string, playlistId: string) {
+    const res = await this.call('GET', 'playlistItems', { part: 'id', playlistId, videoId, maxResults: '1' });
+    return (res.items ?? []).length > 0;
+  }
+
   async setThumbnail(videoId: string, image: Buffer, contentType: string) {
     const res = await fetch(`${UPLOAD_API}/thumbnails/set?${new URLSearchParams({ videoId, uploadType: 'media' })}`, {
       method: 'POST',

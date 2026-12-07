@@ -1,5 +1,6 @@
 import { prisma } from '../db.js';
 import { dueAutoLivestreams } from './autoLivestreams.js';
+import { dueAutoPodcasts } from './autoPodcasts.js';
 import { streamingFor } from './integrations.js';
 import { recoverStaleJobs } from './jobs.js';
 import { manageWorkerServer } from './workerServer.js';
@@ -11,6 +12,7 @@ import { manageWorkerServer } from './workerServer.js';
  * - Während laufender Livestreams die Zuschauerzahlen abfragen (Spitzenwert der gleichzeitigen Zuschauer
  *   ist bei YouTube nur während des Streams abrufbar und wird deshalb hier mitgeschrieben)
  * - Täglich zur eingestellten Zeit Livestreams aus den kommenden Plänen erstellen (falls eingeschaltet)
+ * - Alle 30 Minuten Podcasts aus geschnittenen / markierten Livestreams erstellen (falls eingeschaltet)
  */
 const POLL_INTERVAL_MS = 2 * 60_000;
 
@@ -26,6 +28,7 @@ export function startScheduler() {
     void run('jobs', recoverStaleJobs).then(() => run('worker-server', manageWorkerServer));
     void run('livestreams', pollLivestreams);
     void run('auto-livestreams', dueAutoLivestreams);
+    void run('auto-podcasts', dueAutoPodcasts);
   };
   setTimeout(tick, 10_000);
   setInterval(tick, POLL_INTERVAL_MS);

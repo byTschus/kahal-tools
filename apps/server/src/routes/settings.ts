@@ -22,17 +22,18 @@ function settingsKey(req: Request, _res: Response, next: NextFunction) {
 }
 
 /**
- * Livestream-Automatik: Das Planungstool wird im Namen einer Person gelesen. Beim Einschalten (oder mit
+ * Automatiken (Livestream, Podcast): Das Planungstool wird im Namen einer Person gelesen. Beim Einschalten (oder mit
  * auto.takeOver) übernimmt die speichernde Person; sonst bleibt die bisherige. Der Client kann userId nicht setzen.
  */
-async function withAutoUser(req: Request) {
+async function withAutoUser(req: Request, key: 'livestream' | 'podcast') {
   const body = (req.body ?? {}) as { auto?: { enabled?: boolean; takeOver?: boolean; userId?: string } };
-  const prev = (await getSettings(tid(req), 'livestream')).auto;
+  const prev = (await getSettings(tid(req), key)).auto;
   if (!body.auto) return { ...body, auto: prev };
   const { takeOver, ...auto } = body.auto;
   let userId = prev.userId;
   if (auto.enabled && (!prev.enabled || !prev.userId || takeOver)) {
-    if (!can(req.perms!, 'livestream', 'create')) throw new HttpError(403, 'Zum Einschalten der Automatik braucht es das Recht, Livestreams zu erstellen');
+    if (!can(req.perms!, key, 'create'))
+      throw new HttpError(403, `Zum Einschalten der Automatik braucht es das Recht, ${key === 'podcast' ? 'Podcasts' : 'Livestreams'} zu erstellen`);
     if (!req.user!.planningAuth) throw new HttpError(400, 'Bitte zuerst neu beim Planungstool anmelden');
     userId = req.user!.id;
   }
@@ -48,7 +49,7 @@ settingsRouter.get('/api/settings/:tool', requireUser, settingsKey, async (req, 
 settingsRouter.put('/api/settings/:tool', requireUser, settingsKey, async (req, res) => {
   const key = String(req.params.tool) as SettingsKey;
   checkAccess(req, key, true);
-  const body = key === 'livestream' ? await withAutoUser(req) : req.body;
+  const body = key === 'livestream' || key === 'podcast' ? await withAutoUser(req, key) : req.body;
   const saved = await saveSettings(tid(req), key, body);
   // Feed-Angaben geändert: feed.xml beim nächsten Worker-Lauf aktualisieren
   if (key === 'podcast') await syncFeed(tid(req));
