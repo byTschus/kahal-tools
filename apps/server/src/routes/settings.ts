@@ -21,6 +21,24 @@ function settingsKey(req: Request, _res: Response, next: NextFunction) {
   next();
 }
 
+/**
+ * Livestream-Automatik: Das Planungstool wird im Namen einer Person gelesen. Beim Einschalten (oder mit
+ * auto.takeOver) übernimmt die speichernde Person; sonst bleibt die bisherige. Der Client kann userId nicht setzen.
+ */
+async function withAutoUser(req: Request) {
+  const body = (req.body ?? {}) as { auto?: { enabled?: boolean; takeOver?: boolean; userId?: string } };
+  const prev = (await getSettings(tid(req), 'livestream')).auto;
+  if (!body.auto) return { ...body, auto: prev };
+  const { takeOver, ...auto } = body.auto;
+  let userId = prev.userId;
+  if (auto.enabled && (!prev.enabled || !prev.userId || takeOver)) {
+    if (!can(req.perms!, 'livestream', 'create')) throw new HttpError(403, 'Zum Einschalten der Automatik braucht es das Recht, Livestreams zu erstellen');
+    if (!req.user!.planningAuth) throw new HttpError(400, 'Bitte zuerst neu beim Planungstool anmelden');
+    userId = req.user!.id;
+  }
+  return { ...body, auto: { ...auto, userId } };
+}
+
 settingsRouter.get('/api/settings/:tool', requireUser, settingsKey, async (req, res) => {
   const key = String(req.params.tool) as SettingsKey;
   checkAccess(req, key, false);
@@ -30,7 +48,8 @@ settingsRouter.get('/api/settings/:tool', requireUser, settingsKey, async (req, 
 settingsRouter.put('/api/settings/:tool', requireUser, settingsKey, async (req, res) => {
   const key = String(req.params.tool) as SettingsKey;
   checkAccess(req, key, true);
-  const saved = await saveSettings(tid(req), key, req.body);
+  const body = key === 'livestream' ? await withAutoUser(req) : req.body;
+  const saved = await saveSettings(tid(req), key, body);
   // Feed-Angaben geändert: feed.xml beim nächsten Worker-Lauf aktualisieren
   if (key === 'podcast') await syncFeed(tid(req));
   res.json(saved);

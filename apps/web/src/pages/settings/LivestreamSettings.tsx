@@ -4,6 +4,7 @@ import { Alert, Avatar, Button, Card, Checkbox, ConfirmButton, Field, Spinner , 
 import { api, useApi } from '../../lib/api';
 import { useCan } from '../../lib/auth';
 import type { Integrations } from '../../lib/types';
+import { AutoStreamCard, type AutoStreamSettings } from './AutoStreamCard';
 import { LivestreamPlanMatchCard } from './ImportCards';
 import { useSettings } from './useSettings';
 
@@ -18,6 +19,7 @@ interface LivestreamSettingsData {
   thumbnailTemplate: string;
   autoStart: boolean;
   autoStop: boolean;
+  auto: AutoStreamSettings;
 }
 
 export function LivestreamSettings() {
@@ -151,6 +153,7 @@ export function LivestreamSettings() {
           </div>
         </Card>
       )}
+      {connected && s.form && <AutoStreamCard form={s.form} onChange={(auto) => s.set('auto', auto)} onSaved={s.setForm} sample={sample} />}
       {connected && can('livestream', 'edit') && <LivestreamPlanMatchCard />}
     </>
   );

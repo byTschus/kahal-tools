@@ -3,12 +3,13 @@ import { z } from 'zod';
 import { requirePerm, tid } from '../auth/middleware.js';
 import { prisma } from '../db.js';
 import { HttpError } from '../lib/http.js';
-import { render } from '../lib/template.js';
 import { requireStreaming } from '../services/integrations.js';
 import type { Broadcast } from '../providers/streaming/types.js';
 import { assertPlanFree } from '../services/planLinks.js';
 import { matchPlans } from '../services/planMatch.js';
-import { planningClientFor, resolveStartTime } from '../services/planning.js';
+import { planningClientFor } from '../services/planning.js';
+import { runAutoLivestreams } from '../services/autoLivestreams.js';
+import { addToPlaylist, buildStreamDraft, createStream } from '../services/livestreams.js';
 import { getSettings } from '../settings.js';
 
 export const livestreamsRouter = Router();
@@ -38,18 +39,9 @@ livestreamsRouter.post('/api/livestreams/prepare', requirePerm('livestream', 'cr
   const body = prepareSchema.parse(req.body);
   const settings = await getSettings(tid(req), 'livestream');
   const event = await (await planningClientFor(req.user!)).getEvent(body.eventId);
-  const vars = { ...event.variables, freitext: body.freitext ?? '' };
-  const opts = { timeZone: req.user!.tenant.timeZone };
-  const start = resolveStartTime(event, settings);
   res.json({
     event: { id: event.id, title: event.title, startsAt: event.startsAt, url: event.url },
-    title: render(settings.titleTemplate, vars, opts).trim(),
-    description: render(settings.descriptionTemplate, vars, opts).trim(),
-    scheduledStart: start.startsAt,
-    startSource: start.source,
-    privacy: settings.privacy,
-    playlistId: settings.playlistId || null,
-    thumbnailUrl: render(settings.thumbnailTemplate, vars, opts).trim() || null,
+    ...buildStreamDraft(event, settings, req.user!.tenant.timeZone, body.freitext ?? ''),
   });
 });
 
@@ -64,48 +56,13 @@ const streamSchema = z.object({
   playlistId: z.string().nullable().optional(),
 });
 
-/** Fügt den Stream einer Playlist hinzu; ein Fehler verhindert das Speichern nicht, sondern wird gemeldet */
-async function addToPlaylist(client: Awaited<ReturnType<typeof requireStreaming>>['client'], videoId: string, playlistId?: string | null) {
-  if (!playlistId) return undefined;
-  try {
-    await client.addToPlaylist(videoId, playlistId);
-    return undefined;
-  } catch (err) {
-    return `Der Stream konnte nicht zur Playlist hinzugefügt werden: ${err instanceof Error ? err.message : err}`;
-  }
-}
-
 livestreamsRouter.post('/api/livestreams', requirePerm('livestream', 'create'), async (req, res) => {
   const body = streamSchema.parse(req.body);
   const tenantId = tid(req);
   if (!body.eventId) throw new HttpError(400, 'Bitte einen Plan auswählen');
   await assertPlanFree('livestream', tenantId, body.eventId);
   if (new Date(body.scheduledStart).getTime() < Date.now() - 5 * 60_000) throw new HttpError(400, 'Der Startzeitpunkt liegt in der Vergangenheit');
-  const settings = await getSettings(tenantId, 'livestream');
-  const { client, provider } = await requireStreaming(tenantId);
-  const broadcast = await client.createBroadcast({
-    title: body.title,
-    description: body.description,
-    scheduledStart: new Date(body.scheduledStart).toISOString(),
-    privacy: body.privacy,
-    streamKeyId: settings.streamKeyId || undefined,
-    autoStart: settings.autoStart,
-    autoStop: settings.autoStop,
-  });
-  await prisma.livestream.create({
-    data: {
-      tenantId,
-      provider: provider.key,
-      externalId: broadcast.id,
-      planId: body.eventId ?? null,
-      planTitle: body.eventTitle ?? null,
-      title: broadcast.title,
-      scheduledStart: broadcast.scheduledStart ? new Date(broadcast.scheduledStart) : null,
-      status: broadcast.status,
-      createdById: req.user!.id,
-    },
-  });
-  const warning = await addToPlaylist(client, broadcast.id, body.playlistId);
+  const { broadcast, warning } = await createStream(tenantId, { ...body, eventId: body.eventId }, req.user!.id);
   res.status(201).json({ ...broadcast, warning });
 });
 
@@ -306,4 +263,25 @@ livestreamsRouter.post('/api/livestreams/match-plans', requirePerm('livestream',
     linked++;
   }
   res.json({ linked, matchError: match.error });
+});
+
+// ----- Automatik: Livestreams aus kommenden Plänen erstellen -----
+
+const autoRunSchema = z.object({ dryRun: z.boolean().default(true) });
+
+/** Automatik sofort ausführen oder als Testlauf anzeigen, was erstellt würde */
+livestreamsRouter.post('/api/livestreams/auto/run', requirePerm('livestream', 'create'), async (req, res) => {
+  const body = autoRunSchema.parse(req.body ?? {});
+  res.json(await runAutoLivestreams(tid(req), { dryRun: body.dryRun, manual: true }));
+});
+
+/** Letzte Läufe und verantwortliche Person */
+livestreamsRouter.get('/api/livestreams/auto', requirePerm('livestream', 'view'), async (req, res) => {
+  const tenantId = tid(req);
+  const { auto } = await getSettings(tenantId, 'livestream');
+  const [user, runs] = await Promise.all([
+    auto.userId ? prisma.user.findFirst({ where: { id: auto.userId, tenantId }, select: { id: true, name: true } }) : null,
+    prisma.automationRun.findMany({ where: { tenantId, tool: 'livestream' }, orderBy: { startedAt: 'desc' }, take: 10 }),
+  ]);
+  res.json({ user, runs });
 });

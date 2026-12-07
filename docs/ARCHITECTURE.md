@@ -3,7 +3,7 @@
 ```
  Browser ──HTTPS──▶  Node.js-Server (Infomaniak Node.js-Hosting)  ◀──HTTPS (Pull)── Podcast-Worker (Infomaniak Public Cloud)
                       │  Express-API + React-Frontend                                │  yt-dlp + ffmpeg (Docker)
-                      │  Scheduler (Zuschauerzahlen, Job-Timeouts)                    │
+                      │  Scheduler (Zuschauer, Job-Timeouts, Auto-Streams)            │
                       ▼                                                              ▼
                    MySQL/MariaDB                                              FTP / Podcast-Hosting
                       ▲

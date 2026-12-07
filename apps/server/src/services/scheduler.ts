@@ -1,4 +1,5 @@
 import { prisma } from '../db.js';
+import { dueAutoLivestreams } from './autoLivestreams.js';
 import { streamingFor } from './integrations.js';
 import { recoverStaleJobs } from './jobs.js';
 import { manageWorkerServer } from './workerServer.js';
@@ -9,6 +10,7 @@ import { manageWorkerServer } from './workerServer.js';
  * - Worker-Server in der Cloud nach Bedarf starten und stoppen
  * - Während laufender Livestreams die Zuschauerzahlen abfragen (Spitzenwert der gleichzeitigen Zuschauer
  *   ist bei YouTube nur während des Streams abrufbar und wird deshalb hier mitgeschrieben)
+ * - Täglich zur eingestellten Zeit Livestreams aus den kommenden Plänen erstellen (falls eingeschaltet)
  */
 const POLL_INTERVAL_MS = 2 * 60_000;
 
@@ -23,6 +25,7 @@ export function startScheduler() {
   const tick = () => {
     void run('jobs', recoverStaleJobs).then(() => run('worker-server', manageWorkerServer));
     void run('livestreams', pollLivestreams);
+    void run('auto-livestreams', dueAutoLivestreams);
   };
   setTimeout(tick, 10_000);
   setInterval(tick, POLL_INTERVAL_MS);

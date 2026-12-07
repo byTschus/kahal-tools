@@ -23,6 +23,42 @@ export const settingsSchemas = {
     thumbnailTemplate: z.string().default('{{series.artwork}}'),
     autoStart: z.boolean().default(true),
     autoStop: z.boolean().default(true),
+    /** Livestreams täglich automatisch aus den kommenden Plänen erstellen */
+    auto: z
+      .object({
+        enabled: z.boolean().default(false),
+        /** Uhrzeit (HH:MM, Zeitzone der Gemeinde), zu der täglich nachgeschaut wird */
+        time: z
+          .string()
+          .regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Ungültige Uhrzeit')
+          .default('08:00'),
+        /** So viele Tage im Voraus werden Streams erstellt */
+        daysAhead: z.coerce.number().int().min(1).max(60).default(7),
+        /** Service Types (leer = wie in den Planungs-Einstellungen) */
+        sourceIds: z.array(z.string()).default([]),
+        /** Nur Pläne, die diese Bedingung erfüllen */
+        condition: z
+          .object({
+            mode: z.enum(['always', 'item', 'variable']).default('always'),
+            /** mode=item: Plan enthält ein Item, dessen Titel diesen Text enthält */
+            itemTitle: z.string().default('Livestream'),
+            /** mode=variable: Vorlage, z.B. {{notes.Livestream}} */
+            template: z.string().default(''),
+            operator: z.enum(['notEmpty', 'contains', 'equals']).default('notEmpty'),
+            value: z.string().default(''),
+          })
+          .default({ mode: 'always', itemTitle: 'Livestream', template: '', operator: 'notEmpty', value: '' }),
+        /** Benutzer, in dessen Namen das Planungstool gelesen wird (wird vom Server gesetzt) */
+        userId: z.string().default(''),
+      })
+      .default({
+        enabled: false,
+        time: '08:00',
+        daysAhead: 7,
+        sourceIds: [],
+        condition: { mode: 'always', itemTitle: 'Livestream', template: '', operator: 'notEmpty', value: '' },
+        userId: '',
+      }),
   }),
   podcast: z.object({
     titleTemplate: z.string().default('{{event.title}}'),
