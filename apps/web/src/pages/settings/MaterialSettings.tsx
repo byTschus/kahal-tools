@@ -29,7 +29,7 @@ export function MaterialSettings() {
         ) : (
           <div className="stack">
             <p className="muted">
-              Über diesen Link kann jede Person ohne Anmeldung einen Defekt melden: Artikel auswählen, beschreiben, Name angeben. Der Link enthält einen zufälligen
+              Über diesen Link kann jede Person ohne Anmeldung einen Defekt melden: Gerät nennen, beschreiben, Fotos anhängen, Name und Kontakt angeben. Die Meldung ordnest du danach unter Material → Meldungen einem Artikel zu. Der Link enthält einen zufälligen
               Schlüssel und wird nicht von Suchmaschinen gefunden. Jeder Artikel hat zusätzlich einen direkten Link (im Artikel unten), z.B. für einen QR-Code auf
               dem Gerät.
             </p>

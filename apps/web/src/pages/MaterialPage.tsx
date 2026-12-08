@@ -49,15 +49,19 @@ interface ArticleFile {
 
 interface DefectReport {
   id: string;
-  articleId: string;
+  articleId: string | null;
+  /** Gerät, wie es die meldende Person beschrieben hat (Meldung ohne Artikel) */
+  itemText: string | null;
   reporterName: string;
   reporterEmail: string | null;
+  reporterPhone: string | null;
   description: string;
   status: ReportStatus;
   note: string | null;
   resolvedAt: string | null;
   createdAt: string;
-  article?: { id: string; name: string; imageUrl: string | null; location: string | null; status: ArticleStatus };
+  article?: { id: string; name: string; imageUrl: string | null; location: string | null; status: ArticleStatus } | null;
+  files?: { id: string; fileName: string; mimeType: string; size: number }[];
 }
 
 interface ArticleDetail extends Article {
@@ -178,7 +182,7 @@ export function MaterialPage() {
       {tab === 'articles' ? (
         <ArticleList articles={articles} loading={loading} error={error?.message} onOpen={setEditing} />
       ) : (
-        <ReportList reports={reports} highlight={params.get('report')} onChanged={refresh} onOpenArticle={setEditing} />
+        <ReportList reports={reports} articles={articles ?? []} highlight={params.get('report')} onChanged={refresh} onOpenArticle={setEditing} />
       )}
       {editing && (
         <ArticleModal
@@ -925,6 +929,8 @@ function ReportsSection({ article, onChanged }: { article: ArticleDetail; onChan
                 <Badge color={REPORT_STATUS[r.status].color}>{REPORT_STATUS[r.status].label}</Badge>
               </div>
               <div style={{ whiteSpace: 'pre-wrap' }}>{r.description}</div>
+              <ReportContact report={r} />
+              <ReportPhotos report={r} />
               {r.note && <small className="muted">Notiz: {r.note}</small>}
             </div>
           ))}
@@ -939,11 +945,13 @@ function ReportsSection({ article, onChanged }: { article: ArticleDetail; onChan
 
 function ReportList({
   reports,
+  articles,
   highlight,
   onChanged,
   onOpenArticle,
 }: {
   reports?: DefectReport[];
+  articles: Article[];
   highlight: string | null;
   onChanged: () => void;
   onOpenArticle: (id: string) => void;
@@ -969,7 +977,7 @@ function ReportList({
       ) : (
         <div className="stack" style={{ gap: 10 }}>
           {list.map((r) => (
-            <ReportCard key={r.id} report={r} highlight={r.id === highlight} onChanged={onChanged} onOpenArticle={onOpenArticle} />
+            <ReportCard key={r.id} report={r} articles={articles} highlight={r.id === highlight} onChanged={onChanged} onOpenArticle={onOpenArticle} />
           ))}
         </div>
       )}
@@ -977,11 +985,31 @@ function ReportList({
   );
 }
 
-function ReportCard({ report, highlight, onChanged, onOpenArticle }: { report: DefectReport; highlight: boolean; onChanged: () => void; onOpenArticle: (id: string) => void }) {
+function ReportCard({
+  report,
+  articles,
+  highlight,
+  onChanged,
+  onOpenArticle,
+}: {
+  report: DefectReport;
+  articles: Article[];
+  highlight: boolean;
+  onChanged: () => void;
+  onOpenArticle: (id: string) => void;
+}) {
   const can = useCan();
   const [note, setNote] = useState(report.note ?? '');
+  const [assigning, setAssigning] = useState(false);
   const update = useAction();
   const ref = useRef<HTMLDivElement>(null);
+  const assignable = useMemo(
+    () =>
+      articles
+        .filter((a) => a.status !== 'retired' || a.id === report.articleId)
+        .sort((a, b) => (a.category ?? '').localeCompare(b.category ?? '') || (a.subcategory ?? '').localeCompare(b.subcategory ?? '') || a.name.localeCompare(b.name)),
+    [articles, report.articleId],
+  );
   useEffect(() => {
     if (highlight) ref.current?.scrollIntoView({ block: 'center' });
   }, [highlight]);
@@ -1003,26 +1031,48 @@ function ReportCard({ report, highlight, onChanged, onOpenArticle }: { report: D
             </div>
           )}
           <div>
-            <button className="link-button cell-title" onClick={() => report.article && onOpenArticle(report.article.id)}>
-              {report.article?.name}
-            </button>
+            {report.article ? (
+              <button className="link-button cell-title" onClick={() => onOpenArticle(report.article!.id)}>
+                {report.article.name}
+              </button>
+            ) : (
+              <div className="row" style={{ gap: 8 }}>
+                <span className="cell-title">{report.itemText || 'Unbekanntes Gerät'}</span>
+                <Badge color="yellow">Ohne Artikel</Badge>
+              </div>
+            )}
             <div className="cell-sub">
-              {fmtDate(report.createdAt)} · {report.reporterName}
-              {report.reporterEmail && (
-                <>
-                  {' · '}
-                  <a href={`mailto:${report.reporterEmail}`}>{report.reporterEmail}</a>
-                </>
-              )}
+              {fmtDate(report.createdAt)}
               {report.article?.location && ` · ${report.article.location}`}
+              {report.article && report.itemText && ` · gemeldet als „${report.itemText}“`}
             </div>
           </div>
         </div>
         <Badge color={REPORT_STATUS[report.status].color}>{REPORT_STATUS[report.status].label}</Badge>
       </div>
-      <div style={{ whiteSpace: 'pre-wrap', margin: '8px 0' }}>{report.description}</div>
+      <div style={{ whiteSpace: 'pre-wrap', margin: '8px 0 4px' }}>{report.description}</div>
+      <ReportContact report={report} />
+      <ReportPhotos report={report} />
       {can('material', 'edit') ? (
-        <div className="stack" style={{ gap: 8 }}>
+        <div className="stack" style={{ gap: 8, marginTop: 8 }}>
+          {(!report.article || assigning) && (
+            <select
+              value={report.articleId ?? ''}
+              onChange={(e) => {
+                setAssigning(false);
+                if (e.target.value) void patch({ articleId: e.target.value });
+              }}
+            >
+              <option value="">{report.article ? '– anderen Artikel wählen –' : 'Artikel zuordnen …'}</option>
+              {assignable.map((a) => (
+                <option key={a.id} value={a.id}>
+                  {[a.category, a.subcategory].filter(Boolean).join(' › ') ? `${[a.category, a.subcategory].filter(Boolean).join(' › ')}: ` : ''}
+                  {a.name}
+                  {a.location ? ` (${a.location})` : ''}
+                </option>
+              ))}
+            </select>
+          )}
           <input type="text" placeholder="Interne Notiz (z.B. „zur Reparatur gebracht“)" value={note} onChange={(e) => setNote(e.target.value)} onBlur={() => note !== (report.note ?? '') && void patch({ note })} />
           <Alert>{update.error}</Alert>
           <div className="row" style={{ flexWrap: 'wrap' }}>
@@ -1033,16 +1083,23 @@ function ReportCard({ report, highlight, onChanged, onOpenArticle }: { report: D
             )}
             {report.status !== 'resolved' ? (
               <>
-                <Button size="small" variant="primary" busy={update.busy} onClick={() => void patch({ status: 'resolved', note, articleOk: true })}>
-                  Erledigt, Artikel wieder in Ordnung
-                </Button>
-                <Button size="small" busy={update.busy} onClick={() => void patch({ status: 'resolved', note })}>
+                {report.article && (
+                  <Button size="small" variant="primary" busy={update.busy} onClick={() => void patch({ status: 'resolved', note, articleOk: true })}>
+                    Erledigt, Artikel wieder in Ordnung
+                  </Button>
+                )}
+                <Button size="small" variant={report.article ? undefined : 'primary'} busy={update.busy} onClick={() => void patch({ status: 'resolved', note })}>
                   Erledigt
                 </Button>
               </>
             ) : (
               <Button size="small" busy={update.busy} onClick={() => void patch({ status: 'open' })}>
                 Wieder öffnen
+              </Button>
+            )}
+            {report.article && !assigning && (
+              <Button size="small" variant="ghost" onClick={() => setAssigning(true)}>
+                Anderer Artikel
               </Button>
             )}
             {can('material', 'delete') && (
@@ -1055,6 +1112,50 @@ function ReportCard({ report, highlight, onChanged, onOpenArticle }: { report: D
       ) : (
         report.note && <small className="muted">Notiz: {report.note}</small>
       )}
+    </div>
+  );
+}
+
+/** Wer hat gemeldet, mit Kontaktmöglichkeiten */
+function ReportContact({ report }: { report: DefectReport }) {
+  return (
+    <small className="muted">
+      Gemeldet von {report.reporterName}
+      {report.reporterEmail && (
+        <>
+          {' · '}
+          <a href={`mailto:${report.reporterEmail}`}>{report.reporterEmail}</a>
+        </>
+      )}
+      {report.reporterPhone && (
+        <>
+          {' · '}
+          <a href={`tel:${report.reporterPhone.replace(/[^+0-9]/g, '')}`}>{report.reporterPhone}</a>
+        </>
+      )}
+    </small>
+  );
+}
+
+/** Fotos einer Meldung (Klick öffnet das Bild in voller Grösse) */
+function ReportPhotos({ report }: { report: DefectReport }) {
+  if (!report.files?.length) return null;
+  return (
+    <div className="report-photos">
+      {report.files.map((f) => {
+        const url = `/api/material/report-files/${f.id}`;
+        // HEIC (iPhone) können die meisten Browser nicht anzeigen – dann als Datei-Link
+        return f.mimeType === 'image/heic' ? (
+          <a key={f.id} className="report-photo file" href={url} target="_blank" rel="noreferrer" title={f.fileName}>
+            <FileText size={18} />
+            <span>{f.fileName}</span>
+          </a>
+        ) : (
+          <a key={f.id} className="report-photo" href={url} target="_blank" rel="noreferrer" title={f.fileName}>
+            <img src={url} alt={f.fileName} loading="lazy" />
+          </a>
+        );
+      })}
     </div>
   );
 }
@@ -1072,8 +1173,9 @@ function ReportLinkHint() {
         <Modal title="Öffentlicher Melde-Link" onClose={() => setOpen(false)}>
           <div className="stack">
             <p className="muted">
-              Über diesen Link kann jede Person ohne Anmeldung einen Defekt melden. Der Link ist geheim und wird nicht von Suchmaschinen gefunden; teile ihn z.B. im
-              Technik-Chat oder als Aushang. Jeder Artikel hat zusätzlich einen eigenen Link (im Artikel unten).
+              Über diesen Link kann jede Person ohne Anmeldung einen Defekt melden: betroffenes Gerät, Beschreibung, Fotos und Kontaktangaben. Meldungen über diesen
+              Link ordnest du danach hier einem Artikel zu. Der Link ist geheim und wird nicht von Suchmaschinen gefunden; teile ihn z.B. im Technik-Chat oder als
+              Aushang. Jeder Artikel hat zusätzlich einen eigenen Link (im Artikel unten), bei dem der Artikel schon feststeht.
             </p>
             {data ? <CopyField value={data.url} /> : <Spinner />}
           </div>

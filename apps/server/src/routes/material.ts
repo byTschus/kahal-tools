@@ -78,7 +78,7 @@ materialRouter.get('/api/material/articles/:id', requirePerm('material', 'view')
       select: fileSelect,
       orderBy: { createdAt: 'asc' },
     }),
-    prisma.defectReport.findMany({ where: { articleId: article.id }, orderBy: { createdAt: 'desc' } }),
+    prisma.defectReport.findMany({ where: { articleId: article.id }, orderBy: { createdAt: 'desc' }, include: { files: reportFiles } }),
     ensureReportToken(tenantId),
   ]);
   res.json({ ...toJson(article), parent, parts: parts.map(toJson), files: files.map(presentFile), reports, reportUrl: reportUrl(token, article.id) });
@@ -266,14 +266,28 @@ materialRouter.delete('/api/material/files/:id', requirePerm('material', 'edit')
 
 // ----- Defektmeldungen -----
 
+/** Fotos einer Meldung (ohne Inhalt) */
+const reportFiles = { select: { id: true, fileName: true, mimeType: true, size: true }, orderBy: { createdAt: 'asc' as const } };
+
 materialRouter.get('/api/material/reports', requirePerm('material', 'view'), async (req, res) => {
   const reports = await prisma.defectReport.findMany({
     where: { tenantId: tid(req) },
     orderBy: { createdAt: 'desc' },
     take: 500,
-    include: { article: { select: { id: true, name: true, imageUrl: true, location: true, status: true } } },
+    include: { article: { select: { id: true, name: true, imageUrl: true, location: true, status: true } }, files: reportFiles },
   });
   res.json(reports);
+});
+
+/** Foto einer Meldung */
+materialRouter.get('/api/material/report-files/:id', requirePerm('material', 'view'), async (req, res) => {
+  const file = await prisma.defectReportFile.findFirst({ where: { id: String(req.params.id), tenantId: tid(req) } });
+  if (!file) throw notFound('Foto');
+  res.setHeader('Content-Type', file.mimeType);
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Content-Disposition', `inline; filename="${encodeURIComponent(file.fileName)}"`);
+  res.setHeader('Cache-Control', 'private, max-age=86400');
+  res.send(Buffer.from(file.data));
 });
 
 /** Meldung intern erfassen (z.B. mündlich gemeldet) */
@@ -291,23 +305,36 @@ materialRouter.post('/api/material/articles/:id/reports', requirePerm('material'
 const reportUpdate = z.object({
   status: z.enum(['open', 'in_progress', 'resolved']).optional(),
   note: optText(5000).optional(),
+  /** Meldung einem Artikel zuordnen (null = Zuordnung entfernen) */
+  articleId: z.string().max(40).nullable().optional(),
   /** Beim Erledigen den Artikel wieder auf "in Ordnung" setzen */
   articleOk: z.boolean().optional(),
 });
 
 materialRouter.patch('/api/material/reports/:id', requirePerm('material', 'edit'), async (req, res) => {
   const body = reportUpdate.parse(req.body);
-  const report = await prisma.defectReport.findFirst({ where: { id: String(req.params.id), tenantId: tid(req) } });
+  const tenantId = tid(req);
+  const report = await prisma.defectReport.findFirst({ where: { id: String(req.params.id), tenantId } });
   if (!report) throw notFound('Meldung');
+  let articleId: string | null | undefined = undefined;
+  if (body.articleId !== undefined) {
+    articleId = body.articleId ? (await findArticle(tenantId, body.articleId)).id : null;
+  }
   const updated = await prisma.defectReport.update({
     where: { id: report.id },
     data: {
       status: body.status,
       note: body.note,
+      articleId,
       resolvedAt: body.status === 'resolved' ? (report.resolvedAt ?? new Date()) : body.status ? null : undefined,
     },
+    include: { article: { select: { id: true, name: true, imageUrl: true, location: true, status: true } }, files: reportFiles },
   });
-  if (body.articleOk) await prisma.article.update({ where: { id: report.articleId }, data: { status: 'ok' } });
+  // Neu zugeordneter Artikel einer offenen Meldung gilt als defekt
+  if (articleId && articleId !== report.articleId && updated.status !== 'resolved') {
+    await prisma.article.updateMany({ where: { id: articleId, status: 'ok' }, data: { status: 'defect' } });
+  }
+  if (body.articleOk && updated.articleId) await prisma.article.update({ where: { id: updated.articleId }, data: { status: 'ok' } });
   res.json(updated);
 });
 

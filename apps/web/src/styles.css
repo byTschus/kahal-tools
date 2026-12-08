@@ -346,6 +346,11 @@ tr.clickable:hover td { background: var(--surface-2); }
 .file-row a:hover { text-decoration: underline; }
 .report-row { padding: 12px 14px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface); display: flex; flex-direction: column; gap: 4px; }
 .report-row.highlight { border-color: var(--accent); box-shadow: var(--ring); }
+.report-photos { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 6px; }
+.report-photo { display: block; width: 96px; height: 96px; border-radius: var(--radius-sm); overflow: hidden; border: 1px solid var(--border); background: var(--surface-2); }
+.report-photo img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.report-photo.file { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 6px; color: var(--muted); font-size: 0.75rem; text-decoration: none; }
+.report-photo.file span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .link-button { background: none; border: 0; padding: 0; font: inherit; cursor: pointer; text-align: left; }
 .link-button:hover { text-decoration: underline; }
 

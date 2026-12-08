@@ -19,7 +19,14 @@ function transport() {
   return transporter;
 }
 
-export async function sendMail(mail: { to: string; subject: string; text: string; html: string; replyTo?: string }) {
+export async function sendMail(mail: {
+  to: string;
+  subject: string;
+  text: string;
+  html: string;
+  replyTo?: string;
+  attachments?: { filename: string; content: Buffer; contentType: string }[];
+}) {
   if (!mailEnabled()) throw new Error('E-Mail-Versand ist nicht eingerichtet (SMTP_HOST in der .env fehlt)');
   await transport().sendMail({ from: config.smtp.from, ...mail });
 }
@@ -63,18 +70,22 @@ export function defectMail(opts: {
   articleInfo: string;
   reporterName: string;
   reporterEmail?: string | null;
+  reporterPhone?: string | null;
   description: string;
+  /** z.B. "2 Fotos im Anhang" */
+  photoNote?: string;
   url: string;
 }) {
-  const subject = `Defekt gemeldet: ${opts.articleName}`;
-  const contact = opts.reporterEmail ? `${opts.reporterName} (${opts.reporterEmail})` : opts.reporterName;
+  // Betreff ohne Zeilenumbrüche (Text stammt aus dem öffentlichen Formular)
+  const subject = `Defekt gemeldet: ${opts.articleName}`.replace(/[\r\n]+/g, ' ').slice(0, 200);
+  const contact = [opts.reporterName, opts.reporterEmail, opts.reporterPhone && `Tel. ${opts.reporterPhone}`].filter(Boolean).join(' · ');
   const text = `Neue Defektmeldung für ${opts.churchName}
 
 Artikel: ${opts.articleName}${opts.articleInfo ? `\n${opts.articleInfo}` : ''}
 Gemeldet von: ${contact}
 
 ${opts.description}
-
+${opts.photoNote ? `\n${opts.photoNote}\n` : ''}
 Meldung ansehen und bearbeiten:
 ${opts.url}
 
@@ -88,6 +99,7 @@ kahal.tools`;
       ${opts.articleInfo ? `<p style="margin:0 0 12px;font-size:14px;color:#69706d">${esc(opts.articleInfo).replace(/\n/g, '<br>')}</p>` : ''}
       <p style="margin:0 0 6px;font-size:14px"><b>Gemeldet von:</b> ${esc(contact)}</p>
       <div style="margin:12px 0 24px;padding:12px 14px;background:#f6f6f3;border-radius:9px;font-size:15px;line-height:1.5;white-space:pre-wrap">${esc(opts.description)}</div>
+      ${opts.photoNote ? `<p style="margin:-12px 0 24px;font-size:14px;color:#69706d">📷 ${esc(opts.photoNote)}</p>` : ''}
       <p style="margin:0"><a href="${esc(opts.url)}" style="display:inline-block;background:#1f6f5c;color:#fff;text-decoration:none;font-weight:600;padding:12px 20px;border-radius:9px">Meldung öffnen</a></p>
     </td></tr>
   </table>

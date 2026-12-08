@@ -1,10 +1,11 @@
-import express, { Router, type Request, type Response } from 'express';
+import { Router, type Request, type Response } from 'express';
 import { prisma } from '../db.js';
+import { detectImageType, parseMultipart } from '../lib/multipart.js';
 import { createLimiter } from '../lib/rateLimit.js';
 import { createDefectReport } from '../services/material.js';
 
 /**
- * Öffentliche Meldeseite für Defekte: /melden/<token> (Artikel auswählen) und /melden/<token>/<artikel> (direkt, z.B. per QR-Code).
+ * Öffentliche Meldeseite für Defekte: /melden/<token> (Gerät als Text beschreiben) und /melden/<token>/<artikel> (direkt, z.B. per QR-Code).
  * Ohne Anmeldung; der zufällige Token verhindert, dass die Seite gefunden wird.
  * Serverseitig gerendert und ohne JavaScript nutzbar. Schutz vor Spam: verstecktes Feld und Begrenzung pro IP.
  */
@@ -56,6 +57,8 @@ function page(title: string, churchName: string, content: string) {
   label:first-child { margin-top: 0; }
   input, select, textarea { width: 100%; font: inherit; color: var(--text); background: var(--field); border: 1px solid var(--line); border-radius: 9px; padding: 10px 12px; }
   textarea { min-height: 130px; resize: vertical; }
+  input[type=file] { padding: 8px; }
+  input[type=file]::file-selector-button { font: inherit; font-weight: 600; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 7px; padding: 6px 12px; margin-right: 10px; cursor: pointer; }
   input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
   .hint { color: var(--muted); font-size: 0.85rem; margin-top: 4px; }
   button { margin-top: 20px; width: 100%; font: inherit; font-weight: 600; color: #fff; background: var(--accent); border: 0; border-radius: 9px; padding: 12px; cursor: pointer; }
@@ -85,54 +88,41 @@ function notFoundPage(res: Response) {
 }
 
 interface FormValues {
-  articleId?: string;
+  item?: string;
   name?: string;
   email?: string;
+  phone?: string;
   description?: string;
 }
 
-async function renderForm(req: Request, res: Response, values: FormValues = {}, error?: string) {
+const MAX_PHOTOS = 3;
+const MAX_PHOTO_SIZE = 10 * 1024 * 1024;
+
+async function renderForm(req: Request, res: Response, values: FormValues = {}, error?: string, status = 200) {
   const token = String(req.params.token);
   const tenant = await tenantForToken(token);
   if (!tenant) return notFoundPage(res);
   const fixedId = req.params.articleId ? String(req.params.articleId) : undefined;
-  const articles = await prisma.article.findMany({
-    // Auswahl: nur Hauptartikel (Bestandteile gehören dazu); direkter Link: auch ein Bestandteil
-    where: { tenantId: tenant.id, status: { not: 'retired' }, ...(fixedId ? { id: fixedId } : { parentId: null }) },
-    select: { id: true, name: true, brand: true, model: true, category: true, subcategory: true, location: true, inventoryNumber: true, imageUrl: true, status: true },
-    orderBy: [{ category: 'asc' }, { subcategory: 'asc' }, { name: 'asc' }],
-  });
-  if (fixedId && !articles.length) return notFoundPage(res);
-  const fixed = fixedId ? articles[0] : undefined;
+  // Direkter Link (z.B. QR-Code): Artikel fest vorgegeben; sonst beschreibt die Person das Gerät selbst
+  const fixed = fixedId
+    ? await prisma.article.findFirst({
+        where: { id: fixedId, tenantId: tenant.id, status: { not: 'retired' } },
+        select: { id: true, name: true, brand: true, model: true, location: true, imageUrl: true, status: true },
+      })
+    : null;
+  if (fixedId && !fixed) return notFoundPage(res);
   // Gespeicherte Bilder sind nur angemeldet abrufbar – hier über die Meldeseite ausliefern
   const imageSrc = (a: { id: string; imageUrl: string | null }) =>
     a.imageUrl?.startsWith('/api/material/files/') ? `/melden/${encodeURIComponent(token)}/bild/${a.id}` : a.imageUrl;
 
-  const label = (a: (typeof articles)[number]) =>
-    [a.name, a.location ? `(${a.location})` : '', a.inventoryNumber ? `#${a.inventoryNumber}` : ''].filter(Boolean).join(' ');
-  const groups = new Map<string, typeof articles>();
-  // Gruppen in der Auswahl: "Kategorie › Unterkategorie"
-  const groupOf = (a: (typeof articles)[number]) => (a.category ? [a.category, a.subcategory].filter(Boolean).join(' › ') : 'Ohne Kategorie');
-  for (const a of articles) groups.set(groupOf(a), [...(groups.get(groupOf(a)) ?? []), a]);
-
   const articleField = fixed
     ? `<div class="article">${fixed.imageUrl ? `<img src="${esc(imageSrc(fixed)!)}" alt="" referrerpolicy="no-referrer">` : ''}<div><b>${esc(fixed.name)}</b><span class="muted">${esc(
         [[fixed.brand, fixed.model].filter(Boolean).join(' '), fixed.location].filter(Boolean).join(' · '),
-      )}</span>${STATUS_LABEL[fixed.status] ? `<div class="muted">Hinweis: ${esc(STATUS_LABEL[fixed.status])}</div>` : ''}</div></div>
-<input type="hidden" name="articleId" value="${esc(fixed.id)}">`
-    : `<label for="articleId">Welcher Artikel ist defekt?</label>
-<select id="articleId" name="articleId" required>
-<option value="">– bitte wählen –</option>
-${[...groups]
-  .map(
-    ([cat, list]) =>
-      `<optgroup label="${esc(cat)}">${list
-        .map((a) => `<option value="${esc(a.id)}"${values.articleId === a.id ? ' selected' : ''}>${esc(label(a))}${STATUS_LABEL[a.status] ? ` – ${esc(STATUS_LABEL[a.status])}` : ''}</option>`)
-        .join('')}</optgroup>`,
-  )
-  .join('\n')}
-</select>`;
+      )}</span>${STATUS_LABEL[fixed.status] ? `<div class="muted">Hinweis: ${esc(STATUS_LABEL[fixed.status])}</div>` : ''}</div></div>`
+    : `<label for="item">Welches Gerät ist betroffen?</label>
+<input id="item" name="item" required maxlength="255" placeholder="z.B. Funkmikrofon 2 im Saal" value="${esc(values.item ?? '')}">`;
 
+  res.status(status);
   res.setHeader('X-Robots-Tag', 'noindex, nofollow');
   res.setHeader('Cache-Control', 'no-store');
   res.send(
@@ -140,15 +130,20 @@ ${[...groups]
       'Defekt melden',
       tenant.name,
       `<h1>Defekt melden</h1>
-<form class="card" method="post">
+<form class="card" method="post" enctype="multipart/form-data">
 ${error ? `<p class="error">${esc(error)}</p>` : ''}
 ${articleField}
 <label for="description">Was ist defekt?</label>
 <textarea id="description" name="description" required maxlength="5000" placeholder="z.B. Mikrofon knackt beim Bewegen des Kabels">${esc(values.description ?? '')}</textarea>
+<label for="photos">Fotos (optional)</label>
+<input id="photos" name="photos" type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif" multiple>
+<div class="hint">Bis zu ${MAX_PHOTOS} Fotos, je höchstens ${MAX_PHOTO_SIZE / 1024 / 1024} MB.${error ? ' Bitte Fotos erneut auswählen.' : ''}</div>
 <label for="name">Dein Name</label>
 <input id="name" name="name" required maxlength="190" autocomplete="name" value="${esc(values.name ?? '')}">
 <label for="email">Deine E-Mail (optional)</label>
 <input id="email" name="email" type="email" maxlength="190" autocomplete="email" value="${esc(values.email ?? '')}">
+<label for="phone">Deine Telefonnummer (optional)</label>
+<input id="phone" name="phone" type="tel" maxlength="30" autocomplete="tel" value="${esc(values.phone ?? '')}">
 <div class="hint">Für Rückfragen. Die Meldung geht an die Verantwortlichen der Gemeinde.</div>
 <div class="hp" aria-hidden="true"><label for="website">Webseite</label><input id="website" name="website" tabindex="-1" autocomplete="off"></div>
 <button type="submit">Meldung senden</button>
@@ -171,15 +166,23 @@ defectReportRouter.get('/melden/:token/bild/:articleId', async (req, res) => {
 
 defectReportRouter.get(['/melden/:token', '/melden/:token/:articleId'], (req, res) => renderForm(req, res));
 
-defectReportRouter.post(['/melden/:token', '/melden/:token/:articleId'], express.urlencoded({ extended: false, limit: '20kb' }), async (req, res) => {
+defectReportRouter.post(['/melden/:token', '/melden/:token/:articleId'], async (req, res) => {
   const tenant = await tenantForToken(String(req.params.token));
   if (!tenant) return notFoundPage(res);
-  const body = (req.body ?? {}) as Record<string, string>;
+  // Vor dem Einlesen der Fotos prüfen, damit niemand massenhaft Uploads schicken kann
+  if (rateLimited(req.ip ?? 'unknown')) {
+    req.resume();
+    return renderForm(req, res, {}, 'Zu viele Meldungen in kurzer Zeit. Bitte später nochmals versuchen.', 429);
+  }
+  if (!req.is('multipart/form-data')) return renderForm(req, res, {}, 'Das Formular konnte nicht gelesen werden. Bitte erneut versuchen.', 400);
+  const { fields, files, error } = await parseMultipart(req, { maxFiles: MAX_PHOTOS, maxFileSize: MAX_PHOTO_SIZE });
+  const fixedId = req.params.articleId ? String(req.params.articleId) : null;
   const values: FormValues = {
-    articleId: String(req.params.articleId ?? body.articleId ?? '').trim(),
-    name: String(body.name ?? '').trim().slice(0, 190),
-    email: String(body.email ?? '').trim().slice(0, 190),
-    description: String(body.description ?? '').trim().slice(0, 5000),
+    item: String(fields.item ?? '').trim().slice(0, 255),
+    name: String(fields.name ?? '').trim().slice(0, 190),
+    email: String(fields.email ?? '').trim().slice(0, 190),
+    phone: String(fields.phone ?? '').trim().slice(0, 30),
+    description: String(fields.description ?? '').trim().slice(0, 5000),
   };
   const done = () =>
     res.send(
@@ -190,14 +193,34 @@ defectReportRouter.post(['/melden/:token', '/melden/:token/:articleId'], express
       ),
     );
   // Verstecktes Feld ausgefüllt: vermutlich ein Bot – so tun, als hätte es geklappt
-  if (body.website) return done();
-  if (rateLimited(req.ip ?? 'unknown')) return renderForm(req, res, values, 'Zu viele Meldungen in kurzer Zeit. Bitte später nochmals versuchen.');
-  if (!values.articleId) return renderForm(req, res, values, 'Bitte den Artikel auswählen.');
-  if ((values.description ?? '').length < 3) return renderForm(req, res, values, 'Bitte den Defekt kurz beschreiben.');
-  if (!values.name) return renderForm(req, res, values, 'Bitte deinen Namen angeben.');
-  if (values.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(values.email)) return renderForm(req, res, values, 'Die E-Mail-Adresse ist ungültig.');
-  const article = await prisma.article.findFirst({ where: { id: values.articleId, tenantId: tenant.id, status: { not: 'retired' } }, select: { id: true } });
-  if (!article) return renderForm(req, res, { ...values, articleId: '' }, 'Bitte den Artikel auswählen.');
-  await createDefectReport(tenant.id, article.id, { reporterName: values.name!, reporterEmail: values.email || null, description: values.description! });
+  if (fields.website) return done();
+  const fail = (message: string) => renderForm(req, res, values, message, 400);
+  if (error) return fail(error);
+  if (!fixedId && values.item!.length < 2) return fail('Bitte angeben, welches Gerät betroffen ist.');
+  if (values.description!.length < 3) return fail('Bitte den Defekt kurz beschreiben.');
+  if (!values.name) return fail('Bitte deinen Namen angeben.');
+  if (values.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(values.email)) return fail('Die E-Mail-Adresse ist ungültig.');
+  if (values.phone && !/^\+?[0-9 ()/.-]{6,30}$/.test(values.phone)) return fail('Die Telefonnummer ist ungültig.');
+  // Nur echte Bilder annehmen (Typ anhand des Inhalts, nicht der Angabe des Browsers)
+  const photos = [];
+  for (const f of files) {
+    const type = detectImageType(f.data);
+    if (!type) return fail(`„${f.fileName}“ ist kein unterstütztes Foto (JPEG, PNG, WebP oder HEIC).`);
+    photos.push({ fileName: f.fileName, mimeType: type, data: f.data });
+  }
+  let articleId: string | null = null;
+  if (fixedId) {
+    const article = await prisma.article.findFirst({ where: { id: fixedId, tenantId: tenant.id, status: { not: 'retired' } }, select: { id: true } });
+    if (!article) return notFoundPage(res);
+    articleId = article.id;
+  }
+  await createDefectReport(tenant.id, articleId, {
+    reporterName: values.name,
+    reporterEmail: values.email || null,
+    reporterPhone: values.phone || null,
+    description: values.description!,
+    itemText: articleId ? null : values.item!,
+    photos,
+  });
   done();
 });

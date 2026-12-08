@@ -39,6 +39,7 @@ model Tenant {
   articles           Article[]
   articleFiles       ArticleFile[]
   defectReports      DefectReport[]
+  defectReportFiles  DefectReportFile[]
   passwordCategories PasswordCategory[]
   passwords          PasswordEntry[]
   passwordLogs       PasswordLog[]
@@ -363,21 +364,21 @@ model Article {
 /// Dateien zum Material, in der Datenbank gespeichert. Produktbilder hängen direkt am Artikel (articleId),
 /// Quittungen über ArticleFileLink an einem oder mehreren Artikeln (eine Quittung für mehrere Artikel).
 model ArticleFile {
-  id          String   @id @default(cuid())
+  id          String            @id @default(cuid())
   tenantId    String
-  tenant      Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  tenant      Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   /// Nur bei Bildern
   articleId   String?
-  article     Article? @relation(fields: [articleId], references: [id], onDelete: Cascade)
+  article     Article?          @relation(fields: [articleId], references: [id], onDelete: Cascade)
   links       ArticleFileLink[]
   /// receipt | other
-  kind        String   @default("receipt")
-  fileName    String   @db.VarChar(255)
-  mimeType    String   @db.VarChar(100)
+  kind        String            @default("receipt")
+  fileName    String            @db.VarChar(255)
+  mimeType    String            @db.VarChar(100)
   size        Int
-  data        Bytes    @db.LongBlob
+  data        Bytes             @db.LongBlob
   createdById String?
-  createdAt   DateTime @default(now())
+  createdAt   DateTime          @default(now())
 
   @@index([articleId])
 }
@@ -393,15 +394,19 @@ model ArticleFileLink {
   @@index([articleId])
 }
 
-/// Defektmeldung (auch über die öffentliche Meldeseite)
+/// Defektmeldung (auch über die öffentliche Meldeseite). Über den allgemeinen Link ohne Artikel:
+/// dann beschreibt itemText das Gerät, und die Verantwortlichen ordnen den Artikel später zu.
 model DefectReport {
   id            String    @id @default(cuid())
   tenantId      String
   tenant        Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  articleId     String
-  article       Article   @relation(fields: [articleId], references: [id], onDelete: Cascade)
+  articleId     String?
+  article       Article?  @relation(fields: [articleId], references: [id], onDelete: Cascade)
+  /// Gerät laut meldender Person (wenn kein Artikel vorgegeben war)
+  itemText      String?   @db.VarChar(255)
   reporterName  String    @db.VarChar(190)
   reporterEmail String?   @db.VarChar(190)
+  reporterPhone String?   @db.VarChar(50)
   description   String    @db.Text
   /// open | in_progress | resolved
   status        String    @default("open")
@@ -411,8 +416,26 @@ model DefectReport {
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
 
+  files DefectReportFile[]
+
   @@index([tenantId, status])
   @@index([articleId])
+}
+
+/// Fotos zu einer Defektmeldung
+model DefectReportFile {
+  id        String       @id @default(cuid())
+  tenantId  String
+  tenant    Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  reportId  String
+  report    DefectReport @relation(fields: [reportId], references: [id], onDelete: Cascade)
+  fileName  String       @db.VarChar(255)
+  mimeType  String       @db.VarChar(100)
+  size      Int
+  data      Bytes        @db.LongBlob
+  createdAt DateTime     @default(now())
+
+  @@index([reportId])
 }
 
 /// Kategorie im Passwortmanager. Mit Gruppen eingeschränkt sehen sie nur Mitglieder dieser Gruppen (und Admins).

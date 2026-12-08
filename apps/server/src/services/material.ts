@@ -43,35 +43,63 @@ function articleInfo(a: { brand: string | null; model: string | null; location: 
     .join('\n');
 }
 
-/** Speichert eine Defektmeldung, markiert den Artikel als defekt und benachrichtigt die Verantwortlichen */
+export interface ReportPhoto {
+  fileName: string;
+  mimeType: string;
+  data: Buffer;
+}
+
+/** Fotos bis zu dieser Gesamtgrösse hängen an der E-Mail (grössere nur in der App) */
+const MAX_MAIL_ATTACHMENTS = 10 * 1024 * 1024;
+
+/**
+ * Speichert eine Defektmeldung (mit Fotos), markiert den Artikel als defekt und benachrichtigt die Verantwortlichen.
+ * Ohne Artikel (allgemeiner Link) beschreibt itemText das Gerät; die Zuordnung erfolgt später in der App.
+ */
 export async function createDefectReport(
   tenantId: string,
-  articleId: string,
-  input: { reporterName: string; reporterEmail?: string | null; description: string },
+  articleId: string | null,
+  input: { reporterName: string; reporterEmail?: string | null; reporterPhone?: string | null; description: string; itemText?: string | null; photos?: ReportPhoto[] },
 ) {
-  const article = await prisma.article.findFirst({ where: { id: articleId, tenantId }, include: { tenant: { select: { name: true } } } });
-  if (!article) throw new Error('Artikel nicht gefunden');
+  const tenant = await prisma.tenant.findUniqueOrThrow({ where: { id: tenantId }, select: { name: true } });
+  const article = articleId ? await prisma.article.findFirst({ where: { id: articleId, tenantId } }) : null;
+  if (articleId && !article) throw new Error('Artikel nicht gefunden');
+  const photos = input.photos ?? [];
   const report = await prisma.defectReport.create({
-    data: { tenantId, articleId, reporterName: input.reporterName, reporterEmail: input.reporterEmail || null, description: input.description },
+    data: {
+      tenantId,
+      articleId: article?.id ?? null,
+      itemText: article ? null : input.itemText?.trim() || null,
+      reporterName: input.reporterName,
+      reporterEmail: input.reporterEmail || null,
+      reporterPhone: input.reporterPhone || null,
+      description: input.description,
+      files: { create: photos.map((p) => ({ tenantId, fileName: p.fileName, mimeType: p.mimeType, size: p.data.length, data: new Uint8Array(p.data) })) },
+    },
   });
-  if (article.status === 'ok') await prisma.article.update({ where: { id: article.id }, data: { status: 'defect' } });
+  if (article?.status === 'ok') await prisma.article.update({ where: { id: article.id }, data: { status: 'defect' } });
 
   let notified = 0;
   if (mailEnabled()) {
     const { users } = await reportRecipients(tenantId);
+    const total = photos.reduce((n, p) => n + p.data.length, 0);
+    const attach = total <= MAX_MAIL_ATTACHMENTS;
     const mail = defectMail({
-      churchName: article.tenant.name,
-      articleName: article.name,
-      articleInfo: articleInfo(article),
+      churchName: tenant.name,
+      articleName: article?.name ?? input.itemText?.trim() ?? 'Unbekanntes Gerät',
+      articleInfo: article ? articleInfo(article) : 'Ohne Artikel gemeldet – bitte in der App einem Artikel zuordnen.',
       reporterName: input.reporterName,
       reporterEmail: input.reporterEmail,
+      reporterPhone: input.reporterPhone,
       description: input.description,
+      photoNote: photos.length ? `${photos.length} Foto${photos.length > 1 ? 's' : ''}${attach ? ' im Anhang' : ' in der App'}` : '',
       url: `${config.appUrl}/material?tab=reports&report=${report.id}`,
     });
+    const attachments = attach ? photos.map((p) => ({ filename: p.fileName, content: p.data, contentType: p.mimeType })) : [];
     for (const u of users) {
       if (!u.email) continue;
       try {
-        await sendMail({ to: u.email, ...mail });
+        await sendMail({ to: u.email, ...mail, attachments });
         notified++;
       } catch (err) {
         console.warn(`[material] Meldung an ${u.email} fehlgeschlagen:`, err instanceof Error ? err.message : err);
