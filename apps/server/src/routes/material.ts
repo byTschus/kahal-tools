@@ -7,6 +7,7 @@ import { HttpError, notFound } from '../lib/http.js';
 import { fetchImage, readProductMeta } from '../lib/productMeta.js';
 import { can } from '../permissions.js';
 import { createDefectReport, ensureReportToken, reportRecipients, reportUrl } from '../services/material.js';
+import { analyzeImport, commitImport, exportRows, toCsv, toJson as exportJson } from '../services/materialTransfer.js';
 
 /** Material-Verwaltung: Artikel, Quittungen, Defektmeldungen */
 export const materialRouter = Router();
@@ -231,6 +232,42 @@ materialRouter.delete('/api/material/groups/:id', requirePerm('material', 'delet
   const { count } = await prisma.articleGroup.deleteMany({ where: { id: String(req.params.id), tenantId: tid(req) } });
   if (!count) throw notFound('Baugruppe');
   res.json({ ok: true });
+});
+
+// ----- Import / Export -----
+
+/** Alle Artikel als CSV (Excel) oder JSON herunterladen */
+materialRouter.get('/api/material/export', requirePerm('material', 'view'), async (req, res) => {
+  const format = req.query.format === 'json' ? 'json' : 'csv';
+  const rows = await exportRows(tid(req));
+  const day = new Date().toISOString().slice(0, 10);
+  res.setHeader('Content-Type', format === 'json' ? 'application/json; charset=utf-8' : 'text/csv; charset=utf-8');
+  res.setHeader('Content-Disposition', `attachment; filename="material-${day}.${format}"`);
+  res.setHeader('Cache-Control', 'no-store');
+  res.send(format === 'json' ? exportJson(rows) : toCsv(rows));
+});
+
+/** Datei (CSV, Excel oder JSON) als Rohdaten; ohne ?commit=true nur Vorschau */
+materialRouter.put('/api/material/import', requirePerm('material', 'create'), express.raw({ type: () => true, limit: '5mb' }), async (req, res) => {
+  if (!Buffer.isBuffer(req.body) || !req.body.length) throw new HttpError(400, 'Keine Datei erhalten');
+  const tenantId = tid(req);
+  const analysis = await analyzeImport(tenantId, String(req.query.fileName ?? 'import.csv'), req.body);
+  const results = analysis.rows.map((r) => r.result);
+  const updates = results.filter((r) => r.action === 'update').length;
+  if (updates && !can(req.perms!, 'material', 'edit')) throw new HttpError(403, 'Die Datei ändert vorhandene Artikel. Dafür fehlt das Recht „Material bearbeiten“.');
+  if (req.query.commit === 'true') {
+    if (!results.some((r) => r.action !== 'error')) throw new HttpError(400, 'Keine gültigen Artikel zum Importieren');
+    return void res.json(await commitImport(tenantId, req.user!.id, analysis));
+  }
+  res.json({
+    columns: analysis.file.columns,
+    ignored: analysis.file.ignored,
+    newGroups: analysis.newGroups,
+    create: results.filter((r) => r.action === 'create').length,
+    update: updates,
+    errors: results.filter((r) => r.action === 'error').length,
+    rows: results.slice(0, 500),
+  });
 });
 
 // ----- Dateien (Quittungen) -----

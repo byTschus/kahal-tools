@@ -1,4 +1,4 @@
-import { AlertTriangle, Boxes, Download, ExternalLink, FileText, Link2, Package, Paperclip, Plus, Search, Trash2, Unlink, Upload, Wand2, X } from 'lucide-react';
+import { AlertTriangle, ArrowUpDown, Boxes, Download, ExternalLink, FileText, Link2, Package, Paperclip, Plus, Search, Trash2, Unlink, Upload, Wand2, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { CopyField } from '../components/CopyField';
@@ -6,6 +6,7 @@ import { Alert, Badge, Button, Card, ConfirmButton, Empty, Field, Modal, PageHea
 import { api, useAction, useApi } from '../lib/api';
 import { useCan } from '../lib/auth';
 import { fmtBytes, fmtDate } from '../lib/format';
+import { MaterialTransferModal } from './MaterialTransfer';
 
 export type ArticleStatus = 'ok' | 'defect' | 'repair' | 'retired';
 export type ReportStatus = 'open' | 'in_progress' | 'resolved';
@@ -155,6 +156,7 @@ export function MaterialPage() {
   const { data: groups, reload: reloadGroups } = useApi<ArticleGroup[]>('/api/material/groups');
   const { data: reports, reload: reloadReports } = useApi<DefectReport[]>('/api/material/reports');
   const [editing, setEditing] = useState<Editing | null>(params.get('article'));
+  const [transfer, setTransfer] = useState(false);
   const openCount = reports?.filter((r) => r.status !== 'resolved').length ?? 0;
   const entryCount = articles && groups ? groups.length + articles.filter((a) => !a.groupId).length : null;
 
@@ -172,6 +174,9 @@ export function MaterialPage() {
   return (
     <>
       <PageHeader title="Material" description="Technik-Material erfassen, Quittungen hinterlegen und Defekte verwalten.">
+        <Button icon={ArrowUpDown} onClick={() => setTransfer(true)}>
+          Import / Export
+        </Button>
         {can('material', 'create') && (
           <>
             <Button icon={Boxes} onClick={() => setEditing('group:new')}>
@@ -197,6 +202,7 @@ export function MaterialPage() {
       ) : (
         <ReportList reports={reports} articles={articles ?? []} groups={groups ?? []} highlight={params.get('report')} onChanged={refresh} onOpenArticle={setEditing} />
       )}
+      {transfer && <MaterialTransferModal onClose={() => setTransfer(false)} onImported={refresh} />}
       {editing?.startsWith('group:') ? (
         <GroupModal
           key={editing}

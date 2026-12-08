@@ -8,7 +8,7 @@ import { HttpError } from '../lib/http.js';
  * Bemerkung und Total (wird ignoriert); alle übrigen Spalten sind Orte (Zuordnung über den Namen).
  */
 
-type Cell = string | number | Date | null;
+export type Cell = string | number | Date | null;
 type ColumnKind = 'date' | 'time' | 'title' | 'livestream' | 'notes' | 'total' | 'location' | 'newLocation' | 'ignored';
 
 export interface ImportColumn {
