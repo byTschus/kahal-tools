@@ -7,6 +7,7 @@ import { HttpError, notFound } from '../lib/http.js';
 import { fetchImage, readProductMeta } from '../lib/productMeta.js';
 import { can } from '../permissions.js';
 import { createDefectReport, ensureReportToken, reportRecipients, reportUrl } from '../services/material.js';
+import { presentArticle, purchasesInclude, replacePurchases, type PurchaseInput } from '../services/materialPurchases.js';
 import { analyzeImport, commitImport, exportRows, toCsv, toJson as exportJson } from '../services/materialTransfer.js';
 
 /** Material-Verwaltung: Artikel, Quittungen, Defektmeldungen */
@@ -16,8 +17,8 @@ const STATUS = ['ok', 'defect', 'repair', 'retired'] as const;
 const MAX_FILE = 10 * 1024 * 1024;
 const FILE_TYPES = ['application/pdf', 'image/jpeg', 'image/png', 'image/webp', 'image/heic'];
 
-const num = (v: Prisma.Decimal | null) => (v == null ? null : Number(v));
-const toJson = (a: Article) => ({ ...a, purchasePrice: num(a.purchasePrice) });
+/** Artikel mit Käufen laden und für die API aufbereiten */
+const loadArticle = async (id: string) => presentArticle(await prisma.article.findUniqueOrThrow({ where: { id }, include: purchasesInclude }));
 
 /** Adresse eines gespeicherten Bildes (Datei des Artikels) */
 export const IMAGE_PREFIX = '/api/material/files/';
@@ -60,9 +61,9 @@ materialRouter.get('/api/material/articles', requirePerm('material', 'view'), as
   const articles = await prisma.article.findMany({
     where: { tenantId },
     orderBy: [{ category: 'asc' }, { subcategory: 'asc' }, { name: 'asc' }],
-    include: { _count: { select: { fileLinks: true, reports: { where: { status: { not: 'resolved' } } } } } },
+    include: { ...purchasesInclude, _count: { select: { fileLinks: true, reports: { where: { status: { not: 'resolved' } } } } } },
   });
-  res.json(articles.map(({ _count, ...a }) => ({ ...toJson(a), fileCount: _count.fileLinks, openReports: _count.reports })));
+  res.json(articles.map(({ _count, ...a }) => ({ ...presentArticle(a), fileCount: _count.fileLinks, openReports: _count.reports })));
 });
 
 materialRouter.get('/api/material/articles/:id', requirePerm('material', 'view'), async (req, res) => {
@@ -77,7 +78,7 @@ materialRouter.get('/api/material/articles/:id', requirePerm('material', 'view')
     prisma.defectReport.findMany({ where: { articleId: article.id }, orderBy: { createdAt: 'desc' }, include: { files: reportFiles } }),
     ensureReportToken(tenantId),
   ]);
-  res.json({ ...toJson(article), files: files.map(presentFile), reports, reportUrl: reportUrl(token, article.id) });
+  res.json({ ...(await loadArticle(article.id)), files: files.map(presentFile), reports, reportUrl: reportUrl(token, article.id) });
 });
 
 const optText = (max: number) =>
@@ -101,6 +102,16 @@ const optDate = z
   });
 const optPrice = z.coerce.number().min(0).max(99_999_999).nullish().transform((v) => (v == null || isNaN(v) ? null : v));
 
+const purchaseSchema = z.object({
+  id: z.string().max(40).nullish(),
+  date: optDate,
+  quantity: z.coerce.number().int().min(0).max(100_000).default(1),
+  price: optPrice,
+  currency: z.string().trim().max(8).default('CHF').transform((v) => v.toUpperCase() || 'CHF'),
+  warrantyUntil: optDate,
+  note: optText(500),
+});
+
 const articleSchema = z.object({
   name: z.string().trim().min(1, 'Name fehlt').max(255),
   brand: optText(190),
@@ -112,10 +123,8 @@ const articleSchema = z.object({
   productUrl: optText(2000),
   inventoryNumber: optText(190),
   quantity: z.coerce.number().int().min(0).max(100_000).default(1),
-  purchaseDate: optDate,
-  purchasePrice: optPrice,
-  currency: z.string().trim().max(8).default('CHF').transform((v) => v.toUpperCase() || 'CHF'),
-  warrantyUntil: optDate,
+  /** Käufe (ersetzen die bisherigen; mit Käufen ist die Anzahl deren Summe) */
+  purchases: z.array(purchaseSchema).max(200).optional(),
   status: z.enum(STATUS).default('ok'),
   notes: optText(20_000),
   /** Baugruppe, zu der der Artikel gehört */
@@ -144,21 +153,32 @@ const presentFile = ({ links, ...f }: Prisma.ArticleFileGetPayload<{ select: typ
 const deleteOrphanFiles = (tenantId: string) => prisma.articleFile.deleteMany({ where: { tenantId, kind: { not: 'image' }, links: { none: {} } } });
 
 materialRouter.post('/api/material/articles', requirePerm('material', 'create'), async (req, res) => {
-  const body = articleSchema.parse(req.body);
+  const { purchases, ...body } = articleSchema.parse(req.body);
   if (!body.category) body.subcategory = null;
-  await checkGroup(tid(req), body.groupId);
-  const article = await prisma.article.create({ data: { ...body, tenantId: tid(req), createdById: req.user!.id } });
-  res.status(201).json(toJson(await storeImage(article, req.user!.id)));
+  const tenantId = tid(req);
+  await checkGroup(tenantId, body.groupId);
+  const article = await prisma.$transaction(async (tx) => {
+    const created = await tx.article.create({ data: { ...body, tenantId, createdById: req.user!.id } });
+    if (purchases?.length) await replacePurchases(tx, tenantId, created.id, purchases.map((p) => ({ ...p, id: null }) as PurchaseInput));
+    return created;
+  });
+  await storeImage(article, req.user!.id);
+  res.status(201).json(await loadArticle(article.id));
 });
 
 materialRouter.patch('/api/material/articles/:id', requirePerm('material', 'edit'), async (req, res) => {
-  const body = articleSchema.partial().parse(req.body);
+  const { purchases, ...body } = articleSchema.partial().parse(req.body);
   const article = await findArticle(tid(req), String(req.params.id));
   // Ohne Kategorie keine Unterkategorie
   if (body.category === null) body.subcategory = null;
   if (body.groupId !== undefined) await checkGroup(article.tenantId, body.groupId);
-  const updated = await prisma.article.update({ where: { id: article.id }, data: body });
-  res.json(toJson(body.imageUrl !== undefined && body.imageUrl !== article.imageUrl ? await storeImage(updated, req.user!.id) : updated));
+  const updated = await prisma.$transaction(async (tx) => {
+    const u = await tx.article.update({ where: { id: article.id }, data: body });
+    if (purchases) await replacePurchases(tx, article.tenantId, article.id, purchases as PurchaseInput[]);
+    return u;
+  });
+  if (body.imageUrl !== undefined && body.imageUrl !== article.imageUrl) await storeImage(updated, req.user!.id);
+  res.json(await loadArticle(article.id));
 });
 
 materialRouter.delete('/api/material/articles/:id', requirePerm('material', 'delete'), async (req, res) => {
@@ -205,7 +225,8 @@ async function setGroupArticles(tenantId: string, groupId: string, articleIds: s
     // Anzahl nur bei Artikeln dieser Baugruppe ändern
     ...Object.entries(quantities)
       .filter(([id]) => articleIds.includes(id))
-      .map(([id, quantity]) => prisma.article.updateMany({ where: { tenantId, id, groupId }, data: { quantity } })),
+      // Mit Käufen ergibt sich die Anzahl aus den Käufen
+      .map(([id, quantity]) => prisma.article.updateMany({ where: { tenantId, id, groupId, purchases: { none: {} } }, data: { quantity } })),
   ]);
 }
 
@@ -261,21 +282,19 @@ materialRouter.put('/api/material/import', requirePerm('material', 'create'), ex
   if (!file?.length) throw new HttpError(400, 'Keine Datei erhalten');
   const tenantId = tid(req);
   const analysis = await analyzeImport(tenantId, String(req.query.fileName ?? 'import.csv'), file);
-  const results = analysis.rows.map((r) => r.result);
-  const updates = results.filter((r) => r.action === 'update').length;
-  if (updates && !can(req.perms!, 'material', 'edit')) throw new HttpError(403, 'Die Datei ändert vorhandene Artikel. Dafür fehlt das Recht „Material bearbeiten“.');
+  const { summary } = analysis;
+  if (summary.update && !can(req.perms!, 'material', 'edit')) throw new HttpError(403, 'Die Datei ändert vorhandene Artikel. Dafür fehlt das Recht „Material bearbeiten“.');
   if (req.query.commit === 'true') {
-    if (!results.some((r) => r.action !== 'error')) throw new HttpError(400, 'Keine gültigen Artikel zum Importieren');
+    if (!analysis.plans.length) throw new HttpError(400, 'Keine gültigen Artikel zum Importieren');
     return void res.json(await commitImport(tenantId, req.user!.id, analysis));
   }
   res.json({
     columns: analysis.file.columns,
     ignored: analysis.file.ignored,
     newGroups: analysis.newGroups,
-    create: results.filter((r) => r.action === 'create').length,
-    update: updates,
-    errors: results.filter((r) => r.action === 'error').length,
-    rows: results.slice(0, 500),
+    replacesPurchases: analysis.hasPurchaseColumns,
+    ...summary,
+    rows: analysis.results.slice(0, 1000),
   });
 });
 

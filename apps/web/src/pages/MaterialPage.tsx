@@ -22,17 +22,27 @@ export interface Article {
   imageUrl: string | null;
   productUrl: string | null;
   inventoryNumber: string | null;
+  /** Anzahl; mit Käufen die Summe der Käufe */
   quantity: number;
-  purchaseDate: string | null;
-  purchasePrice: number | null;
-  currency: string;
-  warrantyUntil: string | null;
+  /** Käufe (derselbe Artikel kann mehrmals gekauft werden) */
+  purchases: Purchase[];
   status: ArticleStatus;
   notes: string | null;
   /** Baugruppe, zu der der Artikel gehört */
   groupId: string | null;
   fileCount?: number;
   openReports?: number;
+}
+
+/** Ein Kauf eines Artikels; Preis pro Stück */
+export interface Purchase {
+  id: string;
+  date: string | null;
+  quantity: number;
+  price: number | null;
+  currency: string;
+  warrantyUntil: string | null;
+  note: string | null;
 }
 
 /** Baugruppe: fasst einzeln erfasste Artikel zusammen (z.B. Stagebox + Case) */
@@ -105,14 +115,17 @@ const REPORT_STATUS: Record<ReportStatus, { label: string; color?: 'green' | 're
 
 const fmtMoney = (v: number | null, currency: string) =>
   v == null ? '–' : `${currency} ${v.toLocaleString('de-CH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-/** Summe der Kaufpreise pro Währung (mal Anzahl) */
+/** Kaufwert pro Währung (Stückpreis × Anzahl aller Käufe) */
 function totals(list: Article[]) {
   const byCurrency = new Map<string, number>();
-  for (const a of list) {
-    if (a.purchasePrice != null) byCurrency.set(a.currency, (byCurrency.get(a.currency) ?? 0) + a.purchasePrice * Math.max(1, a.quantity));
+  for (const p of list.flatMap((a) => a.purchases)) {
+    if (p.price != null) byCurrency.set(p.currency, (byCurrency.get(p.currency) ?? 0) + p.price * p.quantity);
   }
   return [...byCurrency].map(([c, v]) => fmtMoney(v, c)).join(' + ');
 }
+
+/** Späteste Garantie der Käufe */
+const warrantyOf = (a: Article) => a.purchases.reduce<string | null>((max, p) => (p.warrantyUntil && (!max || p.warrantyUntil > max) ? p.warrantyUntil : max), null);
 
 /** [Kategorie, Unterkategorien[]] sortiert; Einträge ohne Kategorie unter "" */
 function categoryTree(items: { category: string | null; subcategory: string | null }[]): [string, string[]][] {
@@ -392,7 +405,8 @@ function ArticleList({
                 );
               }
               const a = e.article;
-              const expired = a.warrantyUntil && new Date(a.warrantyUntil) < new Date();
+              const warranty = warrantyOf(a);
+              const expired = warranty && new Date(warranty) < new Date();
               return (
                 <tr key={a.id} className="clickable" onClick={() => onOpen(a.id)}>
                   <td>{a.imageUrl ? <img className="thumb square" src={imageSrc(a.imageUrl)} alt="" loading="lazy" /> : <div className="thumb square placeholder"><Package size={18} /></div>}</td>
@@ -408,7 +422,7 @@ function ArticleList({
                     {a.subcategory && <div className="cell-sub">› {a.subcategory}</div>}
                   </td>
                   <td style={{ whiteSpace: 'nowrap', color: expired ? 'var(--muted)' : undefined }}>
-                    {dateOnly(a.warrantyUntil)}
+                    {dateOnly(warranty)}
                     {a.fileCount ? <FileText size={14} style={{ marginLeft: 6, verticalAlign: -2 }} aria-label="Quittung vorhanden" /> : null}
                   </td>
                   <td>
@@ -494,11 +508,37 @@ function CategoryFields({
   );
 }
 
-type FormState = Omit<Article, 'id' | 'fileCount' | 'openReports' | 'purchasePrice' | 'quantity' | 'groupId'> & {
+type FormState = Omit<Article, 'id' | 'fileCount' | 'openReports' | 'quantity' | 'groupId' | 'purchases'> & {
   groupId: string;
-  purchasePrice: string;
   quantity: string;
 };
+
+/** Kauf im Formular (Eingabewerte als Text) */
+interface PurchaseRow {
+  key: string;
+  id: string | null;
+  date: string;
+  quantity: string;
+  price: string;
+  currency: string;
+  warrantyUntil: string;
+  note: string;
+}
+
+let rowKey = 0;
+const emptyPurchase = (): PurchaseRow => ({ key: `n${++rowKey}`, id: null, date: '', quantity: '1', price: '', currency: 'CHF', warrantyUntil: '', note: '' });
+const toPurchaseRow = (p: Purchase): PurchaseRow => ({
+  key: p.id,
+  id: p.id,
+  date: p.date?.slice(0, 10) ?? '',
+  quantity: String(p.quantity),
+  price: p.price?.toString() ?? '',
+  currency: p.currency,
+  warrantyUntil: p.warrantyUntil?.slice(0, 10) ?? '',
+  note: p.note ?? '',
+});
+/** Leere Zeile (nur Anzahl) zählt nicht als Kauf */
+const isEmptyPurchase = (p: PurchaseRow) => !p.date && !p.price && !p.warrantyUntil && !p.note.trim();
 
 const EMPTY: FormState = {
   name: '',
@@ -511,10 +551,6 @@ const EMPTY: FormState = {
   productUrl: '',
   inventoryNumber: '',
   quantity: '1',
-  purchaseDate: '',
-  purchasePrice: '',
-  currency: 'CHF',
-  warrantyUntil: '',
   status: 'ok',
   notes: '',
   groupId: '',
@@ -523,9 +559,6 @@ const EMPTY: FormState = {
 const toForm = (a: Article): FormState => ({
   ...EMPTY,
   ...Object.fromEntries(Object.entries(a).map(([k, v]) => [k, v ?? ''])),
-  purchaseDate: a.purchaseDate?.slice(0, 10) ?? '',
-  warrantyUntil: a.warrantyUntil?.slice(0, 10) ?? '',
-  purchasePrice: a.purchasePrice?.toString() ?? '',
   quantity: String(a.quantity ?? 1),
 });
 
@@ -556,16 +589,25 @@ function ArticleModal({
   const [form, setForm] = useState<FormState>(() =>
     initialGroup ? { ...EMPTY, groupId: initialGroup.id, category: initialGroup.category ?? '', subcategory: initialGroup.subcategory ?? '' } : EMPTY,
   );
+  // Neuer Artikel: mit einer leeren Kaufzeile beginnen
+  const [purchases, setPurchases] = useState<PurchaseRow[]>(() => (id ? [] : [emptyPurchase()]));
   const [link, setLink] = useState('');
   const [metaInfo, setMetaInfo] = useState<string | null>(null);
   const save = useAction();
   const meta = useAction();
   const editable = id ? can('material', 'edit') : can('material', 'create');
   const group = groups.find((g) => g.id === form.groupId);
+  const realPurchases = purchases.filter((p) => !isEmptyPurchase(p));
+  /** Mit Käufen ergibt sich die Anzahl aus den Käufen */
+  const purchaseQuantity = realPurchases.length ? realPurchases.reduce((sum, p) => sum + (Math.max(0, Math.round(Number(p.quantity))) || 0), 0) : null;
 
   useEffect(() => {
-    if (detail) setForm(toForm(detail));
+    if (!detail) return;
+    setForm(toForm(detail));
+    setPurchases(detail.purchases.map(toPurchaseRow));
   }, [detail]);
+
+  const setPurchase = (key: string, patch: Partial<PurchaseRow>) => setPurchases((list) => list.map((p) => (p.key === key ? { ...p, ...patch } : p)));
 
   const set = <K extends keyof FormState>(key: K, value: FormState[K]) => setForm((f) => ({ ...f, [key]: value }));
 
@@ -589,13 +631,12 @@ function ArticleModal({
     fill('category', res.category, 'Kategorie');
     fill('description', res.description, 'Beschreibung');
     fill('imageUrl', res.imageUrl, 'Bild');
-    // Preis aus dem Shop nur als Vorschlag für einen leeren Kaufpreis
+    // Preis aus dem Shop nur als Vorschlag für einen leeren Stückpreis (erster Kauf)
     if (res.price != null) {
       found.push('Preis');
-      if (!form.purchasePrice) {
-        next.purchasePrice = String(res.price);
-        if (res.currency) next.currency = res.currency;
-      }
+      const first = purchases[0];
+      if (!first) setPurchases([{ ...emptyPurchase(), price: String(res.price), currency: res.currency ?? 'CHF' }]);
+      else if (!first.price) setPurchase(first.key, { price: String(res.price), ...(res.currency ? { currency: res.currency } : {}) });
     }
     setForm(next);
     setLink('');
@@ -605,10 +646,16 @@ function ArticleModal({
   const submit = async () => {
     const body = {
       ...form,
-      quantity: Number(form.quantity) || 0,
-      purchasePrice: form.purchasePrice === '' ? null : Number(form.purchasePrice),
-      purchaseDate: form.purchaseDate || null,
-      warrantyUntil: form.warrantyUntil || null,
+      quantity: purchaseQuantity ?? (Number(form.quantity) || 0),
+      purchases: realPurchases.map((p) => ({
+        id: p.id,
+        date: p.date || null,
+        quantity: Math.max(0, Math.round(Number(p.quantity))) || 0,
+        price: p.price === '' ? null : Number(p.price),
+        currency: p.currency.trim() || 'CHF',
+        warrantyUntil: p.warrantyUntil || null,
+        note: p.note.trim() || null,
+      })),
       groupId: form.groupId || null,
       subcategory: form.category?.trim() ? form.subcategory : null,
     };
@@ -715,8 +762,14 @@ function ArticleModal({
         </div>
 
         <div className="grid grid-3">
-          <Field label="Anzahl">
-            <input type="number" min={0} value={form.quantity} onChange={(e) => set('quantity', e.target.value)} disabled={!editable} />
+          <Field label="Anzahl" hint={purchaseQuantity != null ? 'Summe der Käufe' : undefined}>
+            <input
+              type="number"
+              min={0}
+              value={purchaseQuantity ?? form.quantity}
+              onChange={(e) => set('quantity', e.target.value)}
+              disabled={!editable || purchaseQuantity != null}
+            />
           </Field>
           <Field label="Status">
             <select value={form.status} onChange={(e) => set('status', e.target.value as ArticleStatus)} disabled={!editable}>
@@ -729,18 +782,6 @@ function ArticleModal({
           </Field>
           <Field label="Inventar-Nr.">
             <input type="text" value={form.inventoryNumber ?? ''} onChange={(e) => set('inventoryNumber', e.target.value)} disabled={!editable} />
-          </Field>
-          <Field label="Kaufdatum">
-            <input type="date" value={form.purchaseDate ?? ''} onChange={(e) => set('purchaseDate', e.target.value)} disabled={!editable} />
-          </Field>
-          <Field label="Kaufpreis">
-            <input type="number" min={0} step="0.05" value={form.purchasePrice} onChange={(e) => set('purchasePrice', e.target.value)} disabled={!editable} />
-          </Field>
-          <Field label="Währung">
-            <input type="text" value={form.currency} onChange={(e) => set('currency', e.target.value)} disabled={!editable} />
-          </Field>
-          <Field label="Garantie bis">
-            <input type="date" value={form.warrantyUntil ?? ''} onChange={(e) => set('warrantyUntil', e.target.value)} disabled={!editable} />
           </Field>
           <Field label="Baugruppe" hint="Z.B. Stagebox und Case: erscheinen zusammen als ein Eintrag.">
             <select value={form.groupId} onChange={(e) => set('groupId', e.target.value)} disabled={!editable}>
@@ -756,6 +797,7 @@ function ArticleModal({
             <input type="text" value={form.imageUrl ?? ''} onChange={(e) => set('imageUrl', e.target.value)} disabled={!editable} />
           </Field>
         </div>
+        <PurchasesSection purchases={purchases} editable={editable} onChange={setPurchase} onAdd={() => setPurchases((list) => [...list, emptyPurchase()])} onRemove={(key) => setPurchases((list) => list.filter((p) => p.key !== key))} />
         <Field label="Link zum Artikel">
           <div className="row" style={{ flexWrap: 'nowrap' }}>
             <input type="text" value={form.productUrl ?? ''} onChange={(e) => set('productUrl', e.target.value)} disabled={!editable} />
@@ -781,6 +823,90 @@ function ArticleModal({
         )}
       </div>
     </Modal>
+  );
+}
+
+/** Käufe eines Artikels: derselbe Artikel kann mehrmals (zu anderen Daten und Preisen) gekauft werden */
+function PurchasesSection({
+  purchases,
+  editable,
+  onChange,
+  onAdd,
+  onRemove,
+}: {
+  purchases: PurchaseRow[];
+  editable: boolean;
+  onChange: (key: string, patch: Partial<PurchaseRow>) => void;
+  onAdd: () => void;
+  onRemove: (key: string) => void;
+}) {
+  const filled = purchases.filter((p) => !isEmptyPurchase(p));
+  const sum = new Map<string, number>();
+  for (const p of filled) if (p.price !== '') sum.set(p.currency || 'CHF', (sum.get(p.currency || 'CHF') ?? 0) + Number(p.price) * (Number(p.quantity) || 0));
+  return (
+    <div className="section" style={{ marginTop: 0 }}>
+      <div className="row between">
+        <h3>Käufe</h3>
+        {editable && (
+          <Button size="small" icon={Plus} onClick={onAdd}>
+            Kauf hinzufügen
+          </Button>
+        )}
+      </div>
+      {purchases.length === 0 ? (
+        <p className="muted">Noch kein Kauf erfasst. Wurde der Artikel mehrmals gekauft (z.B. später ein weiteres Stück), jeden Kauf mit Datum, Anzahl und Stückpreis erfassen.</p>
+      ) : (
+        <div className="table-wrap">
+          <table className="purchase-table">
+            <thead>
+              <tr>
+                <th>Kaufdatum</th>
+                <th style={{ width: 80 }}>Anzahl</th>
+                <th style={{ width: 120 }}>Stückpreis</th>
+                <th style={{ width: 80 }}>Währung</th>
+                <th>Garantie bis</th>
+                <th>Notiz (Händler, Rechnung)</th>
+                {editable && <th style={{ width: 40 }} />}
+              </tr>
+            </thead>
+            <tbody>
+              {purchases.map((p) => (
+                <tr key={p.key}>
+                  <td>
+                    <input type="date" aria-label="Kaufdatum" value={p.date} onChange={(e) => onChange(p.key, { date: e.target.value })} disabled={!editable} />
+                  </td>
+                  <td>
+                    <input type="number" min={0} aria-label="Anzahl" value={p.quantity} onChange={(e) => onChange(p.key, { quantity: e.target.value })} disabled={!editable} />
+                  </td>
+                  <td>
+                    <input type="number" min={0} step="0.05" aria-label="Stückpreis" value={p.price} onChange={(e) => onChange(p.key, { price: e.target.value })} disabled={!editable} />
+                  </td>
+                  <td>
+                    <input type="text" aria-label="Währung" value={p.currency} onChange={(e) => onChange(p.key, { currency: e.target.value.toUpperCase() })} disabled={!editable} maxLength={8} />
+                  </td>
+                  <td>
+                    <input type="date" aria-label="Garantie bis" value={p.warrantyUntil} onChange={(e) => onChange(p.key, { warrantyUntil: e.target.value })} disabled={!editable} />
+                  </td>
+                  <td>
+                    <input type="text" aria-label="Notiz zum Kauf" value={p.note} maxLength={500} onChange={(e) => onChange(p.key, { note: e.target.value })} disabled={!editable} />
+                  </td>
+                  {editable && (
+                    <td>
+                      <Button size="small" variant="ghost" icon={X} title="Kauf entfernen" aria-label="Kauf entfernen" onClick={() => onRemove(p.key)} />
+                    </td>
+                  )}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {filled.length > 1 && sum.size > 0 && (
+        <small className="muted">
+          Gesamt: {filled.reduce((n, p) => n + (Number(p.quantity) || 0), 0)} Stück · Kaufwert {[...sum].map(([c, v]) => fmtMoney(v, c)).join(' + ')}
+        </small>
+      )}
+    </div>
   );
 }
 
@@ -817,16 +943,17 @@ function GroupModal({
   const changed =
     memberIds.length !== articles.filter((a) => id && a.groupId === id).length ||
     memberIds.some((m) => articles.find((a) => a.id === m)?.groupId !== id) ||
-    members.some((m) => quantities[m.id] !== String(m.quantity));
-  /** Mitglieder mit der eingegebenen Anzahl (für die Summe) */
-  const withQuantity = members.map((m) => ({ ...m, quantity: Math.max(0, Number(quantities[m.id]) || 0) }));
+    members.some((m) => !m.purchases.length && quantities[m.id] !== String(m.quantity));
 
   const submit = async (then?: (id: string) => void) => {
     const body = {
       ...form,
       subcategory: form.category.trim() ? form.subcategory : null,
       articleIds: memberIds,
-      quantities: Object.fromEntries(memberIds.map((m) => [m, Math.max(0, Math.round(Number(quantities[m]) || 0))])),
+      // Anzahl nur bei Artikeln ohne Käufe (sonst ergibt sie sich aus den Käufen)
+      quantities: Object.fromEntries(
+        memberIds.filter((m) => !articles.find((a) => a.id === m)?.purchases.length).map((m) => [m, Math.max(0, Math.round(Number(quantities[m]) || 0))]),
+      ),
     };
     const res = await save.run(() => (id ? api.patch<ArticleGroup>(`/api/material/groups/${id}`, body) : api.post<ArticleGroup>('/api/material/groups', body)));
     if (!res) return;
@@ -932,13 +1059,14 @@ function GroupModal({
                         min={0}
                         className="qty-input"
                         aria-label={`Anzahl ${p.name}`}
-                        value={quantities[p.id] ?? String(p.quantity)}
+                        value={p.purchases.length ? String(p.quantity) : (quantities[p.id] ?? String(p.quantity))}
                         onChange={(e) => setQuantities((q) => ({ ...q, [p.id]: e.target.value }))}
-                        disabled={!editable}
+                        disabled={!editable || p.purchases.length > 0}
+                        title={p.purchases.length ? 'Ergibt sich aus den Käufen (im Artikel ändern)' : undefined}
                       />
                     </label>
-                    <small className="muted" style={{ whiteSpace: 'nowrap', minWidth: 90, textAlign: 'right' }} title="Kaufpreis pro Stück">
-                      {fmtMoney(p.purchasePrice, p.currency)}
+                    <small className="muted" style={{ whiteSpace: 'nowrap', minWidth: 90, textAlign: 'right' }} title="Kaufwert (alle Käufe)">
+                      {totals([p]) || '–'}
                     </small>
                     {editable && (
                       <Button size="small" variant="ghost" icon={X} title="Aus der Baugruppe entfernen" aria-label="Entfernen" onClick={() => setMemberIds((ids) => ids.filter((m) => m !== p.id))} />
@@ -946,7 +1074,7 @@ function GroupModal({
                   </div>
                 </div>
               ))}
-              <small className="muted">Kaufpreis gesamt (Preis × Anzahl): {totals(withQuantity) || '–'}</small>
+              <small className="muted">Kaufwert gesamt: {totals(members) || '–'}</small>
             </div>
           )}
           {editable && candidates.length > 0 && (

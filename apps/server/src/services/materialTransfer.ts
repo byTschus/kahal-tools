@@ -1,12 +1,14 @@
 import type { ArticleGroup, Prisma } from '@prisma/client';
 import { prisma } from '../db.js';
 import { HttpError } from '../lib/http.js';
+import { replacePurchases, type PurchaseInput } from './materialPurchases.js';
 import { readTable, type Cell } from './visitorImport.js';
 
 /**
  * Import und Export von Material als CSV (Excel-tauglich) oder JSON.
- * Ein Export lässt sich unverändert wieder importieren: Zeilen mit bekannter ID (oder Inventar-Nr.) aktualisieren
- * den vorhandenen Artikel, alle anderen werden neu erstellt. Quittungen und gespeicherte Bilder sind nicht enthalten.
+ * Eine Zeile pro Kauf: Ein Artikel mit mehreren Käufen erscheint in mehreren Zeilen (gleiche ID).
+ * Beim Import werden Zeilen desselben Artikels zusammengeführt – über die ID, sonst über Name + Marke + Modell.
+ * Ein Export lässt sich unverändert wieder importieren. Quittungen und gespeicherte Bilder sind nicht enthalten.
  */
 
 const STATUS_LABELS: Record<string, string> = { ok: 'In Ordnung', defect: 'Defekt', repair: 'In Reparatur', retired: 'Ausgemustert' };
@@ -31,7 +33,11 @@ export const COLUMNS = [
   { key: 'imageUrl', label: 'Bild', aliases: ['bild (url)', 'bild-url', 'image'] },
   { key: 'description', label: 'Beschreibung', aliases: [] },
   { key: 'notes', label: 'Notizen', aliases: ['notizen (intern)', 'bemerkung'] },
+  { key: 'purchaseNote', label: 'Kauf-Notiz', aliases: ['beleg', 'rechnung', 'händler'] },
 ] as const;
+
+/** Spalten, die zu einem Kauf gehören */
+const PURCHASE_KEYS = ['purchaseDate', 'purchasePrice', 'warrantyUntil', 'purchaseNote'] as const;
 
 export type ColumnKey = (typeof COLUMNS)[number]['key'];
 type Row = Partial<Record<ColumnKey, Cell>>;
@@ -42,33 +48,40 @@ const MAX_ROWS = 2000;
 
 const isoDate = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : '');
 
-/** Artikel als Zeilen (gespeicherte Bilder sind nur angemeldet abrufbar und werden deshalb weggelassen) */
+/** Eine Zeile pro Kauf (Artikel ohne Käufe: eine Zeile); gespeicherte Bilder sind nur angemeldet abrufbar und fehlen deshalb */
 export async function exportRows(tenantId: string) {
   const articles = await prisma.article.findMany({
     where: { tenantId },
-    include: { group: { select: { name: true } } },
+    include: { group: { select: { name: true } }, purchases: { orderBy: [{ date: 'asc' }, { createdAt: 'asc' }] } },
     orderBy: [{ category: 'asc' }, { subcategory: 'asc' }, { name: 'asc' }],
   });
-  return articles.map((a) => ({
-    id: a.id,
-    name: a.name,
-    brand: a.brand ?? '',
-    model: a.model ?? '',
-    category: a.category ?? '',
-    subcategory: a.subcategory ?? '',
-    group: a.group?.name ?? '',
-    inventoryNumber: a.inventoryNumber ?? '',
-    quantity: a.quantity,
-    status: a.status,
-    purchaseDate: isoDate(a.purchaseDate),
-    purchasePrice: a.purchasePrice == null ? null : Number(a.purchasePrice),
-    currency: a.currency,
-    warrantyUntil: isoDate(a.warrantyUntil),
-    productUrl: a.productUrl ?? '',
-    imageUrl: a.imageUrl && /^https?:\/\//i.test(a.imageUrl) ? a.imageUrl : '',
-    description: a.description ?? '',
-    notes: a.notes ?? '',
-  }));
+  return articles.flatMap((a) => {
+    const base = {
+      id: a.id,
+      name: a.name,
+      brand: a.brand ?? '',
+      model: a.model ?? '',
+      category: a.category ?? '',
+      subcategory: a.subcategory ?? '',
+      group: a.group?.name ?? '',
+      inventoryNumber: a.inventoryNumber ?? '',
+      status: a.status,
+      productUrl: a.productUrl ?? '',
+      imageUrl: a.imageUrl && /^https?:\/\//i.test(a.imageUrl) ? a.imageUrl : '',
+      description: a.description ?? '',
+      notes: a.notes ?? '',
+    };
+    if (!a.purchases.length) return [{ ...base, quantity: a.quantity, purchaseDate: '', purchasePrice: null as number | null, currency: 'CHF', warrantyUntil: '', purchaseNote: '' }];
+    return a.purchases.map((p) => ({
+      ...base,
+      quantity: p.quantity,
+      purchaseDate: isoDate(p.date),
+      purchasePrice: p.price == null ? null : Number(p.price),
+      currency: p.currency,
+      warrantyUntil: isoDate(p.warrantyUntil),
+      purchaseNote: p.note ?? '',
+    }));
+  });
 }
 
 type ExportRow = Awaited<ReturnType<typeof exportRows>>[number];
@@ -197,10 +210,10 @@ export function parseStatus(c: Cell | undefined): string | null | 'invalid' {
   return 'invalid';
 }
 
-/** Felder eines Artikels aus einer Zeile; nur vorhandene Spalten */
+/** Felder eines Artikels und ggf. ein Kauf aus einer Zeile; nur vorhandene Spalten */
 export function rowToArticle(data: Row, columns: ColumnKey[]) {
   const errors: string[] = [];
-  const out: Prisma.ArticleUncheckedUpdateInput & { name?: string } = {};
+  const out: Prisma.ArticleUncheckedUpdateInput & { name?: string; quantity?: number } = {};
   const has = (k: ColumnKey) => columns.includes(k);
   if (has('name')) {
     const name = text(data.name, 255);
@@ -234,24 +247,21 @@ export function rowToArticle(data: Row, columns: ColumnKey[]) {
     if (status === 'invalid') errors.push(`Status „${text(data.status, 50)}“ unbekannt (In Ordnung, Defekt, In Reparatur, Ausgemustert)`);
     else out.status = status ?? 'ok';
   }
-  for (const [key, label] of [
-    ['purchaseDate', 'Kaufdatum'],
-    ['warrantyUntil', 'Garantie bis'],
-  ] as const) {
-    if (!has(key)) continue;
-    const d = parseDay(data[key]);
-    if (d === 'invalid') errors.push(`${label} ist kein Datum (z.B. 31.12.2025)`);
-    else out[key] = d;
-  }
-  if (has('purchasePrice')) {
-    const p = parsePrice(data.purchasePrice);
-    if (p === 'invalid') errors.push('Kaufpreis ist keine Zahl');
-    else out.purchasePrice = p;
-  }
-  if (has('currency')) out.currency = (text(data.currency, 8) ?? 'CHF').toUpperCase();
+  // Kauf: nur wenn die Zeile Kaufangaben enthält
+  const date = has('purchaseDate') ? parseDay(data.purchaseDate) : null;
+  if (date === 'invalid') errors.push('Kaufdatum ist kein Datum (z.B. 31.12.2025)');
+  const warrantyUntil = has('warrantyUntil') ? parseDay(data.warrantyUntil) : null;
+  if (warrantyUntil === 'invalid') errors.push('Garantie bis ist kein Datum (z.B. 31.12.2025)');
+  const price = has('purchasePrice') ? parsePrice(data.purchasePrice) : null;
+  if (price === 'invalid') errors.push('Kaufpreis ist keine Zahl');
+  const note = has('purchaseNote') ? text(data.purchaseNote, 500) : null;
+  const purchase: PurchaseInput | null =
+    PURCHASE_KEYS.some((k) => has(k) && text(data[k], 500) != null) && date !== 'invalid' && warrantyUntil !== 'invalid' && price !== 'invalid'
+      ? { date, warrantyUntil, price, note, quantity: out.quantity ?? 1, currency: (text(data.currency, 8) ?? 'CHF').toUpperCase() }
+      : null;
   // Ohne Kategorie keine Unterkategorie
   if (has('category') && !out.category) out.subcategory = null;
-  return { data: out, errors };
+  return { data: out, purchase, errors };
 }
 
 // ----- Import: Vorschau und Ausführen -----
@@ -261,81 +271,147 @@ export interface ImportRowResult {
   name: string;
   action: 'create' | 'update' | 'error';
   group: string | null;
+  /** Zeile gehört zum selben Artikel wie diese frühere Zeile (weiterer Kauf) */
+  sameAs: number | null;
   errors: string[];
+}
+
+/** Gleicher Artikel: Name, Marke und Modell (ohne Gross-/Kleinschreibung) */
+const identity = (a: { name?: unknown; brand?: unknown; model?: unknown }) => [a.name, a.brand, a.model].map((v) => norm(String(v ?? ''))).join('\u0000');
+
+interface ArticlePlan {
+  key: string;
+  targetId: string | null;
+  /** Hat der vorhandene Artikel Käufe? (dann ergibt sich die Anzahl daraus) */
+  hasPurchases: boolean;
+  lines: number[];
+  data: Prisma.ArticleUncheckedUpdateInput & { name?: string; quantity?: number };
+  purchases: PurchaseInput[];
+  notes: string[];
+  group: string | null | undefined;
 }
 
 export async function analyzeImport(tenantId: string, fileName: string, buf: Buffer) {
   const file = await readImportFile(fileName, buf);
   if (!file.rows.length) throw new HttpError(400, 'Die Datei enthält keine Artikel');
-  if (file.rows.length > MAX_ROWS) throw new HttpError(400, `Höchstens ${MAX_ROWS} Artikel pro Import`);
+  if (file.rows.length > MAX_ROWS) throw new HttpError(400, `Höchstens ${MAX_ROWS} Zeilen pro Import`);
   const [existing, groups] = await Promise.all([
-    prisma.article.findMany({ where: { tenantId }, select: { id: true, inventoryNumber: true } }),
+    prisma.article.findMany({ where: { tenantId }, select: { id: true, name: true, brand: true, model: true, inventoryNumber: true, _count: { select: { purchases: true } } } }),
     prisma.articleGroup.findMany({ where: { tenantId }, select: { id: true, name: true } }),
   ]);
-  const ids = new Set(existing.map((a) => a.id));
-  // Inventar-Nr. nur verwenden, wenn sie eindeutig ist
-  const byInventory = new Map<string, string | null>();
-  for (const a of existing) if (a.inventoryNumber) byInventory.set(norm(a.inventoryNumber), byInventory.has(norm(a.inventoryNumber)) ? null : a.id);
-  const seen = new Set<string>();
+  const byId = new Map(existing.map((a) => [a.id, a]));
+  // Inventar-Nr. bzw. Name + Marke + Modell nur verwenden, wenn eindeutig
+  const unique = (key: (a: (typeof existing)[number]) => string | null) => {
+    const map = new Map<string, string | null>();
+    for (const a of existing) {
+      const k = key(a);
+      if (k) map.set(k, map.has(k) ? null : a.id);
+    }
+    return map;
+  };
+  const byInventory = unique((a) => (a.inventoryNumber ? norm(a.inventoryNumber) : null));
+  const byIdentity = unique((a) => identity(a));
+  const hasPurchaseColumns = PURCHASE_KEYS.some((k) => file.columns.includes(k));
 
-  const rows = file.rows.map(({ line, data }) => {
+  const plans = new Map<string, ArticlePlan>();
+  const results: ImportRowResult[] = [];
+  for (const { line, data } of file.rows) {
     const parsed = rowToArticle(data, file.columns);
     const idText = text(data.id, 40);
     const inv = text(data.inventoryNumber, 190);
-    const targetId = (idText && ids.has(idText) ? idText : null) ?? (inv ? (byInventory.get(norm(inv)) ?? null) : null);
+    const name = parsed.data.name ?? (idText && byId.get(idText)?.name) ?? '';
+    const targetId =
+      (idText && byId.has(idText) ? idText : null) ??
+      (inv ? (byInventory.get(norm(inv)) ?? null) : null) ??
+      (parsed.data.name ? (byIdentity.get(identity(parsed.data)) ?? null) : null);
     if (!targetId && !parsed.data.name && !parsed.errors.includes('Name fehlt')) parsed.errors.push('Name fehlt');
-    if (targetId) {
-      if (seen.has(targetId)) parsed.errors.push('Derselbe Artikel kommt mehrfach in der Datei vor');
-      seen.add(targetId);
-    }
     const group = file.columns.includes('group') ? text(data.group, 255) : undefined;
-    return {
-      line,
-      targetId,
-      data: parsed.data,
-      group,
-      result: {
-        line,
-        name: String(parsed.data.name ?? idText ?? ''),
-        action: parsed.errors.length ? 'error' : targetId ? 'update' : 'create',
-        group: group ?? null,
-        errors: parsed.errors,
-      } as ImportRowResult,
-    };
-  });
+    const result: ImportRowResult = { line, name: String(name), action: 'error', group: group ?? null, sameAs: null, errors: parsed.errors };
+    results.push(result);
+    if (parsed.errors.length) continue;
+    // Zeilen desselben Artikels zusammenführen (vorhandener Artikel, sonst Name + Marke + Modell)
+    const key = targetId ? `id:${targetId}` : `new:${identity(parsed.data)}`;
+    let plan = plans.get(key);
+    if (!plan) {
+      plan = { key, targetId, hasPurchases: Boolean(targetId && byId.get(targetId)!._count.purchases), lines: [], data: { ...parsed.data }, purchases: [], notes: [], group };
+      plans.set(key, plan);
+    } else {
+      result.sameAs = plan.lines[0];
+      // Leere Angaben mit denen späterer Zeilen ergänzen
+      for (const [k, v] of Object.entries(parsed.data)) if (v != null && v !== '' && (plan.data as Record<string, unknown>)[k] == null) (plan.data as Record<string, unknown>)[k] = v;
+      if (plan.group == null && group) plan.group = group;
+      if (parsed.data.quantity != null && !parsed.purchase) plan.data.quantity = (plan.data.quantity ?? 0) + parsed.data.quantity;
+    }
+    plan.lines.push(line);
+    if (parsed.purchase) plan.purchases.push({ ...parsed.purchase, note: parsed.purchase.note });
+    const notes = text(data.notes, 20_000);
+    plan.notes.push(notes ?? '');
+    result.action = targetId ? 'update' : 'create';
+  }
+
+  for (const plan of plans.values()) {
+    // Mehrere Zeilen mit unterschiedlichen Notizen (z.B. Rechnungsnummern): Notiz gehört zum jeweiligen Kauf
+    const distinct = [...new Set(plan.notes.filter(Boolean))];
+    if (plan.lines.length > 1 && distinct.length > 1 && !file.columns.includes('purchaseNote') && plan.purchases.length === plan.lines.length) {
+      plan.purchases.forEach((p, i) => (p.note = plan.notes[i] ? plan.notes[i].slice(0, 500) : null));
+      plan.data.notes = plan.targetId ? undefined : null;
+    }
+    if (plan.purchases.length) delete plan.data.quantity;
+    // Vorhandener Artikel mit Käufen: Anzahl nur über Käufe
+    else if (plan.hasPurchases) delete plan.data.quantity;
+  }
+
   const groupNames = new Set(groups.map((g) => norm(g.name)));
-  const newGroups = [...new Set(rows.map((r) => r.group).filter((g): g is string => Boolean(g) && !groupNames.has(norm(g!))))];
-  return { file, rows, groups, newGroups };
+  const newGroups = [...new Set([...plans.values()].map((p) => p.group).filter((g): g is string => Boolean(g) && !groupNames.has(norm(g!))))];
+  const list = [...plans.values()];
+  return {
+    file,
+    plans: list,
+    results,
+    groups,
+    newGroups,
+    hasPurchaseColumns,
+    summary: {
+      create: list.filter((p) => !p.targetId).length,
+      update: list.filter((p) => p.targetId).length,
+      purchases: list.reduce((sum, p) => sum + p.purchases.length, 0),
+      merged: results.filter((r) => r.sameAs != null).length,
+      errors: results.filter((r) => r.action === 'error').length,
+    },
+  };
 }
 
 export async function commitImport(tenantId: string, userId: string, analysis: Awaited<ReturnType<typeof analyzeImport>>) {
-  const valid = analysis.rows.filter((r) => r.result.action !== 'error');
   return prisma.$transaction(
     async (tx) => {
       // Baugruppen anhand des Namens finden oder anlegen
       const groupIds = new Map(analysis.groups.map((g: Pick<ArticleGroup, 'id' | 'name'>) => [norm(g.name), g.id]));
       for (const name of analysis.newGroups) {
-        if (!valid.some((r) => r.group && norm(r.group) === norm(name))) continue;
         const g = await tx.articleGroup.create({ data: { tenantId, name }, select: { id: true } });
         groupIds.set(norm(name), g.id);
       }
       let created = 0;
       let updated = 0;
-      for (const r of valid) {
-        const groupId = r.group === undefined ? undefined : r.group ? groupIds.get(norm(r.group)) : null;
-        if (r.targetId) {
-          await tx.article.update({ where: { id: r.targetId }, data: { ...r.data, groupId } });
+      for (const plan of analysis.plans) {
+        const groupId = plan.group === undefined ? undefined : plan.group ? groupIds.get(norm(plan.group)) : null;
+        let articleId: string;
+        if (plan.targetId) {
+          await tx.article.update({ where: { id: plan.targetId }, data: { ...plan.data, groupId } });
+          articleId = plan.targetId;
           updated++;
         } else {
-          await tx.article.create({
-            data: { ...(r.data as Omit<Prisma.ArticleUncheckedCreateInput, 'tenantId'>), name: r.data.name!, tenantId, groupId: groupId ?? null, createdById: userId },
+          const a = await tx.article.create({
+            data: { ...(plan.data as Omit<Prisma.ArticleUncheckedCreateInput, 'tenantId'>), name: plan.data.name!, tenantId, groupId: groupId ?? null, createdById: userId },
+            select: { id: true },
           });
+          articleId = a.id;
           created++;
         }
+        // Käufe aus der Datei ersetzen die bisherigen (ein Export enthält alle Käufe)
+        if (plan.purchases.length) await replacePurchases(tx, tenantId, articleId, plan.purchases);
       }
-      return { created, updated, skipped: analysis.rows.length - valid.length };
+      return { created, updated, purchases: analysis.summary.purchases, skipped: analysis.summary.errors };
     },
     { timeout: 60_000 },
   );
 }
-

@@ -346,6 +346,8 @@ tr.clickable:hover td { background: var(--surface-2); }
 .file-row a:hover { text-decoration: underline; }
 .report-row { padding: 12px 14px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface); display: flex; flex-direction: column; gap: 4px; }
 .report-row.highlight { border-color: var(--accent); box-shadow: var(--ring); }
+.purchase-table td { padding: 4px 6px; }
+.purchase-table input { min-width: 0; padding: 6px 8px; }
 .qty-input { width: 72px; padding: 4px 8px; text-align: right; }
 .report-photos { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 6px; }
 .report-photo { display: block; width: 96px; height: 96px; border-radius: var(--radius-sm); overflow: hidden; border: 1px solid var(--border); background: var(--surface-2); }

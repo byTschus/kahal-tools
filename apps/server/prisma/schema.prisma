@@ -38,6 +38,7 @@ model Tenant {
   autoCreated        AutoCreatedPlan[]
   articles           Article[]
   articleGroups      ArticleGroup[]
+  articlePurchases   ArticlePurchase[]
   articleFiles       ArticleFile[]
   defectReports      DefectReport[]
   defectReportFiles  DefectReportFile[]
@@ -332,11 +333,8 @@ model Article {
   /// Link zum Artikel im Shop / beim Hersteller
   productUrl      String?       @db.Text
   inventoryNumber String?       @db.VarChar(190)
+  /// Anzahl; mit Käufen die Summe der Käufe
   quantity        Int           @default(1)
-  purchaseDate    DateTime?
-  purchasePrice   Decimal?      @db.Decimal(10, 2)
-  currency        String        @default("CHF") @db.VarChar(8)
-  warrantyUntil   DateTime?
   /// ok | defect | repair | retired
   status          String        @default("ok")
   notes           String?       @db.Text
@@ -352,12 +350,35 @@ model Article {
   /// Quittungen/Dateien (eine Datei kann zu mehreren Artikeln gehören)
   fileLinks ArticleFileLink[]
   reports   DefectReport[]
+  /// Käufe (gleicher Artikel zu verschiedenen Daten/Preisen gekauft)
+  purchases ArticlePurchase[]
 
   @@index([tenantId, category, subcategory])
   @@index([groupId])
 }
 
 /// Baugruppe: fasst einzeln erfasste Artikel zusammen, die als Einheit verwendet werden (erscheint als ein Eintrag in der Liste)
+/// Ein Kauf eines Artikels: Anzahl, Stückpreis, Datum, Garantie
+model ArticlePurchase {
+  id            String    @id @default(cuid())
+  tenantId      String
+  tenant        Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  articleId     String
+  article       Article   @relation(fields: [articleId], references: [id], onDelete: Cascade)
+  date          DateTime?
+  quantity      Int       @default(1)
+  /// Preis pro Stück
+  price         Decimal?  @db.Decimal(10, 2)
+  currency      String    @default("CHF") @db.VarChar(8)
+  warrantyUntil DateTime?
+  /// z.B. Händler, Rechnungsnummer
+  note          String?   @db.VarChar(500)
+  createdAt     DateTime  @default(now())
+
+  @@index([articleId])
+  @@index([tenantId])
+}
+
 model ArticleGroup {
   id          String    @id @default(cuid())
   tenantId    String
