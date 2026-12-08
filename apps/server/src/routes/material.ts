@@ -192,14 +192,20 @@ const groupSchema = z.object({
   description: optText(20_000),
   /** Artikel, die zur Baugruppe gehören (ersetzt die bisherige Zusammensetzung) */
   articleIds: z.array(z.string().max(40)).max(500).optional(),
+  /** Anzahl je Artikel in der Baugruppe (Artikel-ID → Anzahl) */
+  quantities: z.record(z.string().max(40), z.coerce.number().int().min(0).max(100_000)).optional(),
 });
 
 /** Artikel der Baugruppe setzen: nur Artikel der Gemeinde; ein Artikel gehört höchstens zu einer Baugruppe */
-async function setGroupArticles(tenantId: string, groupId: string, articleIds: string[] | undefined) {
+async function setGroupArticles(tenantId: string, groupId: string, articleIds: string[] | undefined, quantities: Record<string, number> = {}) {
   if (!articleIds) return;
   await prisma.$transaction([
     prisma.article.updateMany({ where: { tenantId, groupId, id: { notIn: articleIds } }, data: { groupId: null } }),
     prisma.article.updateMany({ where: { tenantId, id: { in: articleIds } }, data: { groupId } }),
+    // Anzahl nur bei Artikeln dieser Baugruppe ändern
+    ...Object.entries(quantities)
+      .filter(([id]) => articleIds.includes(id))
+      .map(([id, quantity]) => prisma.article.updateMany({ where: { tenantId, id, groupId }, data: { quantity } })),
   ]);
 }
 
@@ -208,22 +214,22 @@ materialRouter.get('/api/material/groups', requirePerm('material', 'view'), asyn
 });
 
 materialRouter.post('/api/material/groups', requirePerm('material', 'create'), async (req, res) => {
-  const { articleIds, ...body } = groupSchema.parse(req.body);
+  const { articleIds, quantities, ...body } = groupSchema.parse(req.body);
   if (!body.category) body.subcategory = null;
   const tenantId = tid(req);
   const group = await prisma.articleGroup.create({ data: { ...body, tenantId } });
-  await setGroupArticles(tenantId, group.id, articleIds);
+  await setGroupArticles(tenantId, group.id, articleIds, quantities);
   res.status(201).json(group);
 });
 
 materialRouter.patch('/api/material/groups/:id', requirePerm('material', 'edit'), async (req, res) => {
-  const { articleIds, ...body } = groupSchema.partial().parse(req.body);
+  const { articleIds, quantities, ...body } = groupSchema.partial().parse(req.body);
   if (body.category === null) body.subcategory = null;
   const tenantId = tid(req);
   const group = await prisma.articleGroup.findFirst({ where: { id: String(req.params.id), tenantId } });
   if (!group) throw notFound('Baugruppe');
   const updated = await prisma.articleGroup.update({ where: { id: group.id }, data: body });
-  await setGroupArticles(tenantId, group.id, articleIds);
+  await setGroupArticles(tenantId, group.id, articleIds, quantities);
   res.json(updated);
 });
 

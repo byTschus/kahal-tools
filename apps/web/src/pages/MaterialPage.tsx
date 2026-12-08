@@ -204,11 +204,14 @@ export function MaterialPage() {
       )}
       {transfer && <MaterialTransferModal onClose={() => setTransfer(false)} onImported={refresh} />}
       {editing?.startsWith('group:') ? (
-        <GroupModal
+        // Erst anzeigen, wenn Baugruppen und Artikel geladen sind (Startwerte des Dialogs)
+        groups &&
+        articles && (
+          <GroupModal
           key={editing}
           id={editing === 'group:new' ? null : editing.slice(6)}
-          groups={groups ?? []}
-          articles={articles ?? []}
+          groups={groups}
+          articles={articles}
           onOpen={setEditing}
           onClose={close}
           onSaved={(id) => {
@@ -219,7 +222,8 @@ export function MaterialPage() {
             refresh();
             close();
           }}
-        />
+          />
+        )
       ) : (
         editing && (
           <ArticleModal
@@ -802,16 +806,28 @@ function GroupModal({
   const group = groups.find((g) => g.id === id);
   const [form, setForm] = useState({ name: group?.name ?? '', category: group?.category ?? '', subcategory: group?.subcategory ?? '', description: group?.description ?? '' });
   const [memberIds, setMemberIds] = useState<string[]>(() => articles.filter((a) => id && a.groupId === id).map((a) => a.id));
+  /** Anzahl je Artikel in der Baugruppe (Eingabe, gespeichert mit der Baugruppe) */
+  const [quantities, setQuantities] = useState<Record<string, string>>(() => Object.fromEntries(articles.map((a) => [a.id, String(a.quantity)])));
   const save = useAction();
   const editable = id ? can('material', 'edit') : can('material', 'create');
   const members = articles.filter((a) => memberIds.includes(a.id)).sort(byName);
   const groupName = (gid: string | null) => groups.find((g) => g.id === gid)?.name;
   /** Hinzufügen: Artikel ohne Baugruppe zuerst, Artikel anderer Baugruppen werden verschoben */
   const candidates = articles.filter((a) => !memberIds.includes(a.id)).sort((a, b) => Number(Boolean(a.groupId)) - Number(Boolean(b.groupId)) || byName(a, b));
-  const changed = memberIds.length !== articles.filter((a) => id && a.groupId === id).length || memberIds.some((m) => articles.find((a) => a.id === m)?.groupId !== id);
+  const changed =
+    memberIds.length !== articles.filter((a) => id && a.groupId === id).length ||
+    memberIds.some((m) => articles.find((a) => a.id === m)?.groupId !== id) ||
+    members.some((m) => quantities[m.id] !== String(m.quantity));
+  /** Mitglieder mit der eingegebenen Anzahl (für die Summe) */
+  const withQuantity = members.map((m) => ({ ...m, quantity: Math.max(0, Number(quantities[m.id]) || 0) }));
 
   const submit = async (then?: (id: string) => void) => {
-    const body = { ...form, subcategory: form.category.trim() ? form.subcategory : null, articleIds: memberIds };
+    const body = {
+      ...form,
+      subcategory: form.category.trim() ? form.subcategory : null,
+      articleIds: memberIds,
+      quantities: Object.fromEntries(memberIds.map((m) => [m, Math.max(0, Math.round(Number(quantities[m]) || 0))])),
+    };
     const res = await save.run(() => (id ? api.patch<ArticleGroup>(`/api/material/groups/${id}`, body) : api.post<ArticleGroup>('/api/material/groups', body)));
     if (!res) return;
     if (then) return then(res.id);
@@ -901,10 +917,7 @@ function GroupModal({
                   <button className="link-button row" style={{ gap: 10, textAlign: 'left' }} onClick={() => onOpen(p.id)}>
                     {p.imageUrl ? <img className="thumb square small" src={imageSrc(p.imageUrl)} alt="" /> : <span className="thumb square small placeholder"><Package size={14} /></span>}
                     <span>
-                      <span className="cell-title">
-                        {p.name}
-                        {p.quantity > 1 && <span className="muted"> × {p.quantity}</span>}
-                      </span>
+                      <span className="cell-title">{p.name}</span>
                       <span className="cell-sub" style={{ display: 'block' }}>
                         {[[p.brand, p.model].filter(Boolean).join(' '), p.groupId && p.groupId !== id && `wird aus „${groupName(p.groupId)}“ verschoben`].filter(Boolean).join(' · ')}
                       </span>
@@ -912,14 +925,28 @@ function GroupModal({
                   </button>
                   <div className="row" style={{ gap: 6, flexWrap: 'nowrap' }}>
                     {p.status !== 'ok' && <Badge color={ARTICLE_STATUS[p.status].color}>{ARTICLE_STATUS[p.status].label}</Badge>}
-                    <small className="muted" style={{ whiteSpace: 'nowrap' }}>{fmtMoney(p.purchasePrice, p.currency)}</small>
+                    <label className="row" style={{ gap: 4, flexWrap: 'nowrap' }} title="Anzahl in der Baugruppe">
+                      <span className="muted">×</span>
+                      <input
+                        type="number"
+                        min={0}
+                        className="qty-input"
+                        aria-label={`Anzahl ${p.name}`}
+                        value={quantities[p.id] ?? String(p.quantity)}
+                        onChange={(e) => setQuantities((q) => ({ ...q, [p.id]: e.target.value }))}
+                        disabled={!editable}
+                      />
+                    </label>
+                    <small className="muted" style={{ whiteSpace: 'nowrap', minWidth: 90, textAlign: 'right' }} title="Kaufpreis pro Stück">
+                      {fmtMoney(p.purchasePrice, p.currency)}
+                    </small>
                     {editable && (
                       <Button size="small" variant="ghost" icon={X} title="Aus der Baugruppe entfernen" aria-label="Entfernen" onClick={() => setMemberIds((ids) => ids.filter((m) => m !== p.id))} />
                     )}
                   </div>
                 </div>
               ))}
-              <small className="muted">Kaufpreis gesamt: {totals(members) || '–'}</small>
+              <small className="muted">Kaufpreis gesamt (Preis × Anzahl): {totals(withQuantity) || '–'}</small>
             </div>
           )}
           {editable && candidates.length > 0 && (
