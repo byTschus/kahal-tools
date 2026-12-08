@@ -52,6 +52,8 @@ export function MaterialTransferModal({ onClose, onImported }: { onClose: () => 
   const load = useAction();
   const run = useAction();
   const url = (f: File, commit: boolean) => `/api/material/import?fileName=${encodeURIComponent(f.name)}${commit ? '&commit=true' : ''}`;
+  /** Immer als Rohdaten senden (sonst liest der Server JSON-Dateien vorab als Formulardaten) */
+  const send = <T,>(f: File, commit: boolean) => api.upload<T>(url(f, commit), f, 'application/octet-stream');
 
   const choose = async (f: File | undefined) => {
     if (input.current) input.current.value = '';
@@ -59,13 +61,13 @@ export function MaterialTransferModal({ onClose, onImported }: { onClose: () => 
     setFile(f);
     setPreview(null);
     setDone(null);
-    const res = await load.run(() => api.upload<ImportPreview>(url(f, false), f));
+    const res = await load.run(() => send<ImportPreview>(f, false));
     if (res) setPreview(res);
   };
 
   const commit = async () => {
     if (!file) return;
-    const res = await run.run(() => api.upload<{ created: number; updated: number; skipped: number }>(url(file, true), file));
+    const res = await run.run(() => send<{ created: number; updated: number; skipped: number }>(file, true));
     if (!res) return;
     setDone(`${res.created} Artikel neu erstellt, ${res.updated} aktualisiert${res.skipped ? `, ${res.skipped} Zeilen mit Fehlern übersprungen` : ''}.`);
     setPreview(null);

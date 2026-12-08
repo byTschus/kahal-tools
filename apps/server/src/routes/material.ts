@@ -255,9 +255,12 @@ materialRouter.get('/api/material/export', requirePerm('material', 'view'), asyn
 
 /** Datei (CSV, Excel oder JSON) als Rohdaten; ohne ?commit=true nur Vorschau */
 materialRouter.put('/api/material/import', requirePerm('material', 'create'), express.raw({ type: () => true, limit: '5mb' }), async (req, res) => {
-  if (!Buffer.isBuffer(req.body) || !req.body.length) throw new HttpError(400, 'Keine Datei erhalten');
+  // Als application/json gesendete Dateien hat der allgemeine JSON-Parser bereits gelesen
+  const body: unknown = req.body;
+  const file = Buffer.isBuffer(body) ? body : body && typeof body === 'object' && Object.keys(body).length ? Buffer.from(JSON.stringify(body)) : null;
+  if (!file?.length) throw new HttpError(400, 'Keine Datei erhalten');
   const tenantId = tid(req);
-  const analysis = await analyzeImport(tenantId, String(req.query.fileName ?? 'import.csv'), req.body);
+  const analysis = await analyzeImport(tenantId, String(req.query.fileName ?? 'import.csv'), file);
   const results = analysis.rows.map((r) => r.result);
   const updates = results.filter((r) => r.action === 'update').length;
   if (updates && !can(req.perms!, 'material', 'edit')) throw new HttpError(403, 'Die Datei ändert vorhandene Artikel. Dafür fehlt das Recht „Material bearbeiten“.');
