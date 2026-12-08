@@ -107,7 +107,7 @@ async function renderForm(req: Request, res: Response, values: FormValues = {}, 
   const fixed = fixedId
     ? await prisma.article.findFirst({
         where: { id: fixedId, tenantId: tenant.id, status: { not: 'retired' } },
-        select: { id: true, name: true, brand: true, model: true, location: true, imageUrl: true, status: true },
+        select: { id: true, name: true, brand: true, model: true, imageUrl: true, status: true, group: { select: { name: true } } },
       })
     : null;
   if (fixedId && !fixed) return notFoundPage(res);
@@ -117,7 +117,7 @@ async function renderForm(req: Request, res: Response, values: FormValues = {}, 
 
   const articleField = fixed
     ? `<div class="article">${fixed.imageUrl ? `<img src="${esc(imageSrc(fixed)!)}" alt="" referrerpolicy="no-referrer">` : ''}<div><b>${esc(fixed.name)}</b><span class="muted">${esc(
-        [[fixed.brand, fixed.model].filter(Boolean).join(' '), fixed.location].filter(Boolean).join(' · '),
+        [[fixed.brand, fixed.model].filter(Boolean).join(' '), fixed.group && `Teil von ${fixed.group.name}`].filter(Boolean).join(' · '),
       )}</span>${STATUS_LABEL[fixed.status] ? `<div class="muted">Hinweis: ${esc(STATUS_LABEL[fixed.status])}</div>` : ''}</div></div>`
     : `<label for="item">Welches Gerät ist betroffen?</label>
 <input id="item" name="item" required maxlength="255" placeholder="z.B. Funkmikrofon 2 im Saal" value="${esc(values.item ?? '')}">`;

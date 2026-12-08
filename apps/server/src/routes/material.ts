@@ -16,7 +16,7 @@ const MAX_FILE = 10 * 1024 * 1024;
 const FILE_TYPES = ['application/pdf', 'image/jpeg', 'image/png', 'image/webp', 'image/heic'];
 
 const num = (v: Prisma.Decimal | null) => (v == null ? null : Number(v));
-const toJson = (a: Article) => ({ ...a, purchasePrice: num(a.purchasePrice), newPrice: num(a.newPrice) });
+const toJson = (a: Article) => ({ ...a, purchasePrice: num(a.purchasePrice) });
 
 /** Adresse eines gespeicherten Bildes (Datei des Artikels) */
 export const IMAGE_PREFIX = '/api/material/files/';
@@ -67,21 +67,16 @@ materialRouter.get('/api/material/articles', requirePerm('material', 'view'), as
 materialRouter.get('/api/material/articles/:id', requirePerm('material', 'view'), async (req, res) => {
   const tenantId = tid(req);
   const article = await findArticle(tenantId, String(req.params.id));
-  const [parts, parent] = await Promise.all([
-    prisma.article.findMany({ where: { parentId: article.id, tenantId }, orderBy: { name: 'asc' } }),
-    article.parentId ? prisma.article.findFirst({ where: { id: article.parentId, tenantId }, select: { id: true, name: true } }) : null,
-  ]);
   const [files, reports, token] = await Promise.all([
-    // Eigene Quittungen und die der Bestandteile
     prisma.articleFile.findMany({
-      where: { tenantId, links: { some: { articleId: { in: [article.id, ...parts.map((p) => p.id)] } } } },
+      where: { tenantId, links: { some: { articleId: article.id } } },
       select: fileSelect,
       orderBy: { createdAt: 'asc' },
     }),
     prisma.defectReport.findMany({ where: { articleId: article.id }, orderBy: { createdAt: 'desc' }, include: { files: reportFiles } }),
     ensureReportToken(tenantId),
   ]);
-  res.json({ ...toJson(article), parent, parts: parts.map(toJson), files: files.map(presentFile), reports, reportUrl: reportUrl(token, article.id) });
+  res.json({ ...toJson(article), files: files.map(presentFile), reports, reportUrl: reportUrl(token, article.id) });
 });
 
 const optText = (max: number) =>
@@ -114,30 +109,22 @@ const articleSchema = z.object({
   description: optText(20_000),
   imageUrl: optText(2000),
   productUrl: optText(2000),
-  serialNumber: optText(190),
   inventoryNumber: optText(190),
-  location: optText(190),
   quantity: z.coerce.number().int().min(0).max(100_000).default(1),
   purchaseDate: optDate,
   purchasePrice: optPrice,
-  newPrice: optPrice,
   currency: z.string().trim().max(8).default('CHF').transform((v) => v.toUpperCase() || 'CHF'),
   warrantyUntil: optDate,
   status: z.enum(STATUS).default('ok'),
   notes: optText(20_000),
-  /** Teil eines anderen Artikels */
-  parentId: z.string().nullish().transform((v) => (v === undefined ? undefined : v || null)),
+  /** Baugruppe, zu der der Artikel gehört */
+  groupId: z.string().max(40).nullish().transform((v) => (v === undefined ? undefined : v || null)),
 });
 
-/** Bestandteile gibt es nur eine Ebene tief: kein Teil von sich selbst, nicht Teil eines Teils, ein Artikel mit Teilen kann kein Teil sein */
-async function checkParent(tenantId: string, parentId: string | null | undefined, articleId?: string) {
-  if (!parentId) return;
-  if (parentId === articleId) throw new HttpError(400, 'Ein Artikel kann nicht Teil von sich selbst sein');
-  const parent = await prisma.article.findFirst({ where: { id: parentId, tenantId }, select: { parentId: true } });
-  if (!parent) throw new HttpError(400, 'Hauptartikel nicht gefunden');
-  if (parent.parentId) throw new HttpError(400, 'Dieser Artikel ist selbst ein Bestandteil. Bitte den Hauptartikel wählen.');
-  if (articleId && (await prisma.article.count({ where: { parentId: articleId } })))
-    throw new HttpError(400, 'Dieser Artikel hat eigene Bestandteile und kann deshalb nicht Teil eines anderen sein');
+/** Baugruppe muss zur Gemeinde gehören */
+async function checkGroup(tenantId: string, groupId: string | null | undefined) {
+  if (!groupId) return;
+  if (!(await prisma.articleGroup.count({ where: { id: groupId, tenantId } }))) throw new HttpError(400, 'Baugruppe nicht gefunden');
 }
 
 const fileSelect = {
@@ -158,7 +145,7 @@ const deleteOrphanFiles = (tenantId: string) => prisma.articleFile.deleteMany({ 
 materialRouter.post('/api/material/articles', requirePerm('material', 'create'), async (req, res) => {
   const body = articleSchema.parse(req.body);
   if (!body.category) body.subcategory = null;
-  await checkParent(tid(req), body.parentId);
+  await checkGroup(tid(req), body.groupId);
   const article = await prisma.article.create({ data: { ...body, tenantId: tid(req), createdById: req.user!.id } });
   res.status(201).json(toJson(await storeImage(article, req.user!.id)));
 });
@@ -168,14 +155,13 @@ materialRouter.patch('/api/material/articles/:id', requirePerm('material', 'edit
   const article = await findArticle(tid(req), String(req.params.id));
   // Ohne Kategorie keine Unterkategorie
   if (body.category === null) body.subcategory = null;
-  if (body.parentId !== undefined && body.parentId !== article.parentId) await checkParent(article.tenantId, body.parentId, article.id);
+  if (body.groupId !== undefined) await checkGroup(article.tenantId, body.groupId);
   const updated = await prisma.article.update({ where: { id: article.id }, data: body });
   res.json(toJson(body.imageUrl !== undefined && body.imageUrl !== article.imageUrl ? await storeImage(updated, req.user!.id) : updated));
 });
 
 materialRouter.delete('/api/material/articles/:id', requirePerm('material', 'delete'), async (req, res) => {
   const article = await findArticle(tid(req), String(req.params.id));
-  // Bestandteile bleiben als eigene Artikel erhalten (parentId wird leer)
   await prisma.article.delete({ where: { id: article.id } });
   await deleteOrphanFiles(article.tenantId);
   res.json({ ok: true });
@@ -194,6 +180,57 @@ materialRouter.get('/api/material/image', requirePerm('material', 'view'), async
   res.setHeader('Content-Type', img.contentType);
   res.setHeader('Cache-Control', 'private, max-age=600');
   res.send(img.data);
+});
+
+// ----- Baugruppen -----
+
+const groupSchema = z.object({
+  name: z.string().trim().min(1, 'Name fehlt').max(255),
+  category: optText(190),
+  subcategory: optText(190),
+  description: optText(20_000),
+  /** Artikel, die zur Baugruppe gehören (ersetzt die bisherige Zusammensetzung) */
+  articleIds: z.array(z.string().max(40)).max(500).optional(),
+});
+
+/** Artikel der Baugruppe setzen: nur Artikel der Gemeinde; ein Artikel gehört höchstens zu einer Baugruppe */
+async function setGroupArticles(tenantId: string, groupId: string, articleIds: string[] | undefined) {
+  if (!articleIds) return;
+  await prisma.$transaction([
+    prisma.article.updateMany({ where: { tenantId, groupId, id: { notIn: articleIds } }, data: { groupId: null } }),
+    prisma.article.updateMany({ where: { tenantId, id: { in: articleIds } }, data: { groupId } }),
+  ]);
+}
+
+materialRouter.get('/api/material/groups', requirePerm('material', 'view'), async (req, res) => {
+  res.json(await prisma.articleGroup.findMany({ where: { tenantId: tid(req) }, orderBy: { name: 'asc' } }));
+});
+
+materialRouter.post('/api/material/groups', requirePerm('material', 'create'), async (req, res) => {
+  const { articleIds, ...body } = groupSchema.parse(req.body);
+  if (!body.category) body.subcategory = null;
+  const tenantId = tid(req);
+  const group = await prisma.articleGroup.create({ data: { ...body, tenantId } });
+  await setGroupArticles(tenantId, group.id, articleIds);
+  res.status(201).json(group);
+});
+
+materialRouter.patch('/api/material/groups/:id', requirePerm('material', 'edit'), async (req, res) => {
+  const { articleIds, ...body } = groupSchema.partial().parse(req.body);
+  if (body.category === null) body.subcategory = null;
+  const tenantId = tid(req);
+  const group = await prisma.articleGroup.findFirst({ where: { id: String(req.params.id), tenantId } });
+  if (!group) throw notFound('Baugruppe');
+  const updated = await prisma.articleGroup.update({ where: { id: group.id }, data: body });
+  await setGroupArticles(tenantId, group.id, articleIds);
+  res.json(updated);
+});
+
+/** Baugruppe auflösen: die Artikel bleiben erhalten */
+materialRouter.delete('/api/material/groups/:id', requirePerm('material', 'delete'), async (req, res) => {
+  const { count } = await prisma.articleGroup.deleteMany({ where: { id: String(req.params.id), tenantId: tid(req) } });
+  if (!count) throw notFound('Baugruppe');
+  res.json({ ok: true });
 });
 
 // ----- Dateien (Quittungen) -----
@@ -274,7 +311,7 @@ materialRouter.get('/api/material/reports', requirePerm('material', 'view'), asy
     where: { tenantId: tid(req) },
     orderBy: { createdAt: 'desc' },
     take: 500,
-    include: { article: { select: { id: true, name: true, imageUrl: true, location: true, status: true } }, files: reportFiles },
+    include: { article: { select: { id: true, name: true, imageUrl: true, status: true, group: { select: { id: true, name: true } } } }, files: reportFiles },
   });
   res.json(reports);
 });
@@ -328,7 +365,7 @@ materialRouter.patch('/api/material/reports/:id', requirePerm('material', 'edit'
       articleId,
       resolvedAt: body.status === 'resolved' ? (report.resolvedAt ?? new Date()) : body.status ? null : undefined,
     },
-    include: { article: { select: { id: true, name: true, imageUrl: true, location: true, status: true } }, files: reportFiles },
+    include: { article: { select: { id: true, name: true, imageUrl: true, status: true, group: { select: { id: true, name: true } } } }, files: reportFiles },
   });
   // Neu zugeordneter Artikel einer offenen Meldung gilt als defekt
   if (articleId && articleId !== report.articleId && updated.status !== 'resolved') {

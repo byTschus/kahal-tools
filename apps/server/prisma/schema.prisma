@@ -37,6 +37,7 @@ model Tenant {
   automationRuns     AutomationRun[]
   autoCreated        AutoCreatedPlan[]
   articles           Article[]
+  articleGroups      ArticleGroup[]
   articleFiles       ArticleFile[]
   defectReports      DefectReport[]
   defectReportFiles  DefectReportFile[]
@@ -317,39 +318,34 @@ model AutoCreatedPlan {
 
 /// Material (z.B. Technik-Inventar)
 model Article {
-  id              String    @id @default(cuid())
+  id              String        @id @default(cuid())
   tenantId        String
-  tenant          Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  name            String    @db.VarChar(255)
-  brand           String?   @db.VarChar(190)
-  model           String?   @db.VarChar(190)
-  category        String?   @db.VarChar(190)
+  tenant          Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  name            String        @db.VarChar(255)
+  brand           String?       @db.VarChar(190)
+  model           String?       @db.VarChar(190)
+  category        String?       @db.VarChar(190)
   /// Unterkategorie innerhalb der Kategorie (z.B. Audio › Mikrofone)
-  subcategory     String?   @db.VarChar(190)
-  description     String?   @db.Text
-  imageUrl        String?   @db.Text
+  subcategory     String?       @db.VarChar(190)
+  description     String?       @db.Text
+  imageUrl        String?       @db.Text
   /// Link zum Artikel im Shop / beim Hersteller
-  productUrl      String?   @db.Text
-  serialNumber    String?   @db.VarChar(190)
-  inventoryNumber String?   @db.VarChar(190)
-  location        String?   @db.VarChar(190)
-  quantity        Int       @default(1)
+  productUrl      String?       @db.Text
+  inventoryNumber String?       @db.VarChar(190)
+  quantity        Int           @default(1)
   purchaseDate    DateTime?
-  purchasePrice   Decimal?  @db.Decimal(10, 2)
-  /// Aktueller Neupreis (z.B. aus dem Shop gelesen)
-  newPrice        Decimal?  @db.Decimal(10, 2)
-  currency        String    @default("CHF") @db.VarChar(8)
+  purchasePrice   Decimal?      @db.Decimal(10, 2)
+  currency        String        @default("CHF") @db.VarChar(8)
   warrantyUntil   DateTime?
   /// ok | defect | repair | retired
-  status          String    @default("ok")
-  notes           String?   @db.Text
+  status          String        @default("ok")
+  notes           String?       @db.Text
   createdById     String?
-  createdAt       DateTime  @default(now())
-  updatedAt       DateTime  @updatedAt
-  /// Teil eines anderen Artikels (z.B. Case einer Stagebox). Nur eine Ebene.
-  parentId        String?
-  parent          Article?  @relation("ArticleParts", fields: [parentId], references: [id], onDelete: SetNull)
-  parts           Article[] @relation("ArticleParts")
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+  /// Baugruppe, zu der der Artikel gehört (z.B. Stagebox + Case). Höchstens eine.
+  groupId         String?
+  group           ArticleGroup? @relation(fields: [groupId], references: [id], onDelete: SetNull)
 
   /// Produktbilder
   files     ArticleFile[]
@@ -358,7 +354,23 @@ model Article {
   reports   DefectReport[]
 
   @@index([tenantId, category, subcategory])
-  @@index([parentId])
+  @@index([groupId])
+}
+
+/// Baugruppe: fasst einzeln erfasste Artikel zusammen, die als Einheit verwendet werden (erscheint als ein Eintrag in der Liste)
+model ArticleGroup {
+  id          String    @id @default(cuid())
+  tenantId    String
+  tenant      Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  name        String    @db.VarChar(255)
+  category    String?   @db.VarChar(190)
+  subcategory String?   @db.VarChar(190)
+  description String?   @db.Text
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  articles    Article[]
+
+  @@index([tenantId])
 }
 
 /// Dateien zum Material, in der Datenbank gespeichert. Produktbilder hängen direkt am Artikel (articleId),

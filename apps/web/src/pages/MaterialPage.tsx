@@ -1,4 +1,4 @@
-import { AlertTriangle, Boxes, Download, ExternalLink, FileText, Link2, Package, Paperclip, Plus, Search, Trash2, Unlink, Upload, Wand2 } from 'lucide-react';
+import { AlertTriangle, Boxes, Download, ExternalLink, FileText, Link2, Package, Paperclip, Plus, Search, Trash2, Unlink, Upload, Wand2, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { CopyField } from '../components/CopyField';
@@ -20,20 +20,27 @@ export interface Article {
   description: string | null;
   imageUrl: string | null;
   productUrl: string | null;
-  serialNumber: string | null;
   inventoryNumber: string | null;
-  location: string | null;
   quantity: number;
   purchaseDate: string | null;
   purchasePrice: number | null;
-  newPrice: number | null;
   currency: string;
   warrantyUntil: string | null;
   status: ArticleStatus;
   notes: string | null;
-  parentId: string | null;
+  /** Baugruppe, zu der der Artikel gehört */
+  groupId: string | null;
   fileCount?: number;
   openReports?: number;
+}
+
+/** Baugruppe: fasst einzeln erfasste Artikel zusammen (z.B. Stagebox + Case) */
+export interface ArticleGroup {
+  id: string;
+  name: string;
+  category: string | null;
+  subcategory: string | null;
+  description: string | null;
 }
 
 interface ArticleFile {
@@ -60,15 +67,13 @@ interface DefectReport {
   note: string | null;
   resolvedAt: string | null;
   createdAt: string;
-  article?: { id: string; name: string; imageUrl: string | null; location: string | null; status: ArticleStatus } | null;
+  article?: { id: string; name: string; imageUrl: string | null; status: ArticleStatus; group: { id: string; name: string } | null } | null;
   files?: { id: string; fileName: string; mimeType: string; size: number }[];
 }
 
 interface ArticleDetail extends Article {
   files: ArticleFile[];
   reports: DefectReport[];
-  parts: Article[];
-  parent: { id: string; name: string } | null;
   reportUrl: string;
 }
 
@@ -99,29 +104,19 @@ const REPORT_STATUS: Record<ReportStatus, { label: string; color?: 'green' | 're
 
 const fmtMoney = (v: number | null, currency: string) =>
   v == null ? '–' : `${currency} ${v.toLocaleString('de-CH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-/** Summe pro Währung (Neupreis bzw. Kaufpreis, mal Anzahl) */
-function totals(list: Article[], price: (a: Article) => number | null) {
+/** Summe der Kaufpreise pro Währung (mal Anzahl) */
+function totals(list: Article[]) {
   const byCurrency = new Map<string, number>();
   for (const a of list) {
-    const v = price(a);
-    if (v != null) byCurrency.set(a.currency, (byCurrency.get(a.currency) ?? 0) + v * Math.max(1, a.quantity));
+    if (a.purchasePrice != null) byCurrency.set(a.currency, (byCurrency.get(a.currency) ?? 0) + a.purchasePrice * Math.max(1, a.quantity));
   }
   return [...byCurrency].map(([c, v]) => fmtMoney(v, c)).join(' + ');
 }
 
-/** "12 Artikel · Neuwert CHF 4'300.00" (Neupreis, sonst Kaufpreis; Bestandteile eingerechnet) */
-function summary(list: Article[], partsOf: (id: string) => Article[]) {
-  const values = totals(
-    list.flatMap((a) => [a, ...partsOf(a.id)]),
-    (a) => a.newPrice ?? a.purchasePrice,
-  );
-  return `${list.length} Artikel${values ? ` · Neuwert ${values}` : ''}`;
-}
-
-/** [Kategorie, Unterkategorien[]] sortiert; Artikel ohne Kategorie unter "" */
-function categoryTree(articles: Article[]): [string, string[]][] {
+/** [Kategorie, Unterkategorien[]] sortiert; Einträge ohne Kategorie unter "" */
+function categoryTree(items: { category: string | null; subcategory: string | null }[]): [string, string[]][] {
   const map = new Map<string, Set<string>>();
-  for (const a of articles) {
+  for (const a of items) {
     const cat = a.category ?? '';
     if (!map.has(cat)) map.set(cat, new Set());
     if (a.category && a.subcategory) map.get(cat)!.add(a.subcategory);
@@ -130,11 +125,13 @@ function categoryTree(articles: Article[]): [string, string[]][] {
   return [...map].sort(([x], [y]) => sort(x, y)).map(([c, subs]) => [c, [...subs].sort(sort)]);
 }
 
-/** Bestandteile nach Hauptartikel */
-function groupParts(articles: Article[] | undefined) {
-  const map = new Map<string, Article[]>();
-  for (const a of articles ?? []) if (a.parentId) map.set(a.parentId, [...(map.get(a.parentId) ?? []), a]);
-  return (id: string) => map.get(id) ?? [];
+/** Status einer Baugruppe: der "schlechteste" ihrer Artikel (ausgemustert nur, wenn alle ausgemustert sind) */
+function groupStatus(members: Article[]): ArticleStatus {
+  const active = members.filter((m) => m.status !== 'retired');
+  if (!active.length) return members.length ? 'retired' : 'ok';
+  if (active.some((m) => m.status === 'defect')) return 'defect';
+  if (active.some((m) => m.status === 'repair')) return 'repair';
+  return 'ok';
 }
 
 /** Externe Bilder über den Server laden (Bild-CDNs sperren Abrufe aus dem Browser oft) */
@@ -142,14 +139,24 @@ export const imageSrc = (url: string | null | undefined) => (url && /^https?:\/\
 
 const dateOnly = (iso: string | null) => (iso ? fmtDate(iso, false) : '–');
 
+const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name, 'de');
+
+/**
+ * Was gerade bearbeitet wird: Artikel-ID, "new" (neuer Artikel), "new:<baugruppe>" (neuer Artikel in einer Baugruppe),
+ * "group:<id>" bzw. "group:new" (Baugruppe)
+ */
+type Editing = string;
+
 export function MaterialPage() {
   const can = useCan();
   const [params, setParams] = useSearchParams();
   const tab = params.get('tab') === 'reports' ? 'reports' : 'articles';
   const { data: articles, loading, error, reload } = useApi<Article[]>('/api/material/articles');
+  const { data: groups, reload: reloadGroups } = useApi<ArticleGroup[]>('/api/material/groups');
   const { data: reports, reload: reloadReports } = useApi<DefectReport[]>('/api/material/reports');
-  const [editing, setEditing] = useState<string | 'new' | null>(params.get('article'));
+  const [editing, setEditing] = useState<Editing | null>(params.get('article'));
   const openCount = reports?.filter((r) => r.status !== 'resolved').length ?? 0;
+  const entryCount = articles && groups ? groups.length + articles.filter((a) => !a.groupId).length : null;
 
   const setTab = (t: string) => setParams(t === 'reports' ? { tab: t } : {});
   const close = () => {
@@ -158,6 +165,7 @@ export function MaterialPage() {
   };
   const refresh = () => {
     void reload();
+    void reloadGroups();
     void reloadReports();
   };
 
@@ -165,77 +173,138 @@ export function MaterialPage() {
     <>
       <PageHeader title="Material" description="Technik-Material erfassen, Quittungen hinterlegen und Defekte verwalten.">
         {can('material', 'create') && (
-          <Button variant="primary" icon={Plus} onClick={() => setEditing('new')}>
-            Neuer Artikel
-          </Button>
+          <>
+            <Button icon={Boxes} onClick={() => setEditing('group:new')}>
+              Neue Baugruppe
+            </Button>
+            <Button variant="primary" icon={Plus} onClick={() => setEditing('new')}>
+              Neuer Artikel
+            </Button>
+          </>
         )}
       </PageHeader>
       <Tabs
         variant="underline"
         tabs={[
-          { key: 'articles', label: `Artikel${articles ? ` (${articles.filter((a) => !a.parentId).length})` : ''}` },
+          { key: 'articles', label: `Material${entryCount != null ? ` (${entryCount})` : ''}` },
           { key: 'reports', label: openCount ? `Meldungen (${openCount} offen)` : 'Meldungen' },
         ]}
         value={tab}
         onChange={setTab}
       />
       {tab === 'articles' ? (
-        <ArticleList articles={articles} loading={loading} error={error?.message} onOpen={setEditing} />
+        <ArticleList articles={articles} groups={groups} loading={loading} error={error?.message} onOpen={setEditing} />
       ) : (
-        <ReportList reports={reports} articles={articles ?? []} highlight={params.get('report')} onChanged={refresh} onOpenArticle={setEditing} />
+        <ReportList reports={reports} articles={articles ?? []} groups={groups ?? []} highlight={params.get('report')} onChanged={refresh} onOpenArticle={setEditing} />
       )}
-      {editing && (
-        <ArticleModal
+      {editing?.startsWith('group:') ? (
+        <GroupModal
           key={editing}
-          id={editing.startsWith('new') ? null : editing}
-          initialParentId={editing.startsWith('new:') ? editing.slice(4) : null}
+          id={editing === 'group:new' ? null : editing.slice(6)}
+          groups={groups ?? []}
           articles={articles ?? []}
           onOpen={setEditing}
           onClose={close}
           onSaved={(id) => {
             refresh();
-            setEditing(id);
+            setEditing(`group:${id}`);
           }}
           onDeleted={() => {
             refresh();
             close();
           }}
         />
+      ) : (
+        editing && (
+          <ArticleModal
+            key={editing}
+            id={editing.startsWith('new') ? null : editing}
+            initialGroupId={editing.startsWith('new:') ? editing.slice(4) : null}
+            articles={articles ?? []}
+            groups={groups ?? []}
+            onOpen={setEditing}
+            onClose={close}
+            onSaved={(id) => {
+              refresh();
+              setEditing(id);
+            }}
+            onDeleted={() => {
+              refresh();
+              close();
+            }}
+          />
+        )
       )}
     </>
   );
 }
 
-function ArticleList({ articles, loading, error, onOpen }: { articles?: Article[]; loading: boolean; error?: string; onOpen: (id: string) => void }) {
+/** Eine Zeile der Liste: einzelner Artikel oder Baugruppe mit ihren Artikeln */
+type Entry =
+  | { kind: 'article'; id: string; article: Article }
+  | { kind: 'group'; id: string; group: ArticleGroup; members: Article[]; status: ArticleStatus };
+
+function ArticleList({
+  articles,
+  groups,
+  loading,
+  error,
+  onOpen,
+}: {
+  articles?: Article[];
+  groups?: ArticleGroup[];
+  loading: boolean;
+  error?: string;
+  onOpen: (id: Editing) => void;
+}) {
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState('');
   const [status, setStatus] = useState<'' | ArticleStatus | 'active'>('active');
-  /** Kategorien mit ihren Unterkategorien, alphabetisch */
-  const categories = useMemo(() => categoryTree(articles ?? []), [articles]);
-  const partsOf = useMemo(() => groupParts(articles), [articles]);
+
+  /** Baugruppen (mit ihren Artikeln) und Artikel ohne Baugruppe */
+  const entries = useMemo<Entry[]>(() => {
+    const list: Entry[] = (groups ?? []).map((g) => {
+      const members = (articles ?? []).filter((a) => a.groupId === g.id).sort(byName);
+      return { kind: 'group', id: g.id, group: g, members, status: groupStatus(members) };
+    });
+    for (const a of articles ?? []) if (!a.groupId) list.push({ kind: 'article', id: a.id, article: a });
+    const info = (e: Entry) => (e.kind === 'group' ? e.group : e.article);
+    return list.sort(
+      (x, y) =>
+        (info(x).category ?? '').localeCompare(info(y).category ?? '', 'de') ||
+        (info(x).subcategory ?? '').localeCompare(info(y).subcategory ?? '', 'de') ||
+        byName(info(x), info(y)),
+    );
+  }, [articles, groups]);
+  const categories = useMemo(() => categoryTree(entries.map((e) => (e.kind === 'group' ? e.group : e.article))), [entries]);
 
   const q = query.trim().toLowerCase();
-  const matches = (a: Article) => [a.name, a.brand, a.model, a.category, a.subcategory, a.location, a.serialNumber, a.inventoryNumber].some((v) => v?.toLowerCase().includes(q));
-  // Bestandteile erscheinen beim Hauptartikel; die Suche findet auch sie
-  const list = (articles ?? []).filter((a) => {
-    if (a.parentId) return false;
+  const matches = (a: Article) => [a.name, a.brand, a.model, a.category, a.subcategory, a.inventoryNumber].some((v) => v?.toLowerCase().includes(q));
+  const list = entries.filter((e) => {
+    const info = e.kind === 'group' ? e.group : e.article;
+    const entryStatus = e.kind === 'group' ? e.status : e.article.status;
     if (category) {
       // Filterwert: Kategorie oder "Kategorie\u0000Unterkategorie"
       const [cat, sub] = category.split('\u0000');
-      if ((a.category ?? '') !== cat) return false;
-      if (sub !== undefined && (a.subcategory ?? '') !== sub) return false;
+      if ((info.category ?? '') !== cat) return false;
+      if (sub !== undefined && (info.subcategory ?? '') !== sub) return false;
     }
-    if (status === 'active' ? a.status === 'retired' : status && a.status !== status) return false;
-    return !q || matches(a) || partsOf(a.id).some(matches);
+    if (status === 'active' ? entryStatus === 'retired' : status && entryStatus !== status) return false;
+    if (!q) return true;
+    // Die Suche findet Baugruppen auch über ihre Artikel
+    return e.kind === 'group' ? [e.group.name, e.group.category, e.group.subcategory].some((v) => v?.toLowerCase().includes(q)) || e.members.some(matches) : matches(e.article);
   });
+  const shownArticles = list.flatMap((e) => (e.kind === 'group' ? e.members : [e.article]));
+  const value = totals(shownArticles);
 
   if (error) return <Alert>{error}</Alert>;
-  if (loading && !articles) return <Spinner />;
-  if (!articles?.length)
+  if ((loading && !articles) || !groups) return <Spinner />;
+  if (!entries.length)
     return (
       <Card>
         <Empty icon={Package} title="Noch kein Material erfasst">
-          Mit „Neuer Artikel“ das erste Gerät erfassen. Mit einem Link zum Shop werden Bild, Beschreibung und Preis automatisch übernommen.
+          Mit „Neuer Artikel“ das erste Gerät erfassen. Mit einem Link zum Shop werden Bild, Beschreibung und Preis automatisch übernommen. Gehören mehrere Artikel zusammen (z.B. Stagebox und Case), fasst
+          eine „Baugruppe“ sie zusammen.
         </Empty>
       </Card>
     );
@@ -245,7 +314,7 @@ function ArticleList({ articles, loading, error, onOpen }: { articles?: Article[
       <div className="row" style={{ flexWrap: 'wrap', marginBottom: 12 }}>
         <div style={{ position: 'relative', flex: '1 1 220px' }}>
           <Search size={16} style={{ position: 'absolute', left: 10, top: 10, opacity: 0.5 }} />
-          <input type="search" placeholder="Suchen (Name, Marke, Standort, Seriennummer …)" value={query} onChange={(e) => setQuery(e.target.value)} style={{ paddingLeft: 32 }} />
+          <input type="search" placeholder="Suchen (Name, Marke, Modell, Inventar-Nr. …)" value={query} onChange={(e) => setQuery(e.target.value)} style={{ paddingLeft: 32 }} />
         </div>
         <select value={category} onChange={(e) => setCategory(e.target.value)} style={{ flex: '0 1 200px' }}>
           <option value="">Alle Kategorien</option>
@@ -277,15 +346,43 @@ function ArticleList({ articles, loading, error, onOpen }: { articles?: Article[
               <th style={{ width: 64 }} />
               <th>Artikel</th>
               <th>Kategorie</th>
-              <th>Standort</th>
               <th>Garantie bis</th>
               <th>Status</th>
             </tr>
           </thead>
           <tbody>
-            {list.map((a) => {
+            {list.map((e) => {
+              if (e.kind === 'group') {
+                const image = e.members.find((m) => m.imageUrl)?.imageUrl;
+                const openReports = e.members.reduce((sum, m) => sum + (m.openReports ?? 0), 0);
+                return (
+                  <tr key={`g${e.id}`} className="clickable" onClick={() => onOpen(`group:${e.id}`)}>
+                    <td>{image ? <img className="thumb square" src={imageSrc(image)} alt="" loading="lazy" /> : <div className="thumb square placeholder"><Boxes size={18} /></div>}</td>
+                    <td>
+                      <div className="cell-title">
+                        {e.group.name} <Badge color="blue">Baugruppe</Badge>
+                      </div>
+                      <div className="cell-sub">
+                        <Boxes size={13} style={{ verticalAlign: -2, marginRight: 4 }} />
+                        {e.members.length ? e.members.map((m) => (m.quantity > 1 ? `${m.name} × ${m.quantity}` : m.name)).join(', ') : 'Noch keine Artikel'}
+                      </div>
+                    </td>
+                    <td>
+                      {e.group.category ?? '–'}
+                      {e.group.subcategory && <div className="cell-sub">› {e.group.subcategory}</div>}
+                    </td>
+                    <td style={{ whiteSpace: 'nowrap' }}>
+                      –{e.members.some((m) => m.fileCount) ? <FileText size={14} style={{ marginLeft: 6, verticalAlign: -2 }} aria-label="Quittung vorhanden" /> : null}
+                    </td>
+                    <td>
+                      <Badge color={ARTICLE_STATUS[e.status].color}>{ARTICLE_STATUS[e.status].label}</Badge>
+                      <OpenReports count={openReports} />
+                    </td>
+                  </tr>
+                );
+              }
+              const a = e.article;
               const expired = a.warrantyUntil && new Date(a.warrantyUntil) < new Date();
-              const parts = partsOf(a.id);
               return (
                 <tr key={a.id} className="clickable" onClick={() => onOpen(a.id)}>
                   <td>{a.imageUrl ? <img className="thumb square" src={imageSrc(a.imageUrl)} alt="" loading="lazy" /> : <div className="thumb square placeholder"><Package size={18} /></div>}</td>
@@ -295,48 +392,101 @@ function ArticleList({ articles, loading, error, onOpen }: { articles?: Article[
                       {a.quantity > 1 && <span className="muted"> × {a.quantity}</span>}
                     </div>
                     <div className="cell-sub">{[[a.brand, a.model].filter(Boolean).join(' '), a.inventoryNumber && `#${a.inventoryNumber}`].filter(Boolean).join(' · ')}</div>
-                    {parts.length > 0 && (
-                      <div className="cell-sub">
-                        <Boxes size={13} style={{ verticalAlign: -2, marginRight: 4 }} />
-                        mit {parts.map((p) => p.name).join(', ')}
-                      </div>
-                    )}
                   </td>
                   <td>
                     {a.category ?? '–'}
                     {a.subcategory && <div className="cell-sub">› {a.subcategory}</div>}
                   </td>
-                  <td>{a.location ?? '–'}</td>
                   <td style={{ whiteSpace: 'nowrap', color: expired ? 'var(--muted)' : undefined }}>
                     {dateOnly(a.warrantyUntil)}
-                    {a.fileCount || parts.some((p) => p.fileCount) ? <FileText size={14} style={{ marginLeft: 6, verticalAlign: -2 }} aria-label="Quittung vorhanden" /> : null}
+                    {a.fileCount ? <FileText size={14} style={{ marginLeft: 6, verticalAlign: -2 }} aria-label="Quittung vorhanden" /> : null}
                   </td>
                   <td>
                     <Badge color={ARTICLE_STATUS[a.status].color}>{ARTICLE_STATUS[a.status].label}</Badge>
-                    {a.openReports ? (
-                      <div>
-                        <small style={{ color: 'var(--danger)' }}>
-                          {a.openReports} offene Meldung{a.openReports > 1 ? 'en' : ''}
-                        </small>
-                      </div>
-                    ) : null}
+                    <OpenReports count={a.openReports ?? 0} />
                   </td>
                 </tr>
               );
             })}
           </tbody>
         </table>
-        {!list.length && <p className="muted">Keine Artikel gefunden.</p>}
-        {list.length > 0 && <p className="muted" style={{ marginTop: 10 }}>{summary(list, partsOf)}</p>}
+        {!list.length && <p className="muted">Nichts gefunden.</p>}
+        {list.length > 0 && (
+          <p className="muted" style={{ marginTop: 10 }}>
+            {list.length} {list.length === 1 ? 'Eintrag' : 'Einträge'} ({shownArticles.length} Artikel){value ? ` · Kaufwert ${value}` : ''}
+          </p>
+        )}
       </div>
     </Card>
   );
 }
 
-type FormState = Omit<Article, 'id' | 'fileCount' | 'openReports' | 'purchasePrice' | 'newPrice' | 'quantity' | 'parentId'> & {
-  parentId: string;
+function OpenReports({ count }: { count: number }) {
+  if (!count) return null;
+  return (
+    <div>
+      <small style={{ color: 'var(--danger)' }}>
+        {count} offene Meldung{count > 1 ? 'en' : ''}
+      </small>
+    </div>
+  );
+}
+
+/** Kategorie und Unterkategorie mit Vorschlägen aus dem bestehenden Material */
+function CategoryFields({
+  category,
+  subcategory,
+  onChange,
+  articles,
+  groups,
+  disabled,
+}: {
+  category: string;
+  subcategory: string;
+  onChange: (category: string, subcategory: string) => void;
+  articles: Article[];
+  groups: ArticleGroup[];
+  disabled: boolean;
+}) {
+  const all = useMemo(() => [...articles, ...groups], [articles, groups]);
+  const categories = useMemo(() => [...new Set(all.map((a) => a.category).filter((c): c is string => Boolean(c)))].sort(), [all]);
+  /** Vorschläge: Unterkategorien, die es in der gewählten Kategorie schon gibt */
+  const subcategories = useMemo(
+    () => [...new Set(all.filter((a) => a.category && a.category === category.trim()).map((a) => a.subcategory).filter((c): c is string => Boolean(c)))].sort(),
+    [all, category],
+  );
+  return (
+    <>
+      <Field label="Kategorie">
+        <input type="text" value={category} onChange={(e) => onChange(e.target.value, subcategory)} list="material-categories" disabled={disabled} />
+        <datalist id="material-categories">
+          {categories.map((c) => (
+            <option key={c} value={c} />
+          ))}
+        </datalist>
+      </Field>
+      <Field label="Unterkategorie">
+        <input
+          type="text"
+          value={subcategory}
+          onChange={(e) => onChange(category, e.target.value)}
+          list="material-subcategories"
+          disabled={disabled || !category.trim()}
+          placeholder={category.trim() ? 'z.B. Mikrofone' : 'Zuerst eine Kategorie wählen'}
+        />
+        <datalist id="material-subcategories">
+          {subcategories.map((c) => (
+            <option key={c} value={c} />
+          ))}
+        </datalist>
+      </Field>
+    </>
+  );
+}
+
+type FormState = Omit<Article, 'id' | 'fileCount' | 'openReports' | 'purchasePrice' | 'quantity' | 'groupId'> & {
+  groupId: string;
   purchasePrice: string;
-  newPrice: string;
   quantity: string;
 };
 
@@ -349,18 +499,15 @@ const EMPTY: FormState = {
   description: '',
   imageUrl: '',
   productUrl: '',
-  serialNumber: '',
   inventoryNumber: '',
-  location: '',
   quantity: '1',
   purchaseDate: '',
   purchasePrice: '',
-  newPrice: '',
   currency: 'CHF',
   warrantyUntil: '',
   status: 'ok',
   notes: '',
-  parentId: '',
+  groupId: '',
 };
 
 const toForm = (a: Article): FormState => ({
@@ -369,52 +516,42 @@ const toForm = (a: Article): FormState => ({
   purchaseDate: a.purchaseDate?.slice(0, 10) ?? '',
   warrantyUntil: a.warrantyUntil?.slice(0, 10) ?? '',
   purchasePrice: a.purchasePrice?.toString() ?? '',
-  newPrice: a.newPrice?.toString() ?? '',
   quantity: String(a.quantity ?? 1),
 });
 
 function ArticleModal({
   id,
-  initialParentId,
+  initialGroupId,
   articles,
+  groups,
   onOpen,
   onClose,
   onSaved,
   onDeleted,
 }: {
   id: string | null;
-  /** Neuer Bestandteil eines Artikels */
-  initialParentId: string | null;
+  /** Neuer Artikel direkt in einer Baugruppe */
+  initialGroupId: string | null;
   articles: Article[];
-  onOpen: (id: string) => void;
+  groups: ArticleGroup[];
+  onOpen: (id: Editing) => void;
   onClose: () => void;
   onSaved: (id: string) => void;
   onDeleted: () => void;
 }) {
   const can = useCan();
   const { data: detail, reload, error: loadError } = useApi<ArticleDetail>(id ? `/api/material/articles/${id}` : null);
-  const parentArticle = articles.find((a) => a.id === initialParentId);
-  // Neuer Bestandteil: Standort, Kategorie usw. vom Hauptartikel übernehmen
+  const initialGroup = groups.find((g) => g.id === initialGroupId);
+  // Neuer Artikel in einer Baugruppe: Kategorie der Baugruppe übernehmen
   const [form, setForm] = useState<FormState>(() =>
-    parentArticle
-      ? { ...EMPTY, parentId: parentArticle.id, category: parentArticle.category ?? '', subcategory: parentArticle.subcategory ?? '', location: parentArticle.location ?? '', purchaseDate: parentArticle.purchaseDate?.slice(0, 10) ?? '', currency: parentArticle.currency }
-      : EMPTY,
+    initialGroup ? { ...EMPTY, groupId: initialGroup.id, category: initialGroup.category ?? '', subcategory: initialGroup.subcategory ?? '' } : EMPTY,
   );
-  const categories = useMemo(() => [...new Set(articles.map((a) => a.category).filter((c): c is string => Boolean(c)))].sort(), [articles]);
-  /** Vorschläge: Unterkategorien, die es in der gewählten Kategorie schon gibt */
-  const subcategories = useMemo(
-    () => [...new Set(articles.filter((a) => a.category && a.category === form.category?.trim()).map((a) => a.subcategory).filter((c): c is string => Boolean(c)))].sort(),
-    [articles, form.category],
-  );
-  const locations = useMemo(() => [...new Set(articles.map((a) => a.location).filter((c): c is string => Boolean(c)))].sort(), [articles]);
-  const hasParts = Boolean(detail?.parts.length);
-  /** Mögliche Hauptartikel: keine Bestandteile, nicht der Artikel selbst */
-  const parentOptions = articles.filter((a) => !a.parentId && a.id !== id).sort((a, b) => a.name.localeCompare(b.name));
   const [link, setLink] = useState('');
   const [metaInfo, setMetaInfo] = useState<string | null>(null);
   const save = useAction();
   const meta = useAction();
   const editable = id ? can('material', 'edit') : can('material', 'create');
+  const group = groups.find((g) => g.id === form.groupId);
 
   useEffect(() => {
     if (detail) setForm(toForm(detail));
@@ -442,10 +579,13 @@ function ArticleModal({
     fill('category', res.category, 'Kategorie');
     fill('description', res.description, 'Beschreibung');
     fill('imageUrl', res.imageUrl, 'Bild');
+    // Preis aus dem Shop nur als Vorschlag für einen leeren Kaufpreis
     if (res.price != null) {
-      found.push('Neupreis');
-      next.newPrice = String(res.price);
-      if (res.currency) next.currency = res.currency;
+      found.push('Preis');
+      if (!form.purchasePrice) {
+        next.purchasePrice = String(res.price);
+        if (res.currency) next.currency = res.currency;
+      }
     }
     setForm(next);
     setLink('');
@@ -457,10 +597,9 @@ function ArticleModal({
       ...form,
       quantity: Number(form.quantity) || 0,
       purchasePrice: form.purchasePrice === '' ? null : Number(form.purchasePrice),
-      newPrice: form.newPrice === '' ? null : Number(form.newPrice),
       purchaseDate: form.purchaseDate || null,
       warrantyUntil: form.warrantyUntil || null,
-      parentId: form.parentId || null,
+      groupId: form.groupId || null,
       subcategory: form.category?.trim() ? form.subcategory : null,
     };
     const res = await save.run(() => (id ? api.patch<Article>(`/api/material/articles/${id}`, body) : api.post<Article>('/api/material/articles', body)));
@@ -487,7 +626,7 @@ function ArticleModal({
           <div>
             {id && can('material', 'delete') && (
               <ConfirmButton
-                question={`Artikel mit Meldungen löschen?${hasParts ? ' Die Bestandteile bleiben als eigene Artikel erhalten.' : ''} Quittungen, die zu keinem anderen Artikel gehören, werden ebenfalls gelöscht.`}
+                question="Artikel mit Meldungen löschen? Quittungen, die zu keinem anderen Artikel gehören, werden ebenfalls gelöscht."
                 onConfirm={async () => (await api.del(`/api/material/articles/${id}`), onDeleted())}>
                 Löschen
               </ConfirmButton>
@@ -506,21 +645,17 @@ function ArticleModal({
     >
       <div className="stack">
         <Alert>{loadError?.message ?? save.error}</Alert>
-        {(detail?.parent || (!id && parentArticle)) && (
+        {group && (
           <Alert kind="info">
-            Bestandteil von{' '}
-            {detail?.parent ? (
-              <button className="link-button" onClick={() => onOpen(detail.parent!.id)}>
-                {detail.parent.name}
-              </button>
-            ) : (
-              <b>{parentArticle!.name}</b>
-            )}
-            . Erscheint in der Materialliste beim Hauptartikel.
+            Gehört zur Baugruppe{' '}
+            <button className="link-button" onClick={() => onOpen(`group:${group.id}`)}>
+              {group.name}
+            </button>
+            . In der Materialliste erscheint die Baugruppe.
           </Alert>
         )}
         {editable && (
-          <Field label="Link zum Artikel (Shop oder Hersteller)" hint="Bild, Beschreibung, Kategorie, Marke und Neupreis werden von der Seite übernommen, soweit vorhanden.">
+          <Field label="Link zum Artikel (Shop oder Hersteller)" hint="Bild, Beschreibung, Kategorie, Marke und Preis werden von der Seite übernommen, soweit vorhanden.">
             <div className="row" style={{ flexWrap: 'nowrap' }}>
               <input
                 type="text"
@@ -552,29 +687,14 @@ function ArticleModal({
                 <input type="text" value={form.name} onChange={(e) => set('name', e.target.value)} disabled={!editable} />
               </Field>
             </div>
-            <Field label="Kategorie">
-              <input type="text" value={form.category ?? ''} onChange={(e) => set('category', e.target.value)} list="material-categories" disabled={!editable} />
-              <datalist id="material-categories">
-                {categories.map((c) => (
-                  <option key={c} value={c} />
-                ))}
-              </datalist>
-            </Field>
-            <Field label="Unterkategorie">
-              <input
-                type="text"
-                value={form.subcategory ?? ''}
-                onChange={(e) => set('subcategory', e.target.value)}
-                list="material-subcategories"
-                disabled={!editable || !form.category?.trim()}
-                placeholder={form.category?.trim() ? 'z.B. Mikrofone' : 'Zuerst eine Kategorie wählen'}
-              />
-              <datalist id="material-subcategories">
-                {subcategories.map((c) => (
-                  <option key={c} value={c} />
-                ))}
-              </datalist>
-            </Field>
+            <CategoryFields
+              category={form.category ?? ''}
+              subcategory={form.subcategory ?? ''}
+              onChange={(category, subcategory) => setForm((f) => ({ ...f, category, subcategory }))}
+              articles={articles}
+              groups={groups}
+              disabled={!editable}
+            />
             <Field label="Marke">
               <input type="text" value={form.brand ?? ''} onChange={(e) => set('brand', e.target.value)} disabled={!editable} />
             </Field>
@@ -585,14 +705,6 @@ function ArticleModal({
         </div>
 
         <div className="grid grid-3">
-          <Field label="Standort">
-            <input type="text" value={form.location ?? ''} onChange={(e) => set('location', e.target.value)} list="material-locations" disabled={!editable} />
-            <datalist id="material-locations">
-              {locations.map((c) => (
-                <option key={c} value={c} />
-              ))}
-            </datalist>
-          </Field>
           <Field label="Anzahl">
             <input type="number" min={0} value={form.quantity} onChange={(e) => set('quantity', e.target.value)} disabled={!editable} />
           </Field>
@@ -608,30 +720,24 @@ function ArticleModal({
           <Field label="Inventar-Nr.">
             <input type="text" value={form.inventoryNumber ?? ''} onChange={(e) => set('inventoryNumber', e.target.value)} disabled={!editable} />
           </Field>
-          <Field label="Seriennummer">
-            <input type="text" value={form.serialNumber ?? ''} onChange={(e) => set('serialNumber', e.target.value)} disabled={!editable} />
-          </Field>
-          <Field label="Währung">
-            <input type="text" value={form.currency} onChange={(e) => set('currency', e.target.value)} disabled={!editable} />
-          </Field>
           <Field label="Kaufdatum">
             <input type="date" value={form.purchaseDate ?? ''} onChange={(e) => set('purchaseDate', e.target.value)} disabled={!editable} />
           </Field>
           <Field label="Kaufpreis">
             <input type="number" min={0} step="0.05" value={form.purchasePrice} onChange={(e) => set('purchasePrice', e.target.value)} disabled={!editable} />
           </Field>
-          <Field label="Neupreis" hint="Aktueller Preis, z.B. aus dem Shop">
-            <input type="number" min={0} step="0.05" value={form.newPrice} onChange={(e) => set('newPrice', e.target.value)} disabled={!editable} />
+          <Field label="Währung">
+            <input type="text" value={form.currency} onChange={(e) => set('currency', e.target.value)} disabled={!editable} />
           </Field>
           <Field label="Garantie bis">
             <input type="date" value={form.warrantyUntil ?? ''} onChange={(e) => set('warrantyUntil', e.target.value)} disabled={!editable} />
           </Field>
-          <Field label="Teil von" hint={hasParts ? 'Hat eigene Bestandteile und kann deshalb nicht Teil eines anderen sein.' : 'Z.B. Case einer Stagebox: erscheint als ein Artikel.'}>
-            <select value={form.parentId} onChange={(e) => set('parentId', e.target.value)} disabled={!editable || hasParts}>
-              <option value="">– eigenständiger Artikel –</option>
-              {parentOptions.map((a) => (
-                <option key={a.id} value={a.id}>
-                  {a.name}
+          <Field label="Baugruppe" hint="Z.B. Stagebox und Case: erscheinen zusammen als ein Eintrag.">
+            <select value={form.groupId} onChange={(e) => set('groupId', e.target.value)} disabled={!editable}>
+              <option value="">– keine –</option>
+              {[...groups].sort(byName).map((g) => (
+                <option key={g.id} value={g.id}>
+                  {g.name}
                 </option>
               ))}
             </select>
@@ -639,27 +745,26 @@ function ArticleModal({
           <Field label="Bild (URL)">
             <input type="text" value={form.imageUrl ?? ''} onChange={(e) => set('imageUrl', e.target.value)} disabled={!editable} />
           </Field>
-          <Field label="Link zum Artikel">
-            <div className="row" style={{ flexWrap: 'nowrap' }}>
-              <input type="text" value={form.productUrl ?? ''} onChange={(e) => set('productUrl', e.target.value)} disabled={!editable} />
-              {form.productUrl && (
-                <a className="btn icon-only" href={form.productUrl} target="_blank" rel="noreferrer" title="Öffnen">
-                  <ExternalLink size={16} />
-                </a>
-              )}
-            </div>
-          </Field>
         </div>
+        <Field label="Link zum Artikel">
+          <div className="row" style={{ flexWrap: 'nowrap' }}>
+            <input type="text" value={form.productUrl ?? ''} onChange={(e) => set('productUrl', e.target.value)} disabled={!editable} />
+            {form.productUrl && (
+              <a className="btn icon-only" href={form.productUrl} target="_blank" rel="noreferrer" title="Öffnen">
+                <ExternalLink size={16} />
+              </a>
+            )}
+          </div>
+        </Field>
         <Field label="Beschreibung">
           <textarea className="prose" rows={4} value={form.description ?? ''} onChange={(e) => set('description', e.target.value)} disabled={!editable} />
         </Field>
         <Field label="Notizen (intern)">
           <textarea className="prose" rows={2} value={form.notes ?? ''} onChange={(e) => set('notes', e.target.value)} disabled={!editable} />
         </Field>
-        {!id && <p className="muted">Quittungen und Bestandteile können nach dem Erstellen hinterlegt werden.</p>}
+        {!id && <p className="muted">Quittungen können nach dem Erstellen hinterlegt werden.</p>}
         {id && detail && (
           <>
-            {!detail.parentId && <PartsSection article={detail} articles={articles} onOpen={onOpen} onChanged={() => (reload(), onSaved(detail.id))} />}
             <FilesSection article={detail} onChanged={reload} />
             <ReportsSection article={detail} onChanged={reload} />
           </>
@@ -669,69 +774,163 @@ function ArticleModal({
   );
 }
 
-function PartsSection({ article, articles, onOpen, onChanged }: { article: ArticleDetail; articles: Article[]; onOpen: (id: string) => void; onChanged: () => void }) {
+/** Baugruppe bearbeiten: Angaben und zugehörige Artikel */
+function GroupModal({
+  id,
+  groups,
+  articles,
+  onOpen,
+  onClose,
+  onSaved,
+  onDeleted,
+}: {
+  id: string | null;
+  groups: ArticleGroup[];
+  articles: Article[];
+  onOpen: (id: Editing) => void;
+  onClose: () => void;
+  onSaved: (id: string) => void;
+  onDeleted: () => void;
+}) {
   const can = useCan();
-  const action = useAction();
-  const all = [article, ...article.parts];
-  // Eigenständige Artikel ohne eigene Bestandteile können hinzugefügt werden
-  const candidates = articles.filter((a) => !a.parentId && a.id !== article.id && !articles.some((b) => b.parentId === a.id)).sort((a, b) => a.name.localeCompare(b.name));
-  const setParent = (id: string, parentId: string | null) =>
-    action.run(async () => {
-      await api.patch(`/api/material/articles/${id}`, { parentId });
-      onChanged();
-    });
+  const group = groups.find((g) => g.id === id);
+  const [form, setForm] = useState({ name: group?.name ?? '', category: group?.category ?? '', subcategory: group?.subcategory ?? '', description: group?.description ?? '' });
+  const [memberIds, setMemberIds] = useState<string[]>(() => articles.filter((a) => id && a.groupId === id).map((a) => a.id));
+  const save = useAction();
+  const editable = id ? can('material', 'edit') : can('material', 'create');
+  const members = articles.filter((a) => memberIds.includes(a.id)).sort(byName);
+  const groupName = (gid: string | null) => groups.find((g) => g.id === gid)?.name;
+  /** Hinzufügen: Artikel ohne Baugruppe zuerst, Artikel anderer Baugruppen werden verschoben */
+  const candidates = articles.filter((a) => !memberIds.includes(a.id)).sort((a, b) => Number(Boolean(a.groupId)) - Number(Boolean(b.groupId)) || byName(a, b));
+  const changed = memberIds.length !== articles.filter((a) => id && a.groupId === id).length || memberIds.some((m) => articles.find((a) => a.id === m)?.groupId !== id);
 
-  if (!article.parts.length && !can('material', 'edit')) return null;
+  const submit = async (then?: (id: string) => void) => {
+    const body = { ...form, subcategory: form.category.trim() ? form.subcategory : null, articleIds: memberIds };
+    const res = await save.run(() => (id ? api.patch<ArticleGroup>(`/api/material/groups/${id}`, body) : api.post<ArticleGroup>('/api/material/groups', body)));
+    if (!res) return;
+    if (then) return then(res.id);
+    onSaved(res.id);
+    if (id) onClose();
+  };
+
+  if (id && !group)
+    return (
+      <Modal title="Baugruppe" onClose={onClose}>
+        {groups.length ? <Alert>Diese Baugruppe gibt es nicht mehr.</Alert> : <Spinner />}
+      </Modal>
+    );
+
   return (
-    <div className="section">
-      <div className="row between">
-        <h3>Bestandteile</h3>
-        {can('material', 'create') && (
-          <Button size="small" icon={Plus} onClick={() => onOpen(`new:${article.id}`)}>
-            Neuer Bestandteil
-          </Button>
-        )}
-      </div>
-      {article.parts.length === 0 ? (
-        <p className="muted">Gehört etwas fest dazu, das einzeln gekauft wurde (z.B. Case, Netzteil, Rack)? Als Bestandteil erscheint es mit eigenem Preis, aber als ein Artikel in der Liste.</p>
-      ) : (
-        <div className="stack" style={{ gap: 6 }}>
-          {article.parts.map((p) => (
-            <div key={p.id} className="row between file-row" style={{ flexWrap: 'nowrap' }}>
-              <button className="link-button row" style={{ gap: 10, textAlign: 'left' }} onClick={() => onOpen(p.id)}>
-                {p.imageUrl ? <img className="thumb square small" src={imageSrc(p.imageUrl)} alt="" /> : <span className="thumb square small placeholder"><Package size={14} /></span>}
-                <span>
-                  <span className="cell-title">{p.name}</span>
-                  <span className="cell-sub" style={{ display: 'block' }}>
-                    {[[p.brand, p.model].filter(Boolean).join(' '), p.serialNumber && `SN ${p.serialNumber}`].filter(Boolean).join(' · ')}
-                  </span>
-                </span>
-              </button>
-              <div className="row" style={{ gap: 6, flexWrap: 'nowrap' }}>
-                <small className="muted" style={{ whiteSpace: 'nowrap' }}>{fmtMoney(p.purchasePrice ?? p.newPrice, p.currency)}</small>
-                {can('material', 'edit') && (
-                  <Button size="small" variant="ghost" icon={Unlink} title="Als eigenständigen Artikel lösen" aria-label="Lösen" onClick={() => void setParent(p.id, null)} />
-                )}
-              </div>
-            </div>
-          ))}
-          <small className="muted">
-            Gesamt inkl. Bestandteile: Kaufpreis {totals(all, (a) => a.purchasePrice) || '–'} · Neuwert {totals(all, (a) => a.newPrice ?? a.purchasePrice) || '–'}
-          </small>
+    <Modal
+      title={id ? form.name || 'Baugruppe' : 'Neue Baugruppe'}
+      onClose={onClose}
+      wide
+      footer={
+        <div className="row between" style={{ width: '100%' }}>
+          <div>
+            {id && can('material', 'delete') && (
+              <ConfirmButton question="Baugruppe auflösen? Die Artikel bleiben erhalten und erscheinen wieder einzeln." onConfirm={async () => (await api.del(`/api/material/groups/${id}`), onDeleted())}>
+                Auflösen
+              </ConfirmButton>
+            )}
+          </div>
+          <div className="row">
+            <Button onClick={onClose}>{editable ? 'Abbrechen' : 'Schliessen'}</Button>
+            {editable && (
+              <Button variant="primary" busy={save.busy} onClick={() => void submit()}>
+                {id ? 'Speichern' : 'Erstellen'}
+              </Button>
+            )}
+          </div>
         </div>
-      )}
-      {can('material', 'edit') && candidates.length > 0 && (
-        <select value="" onChange={(e) => e.target.value && void setParent(e.target.value, article.id)} disabled={action.busy}>
-          <option value="">Vorhandenen Artikel als Bestandteil hinzufügen …</option>
-          {candidates.map((a) => (
-            <option key={a.id} value={a.id}>
-              {a.name}
-            </option>
-          ))}
-        </select>
-      )}
-      <Alert>{action.error}</Alert>
-    </div>
+      }
+    >
+      <div className="stack">
+        <p className="muted">
+          Eine Baugruppe fasst einzeln erfasste Artikel zusammen, die gemeinsam verwendet werden, z.B. eine Stagebox in ihrem Case. Jeder Artikel behält Preis, Quittung und Meldungen; in der Materialliste
+          erscheint die Baugruppe als ein Eintrag.
+        </p>
+        <Alert>{save.error}</Alert>
+        <div className="grid grid-2">
+          <div style={{ gridColumn: '1 / -1' }}>
+            <Field label="Name *">
+              <input type="text" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} disabled={!editable} placeholder="z.B. DL32 Stagebox im Case" autoFocus={!id} />
+            </Field>
+          </div>
+          <CategoryFields
+            category={form.category}
+            subcategory={form.subcategory}
+            onChange={(category, subcategory) => setForm((f) => ({ ...f, category, subcategory }))}
+            articles={articles}
+            groups={groups}
+            disabled={!editable}
+          />
+        </div>
+        <Field label="Beschreibung">
+          <textarea className="prose" rows={2} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} disabled={!editable} />
+        </Field>
+
+        <div className="section">
+          <div className="row between">
+            <h3>Artikel in dieser Baugruppe</h3>
+            {editable && can('material', 'create') && (
+              <Button
+                size="small"
+                icon={Plus}
+                busy={save.busy}
+                onClick={() => (id && !changed ? onOpen(`new:${id}`) : void submit((gid) => onOpen(`new:${gid}`)))}
+                disabled={!form.name.trim()}
+                title={form.name.trim() ? undefined : 'Zuerst einen Namen eingeben'}
+              >
+                Neuer Artikel
+              </Button>
+            )}
+          </div>
+          {members.length === 0 ? (
+            <p className="muted">Noch keine Artikel. Vorhandene unten auswählen oder mit „Neuer Artikel“ direkt in dieser Baugruppe erfassen.</p>
+          ) : (
+            <div className="stack" style={{ gap: 6 }}>
+              {members.map((p) => (
+                <div key={p.id} className="row between file-row" style={{ flexWrap: 'nowrap' }}>
+                  <button className="link-button row" style={{ gap: 10, textAlign: 'left' }} onClick={() => onOpen(p.id)}>
+                    {p.imageUrl ? <img className="thumb square small" src={imageSrc(p.imageUrl)} alt="" /> : <span className="thumb square small placeholder"><Package size={14} /></span>}
+                    <span>
+                      <span className="cell-title">
+                        {p.name}
+                        {p.quantity > 1 && <span className="muted"> × {p.quantity}</span>}
+                      </span>
+                      <span className="cell-sub" style={{ display: 'block' }}>
+                        {[[p.brand, p.model].filter(Boolean).join(' '), p.groupId && p.groupId !== id && `wird aus „${groupName(p.groupId)}“ verschoben`].filter(Boolean).join(' · ')}
+                      </span>
+                    </span>
+                  </button>
+                  <div className="row" style={{ gap: 6, flexWrap: 'nowrap' }}>
+                    {p.status !== 'ok' && <Badge color={ARTICLE_STATUS[p.status].color}>{ARTICLE_STATUS[p.status].label}</Badge>}
+                    <small className="muted" style={{ whiteSpace: 'nowrap' }}>{fmtMoney(p.purchasePrice, p.currency)}</small>
+                    {editable && (
+                      <Button size="small" variant="ghost" icon={X} title="Aus der Baugruppe entfernen" aria-label="Entfernen" onClick={() => setMemberIds((ids) => ids.filter((m) => m !== p.id))} />
+                    )}
+                  </div>
+                </div>
+              ))}
+              <small className="muted">Kaufpreis gesamt: {totals(members) || '–'}</small>
+            </div>
+          )}
+          {editable && candidates.length > 0 && (
+            <select value="" onChange={(e) => e.target.value && setMemberIds((ids) => [...ids, e.target.value])}>
+              <option value="">Vorhandenen Artikel hinzufügen …</option>
+              {candidates.map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.name}
+                  {a.groupId ? ` (in „${groupName(a.groupId)}“)` : ''}
+                </option>
+              ))}
+            </select>
+          )}
+          {editable && changed && id && <small className="muted">Änderungen an den Artikeln werden mit „Speichern“ übernommen.</small>}
+        </div>
+      </div>
+    </Modal>
   );
 }
 
@@ -946,12 +1145,14 @@ function ReportsSection({ article, onChanged }: { article: ArticleDetail; onChan
 function ReportList({
   reports,
   articles,
+  groups,
   highlight,
   onChanged,
   onOpenArticle,
 }: {
   reports?: DefectReport[];
   articles: Article[];
+  groups: ArticleGroup[];
   highlight: string | null;
   onChanged: () => void;
   onOpenArticle: (id: string) => void;
@@ -977,7 +1178,7 @@ function ReportList({
       ) : (
         <div className="stack" style={{ gap: 10 }}>
           {list.map((r) => (
-            <ReportCard key={r.id} report={r} articles={articles} highlight={r.id === highlight} onChanged={onChanged} onOpenArticle={onOpenArticle} />
+            <ReportCard key={r.id} report={r} articles={articles} groups={groups} highlight={r.id === highlight} onChanged={onChanged} onOpenArticle={onOpenArticle} />
           ))}
         </div>
       )}
@@ -988,12 +1189,14 @@ function ReportList({
 function ReportCard({
   report,
   articles,
+  groups,
   highlight,
   onChanged,
   onOpenArticle,
 }: {
   report: DefectReport;
   articles: Article[];
+  groups: ArticleGroup[];
   highlight: boolean;
   onChanged: () => void;
   onOpenArticle: (id: string) => void;
@@ -1043,7 +1246,7 @@ function ReportCard({
             )}
             <div className="cell-sub">
               {fmtDate(report.createdAt)}
-              {report.article?.location && ` · ${report.article.location}`}
+              {report.article?.group && ` · Baugruppe ${report.article.group.name}`}
               {report.article && report.itemText && ` · gemeldet als „${report.itemText}“`}
             </div>
           </div>
@@ -1068,7 +1271,7 @@ function ReportCard({
                 <option key={a.id} value={a.id}>
                   {[a.category, a.subcategory].filter(Boolean).join(' › ') ? `${[a.category, a.subcategory].filter(Boolean).join(' › ')}: ` : ''}
                   {a.name}
-                  {a.location ? ` (${a.location})` : ''}
+                  {a.groupId ? ` (${groups.find((g) => g.id === a.groupId)?.name ?? 'Baugruppe'})` : ''}
                 </option>
               ))}
             </select>

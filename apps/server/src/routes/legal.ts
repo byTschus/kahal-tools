@@ -154,7 +154,7 @@ ${operator}
 <p>Anzahl Besucher pro Ort und Gottesdienst sowie Bemerkungen. Es werden keine Daten über einzelne Besucher erfasst.</p>
 
 <h3>Material</h3>
-<p>Angaben zum Material der Gemeinde (Name, Marke, Modell, Bild, Preise, Standort, Seriennummer usw.) und hochgeladene Quittungen. Wird ein Link zu einem Produkt eingegeben, ruft der Server diese Seite und das Produktbild ab, um die Angaben zu übernehmen; dabei werden keine Daten über dich übermittelt.</p>
+<p>Angaben zum Material der Gemeinde (Name, Marke, Modell, Bild, Preise, Inventarnummer, Baugruppen usw.) und hochgeladene Quittungen. Wird ein Link zu einem Produkt eingegeben, ruft der Server diese Seite und das Produktbild ab, um die Angaben zu übernehmen; dabei werden keine Daten über dich übermittelt.</p>
 
 <h3>Defektmeldungen</h3>
 <p>Über die nicht öffentlich verlinkte Meldeseite einer Gemeinde kann jede Person einen Defekt melden. Gespeichert werden die Angaben zum Gerät, die Beschreibung, der angegebene Name und – freiwillig – E-Mail-Adresse und Telefonnummer für Rückfragen sowie bis zu drei Fotos. Die Meldung geht samt Fotos per E-Mail an die von der Gemeinde bestimmten Verantwortlichen. Zum Schutz vor Missbrauch wird die IP-Adresse kurzzeitig im Arbeitsspeicher gezählt (höchstens 10 Meldungen pro Stunde), aber nicht gespeichert.</p>

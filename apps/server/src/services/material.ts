@@ -32,12 +32,11 @@ export async function reportRecipients(tenantId: string) {
 }
 
 /** Kurzinfo zum Artikel für die E-Mail */
-function articleInfo(a: { brand: string | null; model: string | null; location: string | null; serialNumber: string | null; inventoryNumber: string | null }) {
+function articleInfo(a: { brand: string | null; model: string | null; inventoryNumber: string | null; group?: { name: string } | null }) {
   return [
     [a.brand, a.model].filter(Boolean).join(' '),
-    a.location ? `Standort: ${a.location}` : '',
+    a.group ? `Baugruppe: ${a.group.name}` : '',
     a.inventoryNumber ? `Inventar-Nr.: ${a.inventoryNumber}` : '',
-    a.serialNumber ? `Seriennummer: ${a.serialNumber}` : '',
   ]
     .filter(Boolean)
     .join('\n');
@@ -62,7 +61,7 @@ export async function createDefectReport(
   input: { reporterName: string; reporterEmail?: string | null; reporterPhone?: string | null; description: string; itemText?: string | null; photos?: ReportPhoto[] },
 ) {
   const tenant = await prisma.tenant.findUniqueOrThrow({ where: { id: tenantId }, select: { name: true } });
-  const article = articleId ? await prisma.article.findFirst({ where: { id: articleId, tenantId } }) : null;
+  const article = articleId ? await prisma.article.findFirst({ where: { id: articleId, tenantId }, include: { group: { select: { name: true } } } }) : null;
   if (articleId && !article) throw new Error('Artikel nicht gefunden');
   const photos = input.photos ?? [];
   const report = await prisma.defectReport.create({
