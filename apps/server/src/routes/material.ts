@@ -131,6 +131,12 @@ const articleSchema = z.object({
   groupId: z.string().max(40).nullish().transform((v) => (v === undefined ? undefined : v || null)),
 });
 
+/**
+ * Nur die mitgeschickten Felder: Zod setzt bei partial() trotzdem die Standardwerte ein,
+ * sonst würde z.B. eine reine Statusänderung die Anzahl auf 1 setzen.
+ */
+const onlySent = <T extends object>(parsed: T, sent: unknown) => Object.fromEntries(Object.entries(parsed).filter(([k]) => k in Object(sent))) as T;
+
 /** Baugruppe muss zur Gemeinde gehören */
 async function checkGroup(tenantId: string, groupId: string | null | undefined) {
   if (!groupId) return;
@@ -167,7 +173,7 @@ materialRouter.post('/api/material/articles', requirePerm('material', 'create'),
 });
 
 materialRouter.patch('/api/material/articles/:id', requirePerm('material', 'edit'), async (req, res) => {
-  const { purchases, ...body } = articleSchema.partial().parse(req.body);
+  const { purchases, ...body } = onlySent(articleSchema.partial().parse(req.body), req.body);
   const article = await findArticle(tid(req), String(req.params.id));
   // Ohne Kategorie keine Unterkategorie
   if (body.category === null) body.subcategory = null;
