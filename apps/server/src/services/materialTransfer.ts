@@ -359,6 +359,8 @@ export async function analyzeImport(tenantId: string, fileName: string, buf: Buf
     if (plan.purchases.length) delete plan.data.quantity;
     // Vorhandener Artikel mit Käufen: Anzahl nur über Käufe
     else if (plan.hasPurchases) delete plan.data.quantity;
+    // Der Export enthält keine gespeicherten Bilder: ein leeres Feld darf das Bild nicht entfernen
+    if (plan.targetId && !plan.data.imageUrl) delete plan.data.imageUrl;
   }
 
   const groupNames = new Set(groups.map((g) => norm(g.name)));

@@ -1,8 +1,9 @@
-import { Plus, Search, X } from 'lucide-react';
+import { Boxes, Plus, Search, X } from 'lucide-react';
 import { useState } from 'react';
 import { Alert, Badge, Button, ConfirmButton, Field, Modal, Spinner } from '../../components/ui';
 import { api, useAction } from '../../lib/api';
 import { useCan } from '../../lib/auth';
+import { ImagePicker } from './ImagePicker';
 import { ARTICLE_STATUS, byName, CategoryFields, Disclosure, Thumb, totals, type Article, type ArticleGroup } from './shared';
 
 /** Baugruppe bearbeiten: Angaben und zugehörige Artikel */
@@ -29,6 +30,9 @@ export function GroupModal({
   const [memberIds, setMemberIds] = useState<string[]>(() => articles.filter((a) => id && a.groupId === id).map((a) => a.id));
   /** Anzahl je Artikel in der Baugruppe (Eingabe, gespeichert mit der Baugruppe) */
   const [quantities, setQuantities] = useState<Record<string, string>>(() => Object.fromEntries(articles.map((a) => [a.id, String(a.quantity)])));
+  /** Neues Bild bzw. entfernt (null), undefined = unverändert; gespeichert mit der Baugruppe */
+  const [image, setImage] = useState<Blob | null | undefined>(undefined);
+  const [imageBusy, setImageBusy] = useState(false);
   const save = useAction();
   const editable = id ? can('material', 'edit') : can('material', 'create');
   const members = articles.filter((a) => memberIds.includes(a.id)).sort(byName);
@@ -36,6 +40,7 @@ export function GroupModal({
   /** Hinzufügen: Artikel ohne Baugruppe zuerst, Artikel anderer Baugruppen werden verschoben */
   const candidates = articles.filter((a) => !memberIds.includes(a.id)).sort((a, b) => Number(Boolean(a.groupId)) - Number(Boolean(b.groupId)) || byName(a, b));
   const changed =
+    image !== undefined ||
     memberIds.length !== articles.filter((a) => id && a.groupId === id).length ||
     memberIds.some((m) => articles.find((a) => a.id === m)?.groupId !== id) ||
     members.some((m) => !m.purchases.length && quantities[m.id] !== String(m.quantity));
@@ -58,6 +63,14 @@ export function GroupModal({
     };
     const res = await save.run(() => (id ? api.patch<ArticleGroup>(`/api/material/groups/${id}`, body) : api.post<ArticleGroup>('/api/material/groups', body)));
     if (!res) return;
+    // Die Baugruppe ist schon gespeichert: ein Fehler beim Bild darf sie nicht ein zweites Mal anlegen
+    const imageUrl = `/api/material/groups/${res.id}/image`;
+    try {
+      if (image) await api.upload(imageUrl, image);
+      else if (image === null && group?.imageUrl) await api.del(imageUrl);
+    } catch (e) {
+      window.alert(`Die Baugruppe ist gespeichert, aber das Bild nicht: ${(e as Error).message}`);
+    }
     if (then) return then(res.id);
     onSaved(res.id);
     if (id) onClose();
@@ -87,7 +100,7 @@ export function GroupModal({
           <div className="row">
             <Button onClick={onClose}>{editable ? 'Abbrechen' : 'Schliessen'}</Button>
             {editable && (
-              <Button variant="primary" busy={save.busy} onClick={() => void submit()}>
+              <Button variant="primary" busy={save.busy} disabled={save.busy || imageBusy || !form.name.trim()} onClick={() => void submit()}>
                 {id ? 'Speichern' : 'Erstellen'}
               </Button>
             )}
@@ -98,18 +111,32 @@ export function GroupModal({
       <div className="stack">
         {!id && <p className="muted">Fasst Artikel zusammen, die gemeinsam verwendet werden, z.B. eine Stagebox in ihrem Case.</p>}
         <Alert>{save.error}</Alert>
-        <Field label="Name *">
-          <input type="text" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} disabled={!editable} placeholder="z.B. DL32 Stagebox im Case" autoFocus={!id} />
-        </Field>
-        <div className="grid grid-2">
-          <CategoryFields
-            category={form.category}
-            subcategory={form.subcategory}
-            onChange={(category, subcategory) => setForm((f) => ({ ...f, category, subcategory }))}
-            articles={articles}
-            groups={groups}
-            disabled={!editable}
+        <div className="article-head">
+          <ImagePicker
+            url={image === null ? null : (group?.imageUrl ?? null)}
+            file={image ?? null}
+            busy={imageBusy}
+            onBusy={setImageBusy}
+            icon={Boxes}
+            editable={editable && can('material', 'edit')}
+            onFile={setImage}
+            onRemove={() => setImage(null)}
           />
+          <div className="stack" style={{ flex: 1, width: '100%' }}>
+            <Field label="Name *">
+              <input type="text" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} disabled={!editable} placeholder="z.B. DL32 Stagebox im Case" autoFocus={!id} />
+            </Field>
+            <div className="grid grid-2">
+              <CategoryFields
+                category={form.category}
+                subcategory={form.subcategory}
+                onChange={(category, subcategory) => setForm((f) => ({ ...f, category, subcategory }))}
+                articles={articles}
+                groups={groups}
+                disabled={!editable}
+              />
+            </div>
+          </div>
         </div>
 
         <div className="section">
@@ -121,7 +148,7 @@ export function GroupModal({
                 icon={Plus}
                 busy={save.busy}
                 onClick={() => (id && !changed ? onOpen(`new:${id}`) : void submit((gid) => onOpen(`new:${gid}`)))}
-                disabled={!form.name.trim()}
+                disabled={save.busy || imageBusy || !form.name.trim()}
                 title={form.name.trim() ? undefined : 'Zuerst einen Namen eingeben'}
               >
                 Neuer Artikel

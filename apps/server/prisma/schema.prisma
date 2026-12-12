@@ -391,6 +391,8 @@ model ArticleGroup {
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
   articles    Article[]
+  /// Eigenes Bild (höchstens eine Datei, kind = image)
+  files       ArticleFile[]
 
   @@index([tenantId])
 }
@@ -404,6 +406,9 @@ model ArticleFile {
   /// Nur bei Bildern
   articleId     String?
   article       Article?           @relation(fields: [articleId], references: [id], onDelete: Cascade)
+  /// Nur beim Bild einer Baugruppe
+  groupId       String?
+  group         ArticleGroup?      @relation(fields: [groupId], references: [id], onDelete: Cascade)
   links         ArticleFileLink[]
   purchaseLinks PurchaseFileLink[]
   /// receipt | other
@@ -416,6 +421,7 @@ model ArticleFile {
   createdAt     DateTime           @default(now())
 
   @@index([articleId])
+  @@index([groupId])
 }
 
 /// Verknüpfung Quittung ↔ Artikel

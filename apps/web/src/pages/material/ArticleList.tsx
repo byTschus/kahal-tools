@@ -335,7 +335,7 @@ export function ArticleList({
                               <div className="name-cell">
                                 {selected && check(e.shown.map((a) => a.id), e.name)}
                                 {!selected && <ChevronRight size={15} className={`chevron ${e.open ? 'open' : ''}`} />}
-                                <Thumb url={e.articles.find((a) => a.imageUrl)?.imageUrl} icon={Boxes} small />
+                                <Thumb url={e.group.imageUrl ?? e.articles.find((a) => a.imageUrl)?.imageUrl} icon={Boxes} small />
                                 <span className="name-text">
                                   <button type="button" className="link-button cell-title" aria-expanded={e.open}>
                                     {e.name}

@@ -1,10 +1,11 @@
-import { FileText, Package, Plus, Wand2, X } from 'lucide-react';
+import { FileText, Plus, Wand2, X } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { Alert, Button, Field, Modal } from '../../components/ui';
 import { api, useAction } from '../../lib/api';
 import { useCan } from '../../lib/auth';
 import { linkReceipt, ReceiptButtons, uploadReceipt } from './ArticleFiles';
-import { ARTICLE_STATUS, byName, CategoryFields, Disclosure, fmtMoney, imageSrc, type Article, type ArticleDetail, type ArticleFile, type ArticleGroup, type ArticleStatus, type ProductMeta, type Purchase } from './shared';
+import { ImagePicker } from './ImagePicker';
+import { ARTICLE_STATUS, byName, CategoryFields, Disclosure, fmtMoney, type Article, type ArticleDetail, type ArticleFile, type ArticleGroup, type ArticleStatus, type ProductMeta, type Purchase } from './shared';
 
 const EMPTY = {
   name: '',
@@ -111,6 +112,9 @@ export function ArticleForm({
     const rows = article.purchases.map(toPurchaseRow);
     return addPurchase ? [...rows, emptyPurchase(rows.length ? '1' : String(article.quantity))] : rows;
   });
+  /** Neu gewähltes eigenes Bild, hochgeladen nach dem Speichern */
+  const [image, setImage] = useState<Blob | null>(null);
+  const [imageBusy, setImageBusy] = useState(false);
   const [link, setLink] = useState('');
   const [info, setInfo] = useState<string | null>(null);
   const save = useAction();
@@ -119,7 +123,7 @@ export function ArticleForm({
 
   const snapshot = snapshotOf(form, purchases);
   const [saved, setSaved] = useState(snapshot);
-  const discard = () => snapshot === saved || window.confirm('Änderungen verwerfen?');
+  const discard = () => (snapshot === saved && !image) || window.confirm('Änderungen verwerfen?');
   const close = () => {
     if (discard()) onClose();
   };
@@ -168,6 +172,8 @@ export function ArticleForm({
   const submit = async (another = false) => {
     const body = {
       ...form,
+      // Das neue Bild ersetzt das bisherige erst nach dem Hochladen
+      imageUrl: image ? (article?.imageUrl ?? '') : form.imageUrl,
       quantity,
       purchases: realPurchases.map((p) => ({
         id: p.id,
@@ -186,17 +192,18 @@ export function ArticleForm({
       // purchaseIds: die gespeicherten Käufe in der Reihenfolge der Zeilen
       type Saved = Article & { purchaseIds: string[] };
       const result = article ? await api.patch<Saved>(`/api/material/articles/${article.id}`, body) : await api.post<Saved>('/api/material/articles', body);
+      // Der Artikel ist schon gespeichert: ein Fehler ab hier darf ihn nicht ein zweites Mal anlegen
+      const note = (name: string) => (e: Error) => void failed.push(`${name}: ${e.message}`);
+      if (image) await api.upload(`/api/material/articles/${result.id}/image`, image).catch(note('Bild'));
       for (const [i, p] of realPurchases.entries()) {
         const purchaseId = result.purchaseIds[i];
-        // Der Artikel ist schon gespeichert: ein Fehler hier darf ihn nicht ein zweites Mal anlegen
-        const note = (name: string) => (e: Error) => void failed.push(`${name}: ${e.message}`);
         for (const file of p.uploads) await uploadReceipt(result.id, file, purchaseId).catch(note(file.name));
         for (const f of p.links) await linkReceipt(result.id, f.id, purchaseId).catch(note(f.fileName));
       }
       return result;
     });
     if (!res) return;
-    if (failed.length) window.alert(`Der Artikel ist gespeichert, aber diese Quittungen konnten nicht hinzugefügt werden:\n${failed.join('\n')}`);
+    if (failed.length) window.alert(`Der Artikel ist gespeichert, aber diese Dateien konnten nicht hinzugefügt werden:\n${failed.join('\n')}`);
     onChanged();
     if (!another) return onSaved(res.id);
     // Nächster Artikel: Kategorie und Baugruppe bleiben stehen
@@ -204,6 +211,7 @@ export function ArticleForm({
     const rows = [emptyPurchase()];
     setForm(next);
     setPurchases(rows);
+    setImage(null);
     setSaved(snapshotOf(next, rows));
     setInfo(`„${res.name}“ ist erfasst. Kategorie und Baugruppe sind für den nächsten Artikel übernommen.`);
     nameInput.current?.focus();
@@ -218,11 +226,11 @@ export function ArticleForm({
         <>
           <Button onClick={close}>Abbrechen</Button>
           {!article && (
-            <Button busy={save.busy} disabled={save.busy || !name} onClick={() => void submit(true)}>
+            <Button busy={save.busy} disabled={save.busy || imageBusy || !name} onClick={() => void submit(true)}>
               Erstellen und weiteren erfassen
             </Button>
           )}
-          <Button variant="primary" busy={save.busy} disabled={save.busy || !name} onClick={() => void submit()}>
+          <Button variant="primary" busy={save.busy} disabled={save.busy || imageBusy || !name} onClick={() => void submit()}>
             {article ? 'Speichern' : 'Erstellen'}
           </Button>
         </>
@@ -245,13 +253,18 @@ export function ArticleForm({
       {info && <Alert kind="info">{info}</Alert>}
 
       <div className="article-head">
-        {form.imageUrl ? (
-          <img className="article-image" src={imageSrc(form.imageUrl)} alt="" />
-        ) : (
-          <div className="article-image placeholder">
-            <Package size={32} />
-          </div>
-        )}
+        <ImagePicker
+          url={form.imageUrl}
+          file={image}
+          busy={imageBusy}
+          onBusy={setImageBusy}
+          editable={can('material', 'edit')}
+          onFile={setImage}
+          onRemove={() => {
+            setImage(null);
+            set('imageUrl', '');
+          }}
+        />
         <div className="grid grid-2" style={{ flex: 1, width: '100%' }}>
           <div style={{ gridColumn: '1 / -1' }}>
             <Field label="Name *">
@@ -356,8 +369,16 @@ export function ArticleForm({
               </Button>
             </div>
           </Field>
-          <Field label="Bild (URL)">
-            <input type="text" value={form.imageUrl} onChange={(e) => set('imageUrl', e.target.value)} />
+          <Field label="Bild von einem Link" hint="Nur nötig, wenn du kein eigenes Bild hochlädst.">
+            <input
+              type="text"
+              placeholder="https://…"
+              value={/^\/api\//.test(form.imageUrl) ? '' : form.imageUrl}
+              onChange={(e) => {
+                setImage(null);
+                set('imageUrl', e.target.value);
+              }}
+            />
           </Field>
         </Disclosure>
       </div>

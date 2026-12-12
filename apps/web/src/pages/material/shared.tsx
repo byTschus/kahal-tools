@@ -48,6 +48,8 @@ export interface ArticleGroup {
   category: string | null;
   subcategory: string | null;
   description: string | null;
+  /** Eigenes Bild; ohne eines zeigt die Liste das Bild eines Artikels */
+  imageUrl: string | null;
 }
 
 export interface ArticleFile {

@@ -40,3 +40,26 @@ export async function toThumbnail(source: Blob | string): Promise<Blob> {
     if (typeof source !== 'string') URL.revokeObjectURL(src);
   }
 }
+
+/** Eigenes Foto für die Ablage verkleinern: höchstens 1200 px, JPEG auf Weiss (entfernt auch Standortdaten des Fotos) */
+export async function shrinkImage(file: Blob, max = 1200): Promise<Blob> {
+  const src = URL.createObjectURL(file);
+  try {
+    const img = await loadImage(src).catch(() => {
+      throw new Error('Dieses Bildformat kann der Browser nicht lesen. Bitte JPG oder PNG verwenden.');
+    });
+    const scale = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
+    canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
+    const ctx = canvas.getContext('2d')!;
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.85));
+    if (!blob) throw new Error('Das Bild konnte nicht verarbeitet werden');
+    return blob;
+  } finally {
+    URL.revokeObjectURL(src);
+  }
+}

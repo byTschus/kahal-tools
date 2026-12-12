@@ -15,7 +15,8 @@ export const materialRouter = Router();
 
 const STATUS = ['ok', 'defect', 'repair', 'retired'] as const;
 const MAX_FILE = 10 * 1024 * 1024;
-const FILE_TYPES = ['application/pdf', 'image/jpeg', 'image/png', 'image/webp', 'image/heic'];
+const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
+const FILE_TYPES = ['application/pdf', ...IMAGE_TYPES, 'image/heic'];
 
 /** Artikel mit Käufen laden und für die API aufbereiten */
 const loadArticle = async (id: string) => presentArticle(await prisma.article.findUniqueOrThrow({ where: { id }, include: purchasesInclude }));
@@ -46,6 +47,29 @@ async function storeImage(article: Article, userId: string): Promise<Article> {
   }
   await prisma.articleFile.deleteMany({ where: { articleId: article.id, kind: 'image', ...(keepId ? { id: { not: keepId } } : {}) } });
   return article;
+}
+
+/** Hochgeladene Datei aus dem Request-Body (Rohdaten) */
+function uploadedFile(req: express.Request, types: string[], typeHint: string) {
+  const data = req.body as Buffer;
+  const mimeType = String(req.headers['content-type'] ?? '').split(';')[0].trim().toLowerCase();
+  if (!Buffer.isBuffer(data) || !data.length) throw new HttpError(400, 'Die Datei ist leer');
+  if (data.length > MAX_FILE) throw new HttpError(400, 'Die Datei ist grösser als 10 MB');
+  if (!types.includes(mimeType)) throw new HttpError(400, `Erlaubt sind ${typeHint}`);
+  return { data: new Uint8Array(data), mimeType, size: data.length };
+}
+const rawBody = express.raw({ type: () => true, limit: '11mb' });
+
+/** Eigenes Bild eines Artikels oder einer Baugruppe speichern; ersetzt das bisherige */
+async function saveOwnImage(req: express.Request, owner: { articleId: string } | { groupId: string }) {
+  const upload = uploadedFile(req, IMAGE_TYPES, 'JPG, PNG und WebP');
+  return prisma.$transaction(async (tx) => {
+    const file = await tx.articleFile.create({ data: { ...upload, ...owner, tenantId: tid(req), kind: 'image', fileName: 'Bild', createdById: req.user!.id }, select: { id: true } });
+    await tx.articleFile.deleteMany({ where: { ...owner, kind: 'image', id: { not: file.id } } });
+    const imageUrl = `${IMAGE_PREFIX}${file.id}`;
+    if ('articleId' in owner) await tx.article.update({ where: { id: owner.articleId }, data: { imageUrl } });
+    return imageUrl;
+  });
 }
 
 async function findArticle(tenantId: string, id: string) {
@@ -208,6 +232,12 @@ materialRouter.delete('/api/material/articles/:id', requirePerm('material', 'del
   res.json({ ok: true });
 });
 
+/** Eigenes Bild hochladen (entfernen: PATCH mit leerem imageUrl) */
+materialRouter.put('/api/material/articles/:id/image', requirePerm('material', 'edit'), rawBody, async (req, res) => {
+  const article = await findArticle(tid(req), String(req.params.id));
+  res.json({ imageUrl: await saveOwnImage(req, { articleId: article.id }) });
+});
+
 /** Angaben aus einem Shop-/Hersteller-Link lesen (Name, Bild, Beschreibung, Kategorie, Preis …) */
 materialRouter.post('/api/material/metadata', requirePerm('material', 'view'), async (req, res) => {
   if (!can(req.perms!, 'material', 'create') && !can(req.perms!, 'material', 'edit')) throw new HttpError(403, 'Keine Berechtigung für diese Aktion');
@@ -250,28 +280,49 @@ async function setGroupArticles(tenantId: string, groupId: string, articleIds: s
   ]);
 }
 
+const groupImage = { files: { where: { kind: 'image' }, select: { id: true }, orderBy: { createdAt: 'desc' }, take: 1 } } satisfies Prisma.ArticleGroupInclude;
+const presentGroup = ({ files, ...g }: Prisma.ArticleGroupGetPayload<{ include: typeof groupImage }>) => ({ ...g, imageUrl: files[0] ? `${IMAGE_PREFIX}${files[0].id}` : null });
+
+async function findGroup(req: express.Request) {
+  const group = await prisma.articleGroup.findFirst({ where: { id: String(req.params.id), tenantId: tid(req) } });
+  if (!group) throw notFound('Baugruppe');
+  return group;
+}
+
 materialRouter.get('/api/material/groups', requirePerm('material', 'view'), async (req, res) => {
-  res.json(await prisma.articleGroup.findMany({ where: { tenantId: tid(req) }, orderBy: { name: 'asc' } }));
+  const groups = await prisma.articleGroup.findMany({ where: { tenantId: tid(req) }, orderBy: { name: 'asc' }, include: groupImage });
+  res.json(groups.map(presentGroup));
+});
+
+/** Eigenes Bild der Baugruppe */
+materialRouter.put('/api/material/groups/:id/image', requirePerm('material', 'edit'), rawBody, async (req, res) => {
+  const group = await findGroup(req);
+  res.json({ imageUrl: await saveOwnImage(req, { groupId: group.id }) });
+});
+
+materialRouter.delete('/api/material/groups/:id/image', requirePerm('material', 'edit'), async (req, res) => {
+  const group = await findGroup(req);
+  await prisma.articleFile.deleteMany({ where: { groupId: group.id, kind: 'image' } });
+  res.json({ ok: true });
 });
 
 materialRouter.post('/api/material/groups', requirePerm('material', 'create'), async (req, res) => {
   const { articleIds, quantities, ...body } = groupSchema.parse(req.body);
   if (!body.category) body.subcategory = null;
   const tenantId = tid(req);
-  const group = await prisma.articleGroup.create({ data: { ...body, tenantId } });
+  const group = await prisma.articleGroup.create({ data: { ...body, tenantId }, include: groupImage });
   await setGroupArticles(tenantId, group.id, articleIds, quantities);
-  res.status(201).json(group);
+  res.status(201).json(presentGroup(group));
 });
 
 materialRouter.patch('/api/material/groups/:id', requirePerm('material', 'edit'), async (req, res) => {
   const { articleIds, quantities, ...body } = groupSchema.partial().parse(req.body);
   if (body.category === null) body.subcategory = null;
   const tenantId = tid(req);
-  const group = await prisma.articleGroup.findFirst({ where: { id: String(req.params.id), tenantId } });
-  if (!group) throw notFound('Baugruppe');
-  const updated = await prisma.articleGroup.update({ where: { id: group.id }, data: body });
+  const group = await findGroup(req);
+  const updated = await prisma.articleGroup.update({ where: { id: group.id }, data: body, include: groupImage });
   await setGroupArticles(tenantId, group.id, articleIds, quantities);
-  res.json(updated);
+  res.json(presentGroup(updated));
 });
 
 /** Baugruppe auflösen: die Artikel bleiben erhalten */
@@ -323,16 +374,12 @@ materialRouter.put('/api/material/import', requirePerm('material', 'create'), ex
 materialRouter.put(
   '/api/material/articles/:id/files',
   requirePerm('material', 'edit'),
-  express.raw({ type: () => true, limit: '11mb' }),
+  rawBody,
   async (req, res) => {
     const tenantId = tid(req);
     const article = await findArticle(tenantId, String(req.params.id));
     const purchaseId = await purchaseParam(req, article.id);
-    const data = req.body as Buffer;
-    const mimeType = String(req.headers['content-type'] ?? '').split(';')[0].trim().toLowerCase();
-    if (!Buffer.isBuffer(data) || !data.length) throw new HttpError(400, 'Die Datei ist leer');
-    if (data.length > MAX_FILE) throw new HttpError(400, 'Die Datei ist grösser als 10 MB');
-    if (!FILE_TYPES.includes(mimeType)) throw new HttpError(400, 'Erlaubt sind PDF, JPG, PNG, WebP und HEIC');
+    const upload = uploadedFile(req, FILE_TYPES, 'PDF, JPG, PNG, WebP und HEIC');
     const fileName = String(req.query.name ?? 'Quittung').replace(/[\\/\r\n"]/g, '_').slice(0, 200) || 'Quittung';
     const kind = req.query.kind === 'other' ? 'other' : 'receipt';
     const file = await prisma.articleFile.create({
@@ -340,9 +387,7 @@ materialRouter.put(
         tenantId,
         kind,
         fileName,
-        mimeType,
-        size: data.length,
-        data: new Uint8Array(data),
+        ...upload,
         createdById: req.user!.id,
         links: { create: { articleId: article.id } },
         purchaseLinks: purchaseId ? { create: { purchaseId } } : undefined,
