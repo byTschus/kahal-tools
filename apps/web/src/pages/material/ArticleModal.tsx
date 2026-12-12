@@ -3,10 +3,10 @@ import { useState } from 'react';
 import { Alert, Button, ConfirmButton, Modal, Spinner, Tabs } from '../../components/ui';
 import { api, useAction, useApi } from '../../lib/api';
 import { useCan } from '../../lib/auth';
-import { FilesSection } from './ArticleFiles';
+import { PurchaseReceipts } from './ArticleFiles';
 import { ArticleForm } from './ArticleForm';
 import { ReportsSection } from './Reports';
-import { ARTICLE_STATUS, dateOnly, fmtMoney, imageSrc, lastPurchaseOf, totals, warrantyOf, type Article, type ArticleDetail, type ArticleGroup } from './shared';
+import { ARTICLE_STATUS, dateOnly, imageSrc, lastPurchaseOf, totals, warrantyOf, type Article, type ArticleDetail, type ArticleGroup } from './shared';
 
 /** Artikel: zuerst die Übersicht, bearbeitet wird erst auf Knopfdruck */
 export function ArticleModal({
@@ -190,7 +190,7 @@ function ArticleView({
           variant="underline"
           tabs={[
             { key: 'info', label: 'Angaben' },
-            { key: 'purchases', label: `Käufe & Quittungen${count(a.purchases.length + a.files.length)}` },
+            { key: 'purchases', label: `Käufe & Quittungen${count(a.purchases.length)}` },
             { key: 'reports', label: open ? `Meldungen (${open} offen)` : `Meldungen${count(a.reports.length)}` },
           ]}
           value={tab}
@@ -225,36 +225,9 @@ function ArticleView({
                     </Button>
                   )}
                 </div>
-                {a.purchases.length ? (
-                  <div className="table-wrap">
-                    <table>
-                      <thead>
-                        <tr>
-                          <th>Datum</th>
-                          <th className="num">Anzahl</th>
-                          <th className="num">Stückpreis</th>
-                          <th>Garantie bis</th>
-                          <th>Händler, Rechnung</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {a.purchases.map((p) => (
-                          <tr key={p.id}>
-                            <td className="nowrap">{dateOnly(p.date)}</td>
-                            <td className="num">{p.quantity}</td>
-                            <td className="num nowrap">{fmtMoney(p.price, p.currency)}</td>
-                            <td className="nowrap">{dateOnly(p.warrantyUntil)}</td>
-                            <td>{p.note}</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                ) : (
-                  <p className="muted">Noch kein Kauf erfasst.</p>
-                )}
+                {!a.purchases.length && <p className="muted">Noch kein Kauf erfasst.</p>}
+                <PurchaseReceipts article={a} onChanged={onChanged} />
               </div>
-              <FilesSection article={a} onChanged={onChanged} />
             </>
           )}
           {tab === 'reports' && <ReportsSection article={a} onChanged={onChanged} />}

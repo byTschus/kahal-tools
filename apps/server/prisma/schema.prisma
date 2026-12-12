@@ -360,20 +360,21 @@ model Article {
 /// Baugruppe: fasst einzeln erfasste Artikel zusammen, die als Einheit verwendet werden (erscheint als ein Eintrag in der Liste)
 /// Ein Kauf eines Artikels: Anzahl, Stückpreis, Datum, Garantie
 model ArticlePurchase {
-  id            String    @id @default(cuid())
+  id            String             @id @default(cuid())
   tenantId      String
-  tenant        Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  tenant        Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   articleId     String
-  article       Article   @relation(fields: [articleId], references: [id], onDelete: Cascade)
+  article       Article            @relation(fields: [articleId], references: [id], onDelete: Cascade)
   date          DateTime?
-  quantity      Int       @default(1)
+  quantity      Int                @default(1)
   /// Preis pro Stück
-  price         Decimal?  @db.Decimal(10, 2)
-  currency      String    @default("CHF") @db.VarChar(8)
+  price         Decimal?           @db.Decimal(10, 2)
+  currency      String             @default("CHF") @db.VarChar(8)
   warrantyUntil DateTime?
   /// z.B. Händler, Rechnungsnummer
-  note          String?   @db.VarChar(500)
-  createdAt     DateTime  @default(now())
+  note          String?            @db.VarChar(500)
+  createdAt     DateTime           @default(now())
+  fileLinks     PurchaseFileLink[]
 
   @@index([articleId])
   @@index([tenantId])
@@ -397,21 +398,22 @@ model ArticleGroup {
 /// Dateien zum Material, in der Datenbank gespeichert. Produktbilder hängen direkt am Artikel (articleId),
 /// Quittungen über ArticleFileLink an einem oder mehreren Artikeln (eine Quittung für mehrere Artikel).
 model ArticleFile {
-  id          String            @id @default(cuid())
-  tenantId    String
-  tenant      Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  id            String             @id @default(cuid())
+  tenantId      String
+  tenant        Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   /// Nur bei Bildern
-  articleId   String?
-  article     Article?          @relation(fields: [articleId], references: [id], onDelete: Cascade)
-  links       ArticleFileLink[]
+  articleId     String?
+  article       Article?           @relation(fields: [articleId], references: [id], onDelete: Cascade)
+  links         ArticleFileLink[]
+  purchaseLinks PurchaseFileLink[]
   /// receipt | other
-  kind        String            @default("receipt")
-  fileName    String            @db.VarChar(255)
-  mimeType    String            @db.VarChar(100)
-  size        Int
-  data        Bytes             @db.LongBlob
-  createdById String?
-  createdAt   DateTime          @default(now())
+  kind          String             @default("receipt")
+  fileName      String             @db.VarChar(255)
+  mimeType      String             @db.VarChar(100)
+  size          Int
+  data          Bytes              @db.LongBlob
+  createdById   String?
+  createdAt     DateTime           @default(now())
 
   @@index([articleId])
 }
@@ -425,6 +427,17 @@ model ArticleFileLink {
 
   @@id([fileId, articleId])
   @@index([articleId])
+}
+
+/// Zu welchem Kauf eine Quittung gehört (zusätzlich zur Verknüpfung mit dem Artikel, damit sie beim Löschen eines Kaufs erhalten bleibt)
+model PurchaseFileLink {
+  fileId     String
+  file       ArticleFile     @relation(fields: [fileId], references: [id], onDelete: Cascade)
+  purchaseId String
+  purchase   ArticlePurchase @relation(fields: [purchaseId], references: [id], onDelete: Cascade)
+
+  @@id([fileId, purchaseId])
+  @@index([purchaseId])
 }
 
 /// Defektmeldung (auch über die öffentliche Meldeseite). Über den allgemeinen Link ohne Artikel:

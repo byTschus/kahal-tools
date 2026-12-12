@@ -4,98 +4,70 @@ import { Alert, Button, ConfirmButton, Modal, Spinner } from '../../components/u
 import { api, useAction, useApi } from '../../lib/api';
 import { useCan } from '../../lib/auth';
 import { fmtBytes } from '../../lib/format';
-import { dateOnly, type ArticleDetail, type ArticleFile } from './shared';
+import { dateOnly, fmtMoney, type ArticleDetail, type ArticleFile, type Purchase } from './shared';
 
-export function FilesSection({ article, onChanged }: { article: ArticleDetail; onChanged: () => void }) {
-  const can = useCan();
+const fileUrl = (articleId: string, query: Record<string, string | null | undefined>, fileId?: string) => {
+  const params = new URLSearchParams(Object.entries(query).filter((e): e is [string, string] => Boolean(e[1])));
+  return `/api/material/articles/${articleId}/files${fileId ? `/${fileId}` : ''}${params.size ? `?${params}` : ''}`;
+};
+
+/** Quittung hochladen, auf Wunsch gleich zu einem Kauf */
+export const uploadReceipt = (articleId: string, file: File, purchaseId?: string | null) => api.upload(fileUrl(articleId, { name: file.name, purchase: purchaseId }), file);
+/** Vorhandene Quittung mit dem Artikel (und einem Kauf) verknüpfen */
+export const linkReceipt = (articleId: string, fileId: string, purchaseId?: string | null) => api.post(fileUrl(articleId, { purchase: purchaseId }, fileId));
+
+const amountLabel = (p: Purchase) => (p.price == null ? `${p.quantity} Stück` : `${p.quantity} × ${fmtMoney(p.price, p.currency)}`);
+const purchaseLabel = (p: Purchase) => [p.date && dateOnly(p.date), amountLabel(p)].filter(Boolean).join(' · ');
+
+/** Knöpfe, um eine Quittung hochzuladen oder eine vorhandene zu verknüpfen */
+export function ReceiptButtons({
+  label = '',
+  busy,
+  exclude,
+  articleId,
+  onFiles,
+  onPick,
+}: {
+  /** Wozu die Quittung gehört (für Screenreader) */
+  label?: string;
+  busy?: boolean;
+  /** Schon verknüpfte Quittungen */
+  exclude: string[];
+  /** Quittungen dieses Artikels stehen in der Auswahl zuoberst */
+  articleId: string | null;
+  onFiles: (files: File[]) => void;
+  onPick: (file: ArticleFile) => void;
+}) {
   const input = useRef<HTMLInputElement>(null);
-  const upload = useAction();
   const [picking, setPicking] = useState(false);
-
-  const onFiles = async (files: FileList | null) => {
-    for (const file of Array.from(files ?? [])) {
-      const ok = await upload.run(() => api.upload(`/api/material/articles/${article.id}/files?name=${encodeURIComponent(file.name)}`, file));
-      if (ok === undefined) break;
-    }
-    if (input.current) input.current.value = '';
-    onChanged();
-  };
-
-  const unlink = async (f: ArticleFile) => {
-    await api.del(`/api/material/articles/${article.id}/files/${f.id}`);
-    onChanged();
-  };
-
   return (
-    <div className="section">
-      <div className="row between">
-        <h3>Quittungen</h3>
-        {can('material', 'edit') && (
-          <div className="row" style={{ gap: 6 }}>
-            <input ref={input} type="file" accept="application/pdf,image/jpeg,image/png,image/webp,image/heic" multiple hidden onChange={(e) => void onFiles(e.target.files)} />
-            <Button size="small" icon={Paperclip} onClick={() => setPicking(true)}>
-              Vorhandene verknüpfen
-            </Button>
-            <Button size="small" icon={Upload} busy={upload.busy} onClick={() => input.current?.click()}>
-              Hochladen
-            </Button>
-          </div>
-        )}
-      </div>
-      <Alert>{upload.error}</Alert>
-      {article.files.length === 0 ? (
-        <p className="muted">Noch keine Quittung (PDF oder Foto, max. 10 MB). Eine Quittung für mehrere Artikel nur einmal hochladen und sonst verknüpfen.</p>
-      ) : (
-        <div className="stack" style={{ gap: 6 }}>
-          {article.files.map((f) => {
-            const own = f.articles.some((a) => a.id === article.id);
-            const others = f.articles.filter((a) => a.id !== article.id);
-            return (
-              <div key={f.id} className="row between file-row">
-                <div>
-                  <a href={`/api/material/files/${f.id}`} target="_blank" rel="noreferrer" className="row" style={{ gap: 8 }}>
-                    <FileText size={16} />
-                    {f.fileName}
-                  </a>
-                  {others.length > 0 && (
-                    <small className="muted">
-                      {own ? 'Auch bei' : 'Von'}: {others.map((a) => a.name).join(', ')}
-                    </small>
-                  )}
-                </div>
-                <div className="row" style={{ gap: 6 }}>
-                  <small className="muted">
-                    {fmtBytes(f.size)} · {dateOnly(f.createdAt)}
-                  </small>
-                  <a className="btn small ghost icon-only" href={`/api/material/files/${f.id}?download=1`} title="Herunterladen">
-                    <Download size={15} />
-                  </a>
-                  {can('material', 'edit') && own && (
-                    <ConfirmButton
-                      title={others.length ? 'Von diesem Artikel entfernen' : 'Löschen'}
-                      question={
-                        others.length
-                          ? `„${f.fileName}“ von diesem Artikel entfernen? Bei ${others.map((a) => a.name).join(', ')} bleibt die Quittung erhalten.`
-                          : `„${f.fileName}“ löschen?`
-                      }
-                      onConfirm={() => unlink(f)}
-                    >
-                      {others.length ? <Unlink size={15} /> : <Trash2 size={15} />}
-                    </ConfirmButton>
-                  )}
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      )}
+    <div className="row" style={{ gap: 6 }}>
+      <input
+        ref={input}
+        type="file"
+        accept="application/pdf,image/jpeg,image/png,image/webp,image/heic"
+        multiple
+        hidden
+        onChange={(e) => {
+          const files = Array.from(e.target.files ?? []);
+          e.target.value = '';
+          if (files.length) onFiles(files);
+        }}
+      />
+      <Button size="small" icon={Upload} busy={busy} aria-label={`Quittung hochladen ${label}`.trim()} onClick={() => input.current?.click()}>
+        Quittung hochladen
+      </Button>
+      <Button size="small" icon={Paperclip} disabled={busy} aria-label={`Vorhandene Quittung verknüpfen ${label}`.trim()} onClick={() => setPicking(true)}>
+        Vorhandene verknüpfen
+      </Button>
       {picking && (
         <FilePicker
-          article={article}
+          exclude={exclude}
+          articleId={articleId}
           onClose={() => setPicking(false)}
-          onLinked={() => {
+          onPick={(f) => {
             setPicking(false);
-            onChanged();
+            onPick(f);
           }}
         />
       )}
@@ -103,49 +75,141 @@ export function FilesSection({ article, onChanged }: { article: ArticleDetail; o
   );
 }
 
-/** Bereits hochgeladene Quittung mit diesem Artikel verknüpfen */
-function FilePicker({ article, onClose, onLinked }: { article: ArticleDetail; onClose: () => void; onLinked: () => void }) {
-  const { data, error } = useApi<ArticleFile[]>('/api/material/files');
-  const [query, setQuery] = useState('');
-  const link = useAction();
-  const q = query.trim().toLowerCase();
-  const list = (data ?? []).filter((f) => !f.articles.some((a) => a.id === article.id) && (!q || [f.fileName, ...f.articles.map((a) => a.name)].some((v) => v.toLowerCase().includes(q))));
+/** Käufe eines Artikels mit ihren Quittungen */
+export function PurchaseReceipts({ article, onChanged }: { article: ArticleDetail; onChanged: () => void }) {
+  const own = article.purchases.map((p) => p.id);
+  const unassigned = article.files.filter((f) => !f.purchaseIds.some((id) => own.includes(id)));
   return (
-    <Modal title="Vorhandene Quittung verknüpfen" onClose={onClose}>
-      <div className="stack">
-        <input type="search" placeholder="Suchen (Dateiname oder Artikel)" value={query} onChange={(e) => setQuery(e.target.value)} autoFocus />
-        <Alert>{error?.message ?? link.error}</Alert>
-        {!data ? (
-          <Spinner />
-        ) : list.length === 0 ? (
-          <p className="muted">Keine weiteren Quittungen vorhanden.</p>
-        ) : (
-          <div className="stack" style={{ gap: 6, maxHeight: 380, overflow: 'auto' }}>
-            {list.map((f) => (
-              <button
-                key={f.id}
-                className="file-row picker-row"
-                disabled={link.busy}
-                onClick={() =>
-                  void link.run(async () => {
-                    await api.post(`/api/material/articles/${article.id}/files/${f.id}`);
-                    onLinked();
-                  })
-                }
-              >
-                <span className="row" style={{ gap: 8 }}>
-                  <FileText size={16} />
-                  <b>{f.fileName}</b>
-                </span>
-                <small className="muted">
-                  {dateOnly(f.createdAt)} · {f.articles.map((a) => a.name).join(', ') || 'keinem Artikel zugeordnet'}
-                </small>
-              </button>
-            ))}
+    <>
+      {article.purchases.map((p) => (
+        <div key={p.id} className="purchase-card">
+          <div className="purchase-facts">
+            <b>{p.date ? dateOnly(p.date) : 'Ohne Datum'}</b>
+            <span>{amountLabel(p)}</span>
+            {p.warrantyUntil && <span className="muted">Garantie bis {dateOnly(p.warrantyUntil)}</span>}
+            {p.note && <span className="muted">{p.note}</span>}
           </div>
-        )}
-      </div>
-    </Modal>
+          <Receipts article={article} purchase={p} files={article.files.filter((f) => f.purchaseIds.includes(p.id))} onChanged={onChanged} />
+        </div>
+      ))}
+      {(unassigned.length > 0 || !own.length) && (
+        <div className="purchase-card">
+          <b>{own.length ? 'Quittungen ohne Kauf' : 'Quittungen'}</b>
+          <Receipts article={article} purchase={null} files={unassigned} onChanged={onChanged} />
+        </div>
+      )}
+    </>
   );
 }
 
+function Receipts({ article, purchase, files, onChanged }: { article: ArticleDetail; purchase: Purchase | null; files: ArticleFile[]; onChanged: () => void }) {
+  const can = useCan();
+  const action = useAction();
+  const editable = can('material', 'edit');
+  const run = async (fn: () => Promise<unknown>) => {
+    await action.run(fn);
+    // Auch nach einem Fehler: ein Teil kann schon gespeichert sein
+    onChanged();
+  };
+
+  return (
+    <>
+      {files.map((f) => {
+        const others = f.articles.filter((a) => a.id !== article.id);
+        /** Gehört auch zu einem anderen Kauf dieses Artikels */
+        const otherPurchase = article.purchases.some((p) => p.id !== purchase?.id && f.purchaseIds.includes(p.id));
+        const kept = others.length > 0 || otherPurchase;
+        return (
+          <div key={f.id} className="row between file-row">
+            <div style={{ minWidth: 0 }}>
+              <a href={`/api/material/files/${f.id}`} target="_blank" rel="noreferrer" className="row file-name">
+                <FileText size={16} />
+                <span>{f.fileName}</span>
+              </a>
+              {others.length > 0 && <small className="muted">Auch bei: {others.map((a) => a.name).join(', ')}</small>}
+            </div>
+            <div className="row" style={{ gap: 6 }}>
+              {!purchase && editable && article.purchases.length > 0 && (
+                <select className="assign-select" aria-label={`${f.fileName} einem Kauf zuordnen`} value="" disabled={action.busy} onChange={(e) => void run(() => linkReceipt(article.id, f.id, e.target.value))}>
+                  <option value="">Kauf zuordnen …</option>
+                  {article.purchases.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {purchaseLabel(p)}
+                    </option>
+                  ))}
+                </select>
+              )}
+              <small className="muted">{fmtBytes(f.size)}</small>
+              <a className="btn small ghost icon-only" href={`/api/material/files/${f.id}?download=1`} title="Herunterladen" aria-label={`${f.fileName} herunterladen`}>
+                <Download size={15} />
+              </a>
+              {editable && (
+                <ConfirmButton
+                  title={kept ? 'Hier entfernen' : 'Löschen'}
+                  aria-label={`${f.fileName} ${kept ? 'hier entfernen' : 'löschen'}`}
+                  question={kept ? `„${f.fileName}“ hier entfernen? An den anderen Stellen bleibt die Quittung erhalten.` : `„${f.fileName}“ löschen?`}
+                  onConfirm={() => run(() => api.del(fileUrl(article.id, { purchase: purchase?.id }, f.id)))}
+                >
+                  {kept ? <Unlink size={15} /> : <Trash2 size={15} />}
+                </ConfirmButton>
+              )}
+            </div>
+          </div>
+        );
+      })}
+      <Alert>{action.error}</Alert>
+      {/* Gibt es Käufe, kommen neue Quittungen direkt dorthin */}
+      {editable && (purchase || !article.purchases.length) && (
+        <ReceiptButtons
+          label={purchase ? `zum Kauf ${purchaseLabel(purchase)}` : ''}
+          busy={action.busy}
+          exclude={files.map((f) => f.id)}
+          articleId={article.id}
+          onFiles={(list) =>
+            void run(async () => {
+              for (const file of list) await uploadReceipt(article.id, file, purchase?.id);
+            })
+          }
+          onPick={(f) => void run(() => linkReceipt(article.id, f.id, purchase?.id))}
+        />
+      )}
+      {!editable && !files.length && <small className="muted">Keine Quittung</small>}
+    </>
+  );
+}
+
+/** Bereits hochgeladene Quittung auswählen */
+function FilePicker({ exclude, articleId, onClose, onPick }: { exclude: string[]; articleId: string | null; onClose: () => void; onPick: (f: ArticleFile) => void }) {
+  const { data, error } = useApi<ArticleFile[]>('/api/material/files');
+  const [query, setQuery] = useState('');
+  const q = query.trim().toLowerCase();
+  const isOwn = (f: ArticleFile) => f.articles.some((a) => a.id === articleId);
+  const list = (data ?? [])
+    .filter((f) => !exclude.includes(f.id) && (!q || [f.fileName, ...f.articles.map((a) => a.name)].some((v) => v.toLowerCase().includes(q))))
+    .sort((a, b) => Number(isOwn(b)) - Number(isOwn(a)));
+  return (
+    <Modal title="Vorhandene Quittung verknüpfen" onClose={onClose}>
+      <input type="search" placeholder="Suchen (Dateiname oder Artikel)" value={query} onChange={(e) => setQuery(e.target.value)} autoFocus />
+      <Alert>{error?.message}</Alert>
+      {!data ? (
+        !error && <Spinner />
+      ) : list.length === 0 ? (
+        <p className="muted">{q ? 'Nichts gefunden.' : 'Keine weiteren Quittungen vorhanden.'}</p>
+      ) : (
+        <div className="stack" style={{ gap: 6, maxHeight: 380, overflow: 'auto' }}>
+          {list.map((f) => (
+            <button key={f.id} type="button" className="file-row picker-row" onClick={() => onPick(f)}>
+              <span className="row file-name">
+                <FileText size={16} />
+                <b>{f.fileName}</b>
+              </span>
+              <small className="muted">
+                {dateOnly(f.createdAt)} · {f.articles.map((a) => a.name).join(', ') || 'keinem Artikel zugeordnet'}
+              </small>
+            </button>
+          ))}
+        </div>
+      )}
+    </Modal>
+  );
+}

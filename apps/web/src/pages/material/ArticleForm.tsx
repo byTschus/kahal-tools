@@ -1,9 +1,10 @@
-import { FileText, Package, Paperclip, Plus, Wand2, X } from 'lucide-react';
+import { FileText, Package, Plus, Wand2, X } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { Alert, Button, Field, Modal } from '../../components/ui';
 import { api, useAction } from '../../lib/api';
 import { useCan } from '../../lib/auth';
-import { ARTICLE_STATUS, byName, CategoryFields, Disclosure, fmtMoney, imageSrc, type Article, type ArticleGroup, type ArticleStatus, type ProductMeta, type Purchase } from './shared';
+import { linkReceipt, ReceiptButtons, uploadReceipt } from './ArticleFiles';
+import { ARTICLE_STATUS, byName, CategoryFields, Disclosure, fmtMoney, imageSrc, type Article, type ArticleDetail, type ArticleFile, type ArticleGroup, type ArticleStatus, type ProductMeta, type Purchase } from './shared';
 
 const EMPTY = {
   name: '',
@@ -48,10 +49,13 @@ interface PurchaseRow {
   currency: string;
   warrantyUntil: string;
   note: string;
+  /** Neue Quittungen; hochgeladen bzw. verknüpft nach dem Speichern */
+  uploads: File[];
+  links: ArticleFile[];
 }
 
 let rowKey = 0;
-const emptyPurchase = (quantity = '1'): PurchaseRow => ({ key: `n${++rowKey}`, id: null, date: '', quantity, price: '', currency: 'CHF', warrantyUntil: '', note: '' });
+const emptyPurchase = (quantity = '1'): PurchaseRow => ({ key: `n${++rowKey}`, id: null, date: '', quantity, price: '', currency: 'CHF', warrantyUntil: '', note: '', uploads: [], links: [] });
 const toPurchaseRow = (p: Purchase): PurchaseRow => ({
   key: p.id,
   id: p.id,
@@ -61,13 +65,15 @@ const toPurchaseRow = (p: Purchase): PurchaseRow => ({
   currency: p.currency,
   warrantyUntil: p.warrantyUntil?.slice(0, 10) ?? '',
   note: p.note ?? '',
+  uploads: [],
+  links: [],
 });
 /** Leere Zeile (nur Anzahl) zählt nicht als Kauf */
-const isEmptyPurchase = (p: PurchaseRow) => !p.date && !p.price && !p.warrantyUntil && !p.note.trim();
+const isEmptyPurchase = (p: PurchaseRow) => !p.date && !p.price && !p.warrantyUntil && !p.note.trim() && !p.uploads.length && !p.links.length;
 const toCount = (v: string) => Math.max(0, Math.round(Number(v))) || 0;
 const countOf = (list: PurchaseRow[]) => list.reduce((sum, p) => sum + toCount(p.quantity), 0);
 /** Stand des Formulars, um ungespeicherte Änderungen zu erkennen */
-const snapshotOf = (form: FormState, purchases: PurchaseRow[], receipts: number) => JSON.stringify([form, purchases.map((p) => ({ ...p, key: '' })), receipts]);
+const snapshotOf = (form: FormState, purchases: PurchaseRow[]) => JSON.stringify([form, purchases.map((p) => ({ ...p, key: '', uploads: p.uploads.length, links: p.links.map((f) => f.id) }))]);
 
 /** Artikel erfassen oder bearbeiten: das Nötigste offen, der Rest in aufklappbaren Abschnitten */
 export function ArticleForm({
@@ -81,7 +87,7 @@ export function ArticleForm({
   onChanged,
   onSaved,
 }: {
-  article: Article | null;
+  article: ArticleDetail | null;
   /** Mit einer neuen leeren Kaufzeile öffnen */
   addPurchase?: boolean;
   initialGroupId: string | null;
@@ -105,16 +111,13 @@ export function ArticleForm({
     const rows = article.purchases.map(toPurchaseRow);
     return addPurchase ? [...rows, emptyPurchase(rows.length ? '1' : String(article.quantity))] : rows;
   });
-  /** Quittungen zum neuen Artikel, hochgeladen nach dem Erstellen */
-  const [receipts, setReceipts] = useState<File[]>([]);
   const [link, setLink] = useState('');
   const [info, setInfo] = useState<string | null>(null);
   const save = useAction();
   const meta = useAction();
   const nameInput = useRef<HTMLInputElement>(null);
-  const fileInput = useRef<HTMLInputElement>(null);
 
-  const snapshot = snapshotOf(form, purchases, receipts.length);
+  const snapshot = snapshotOf(form, purchases);
   const [saved, setSaved] = useState(snapshot);
   const discard = () => snapshot === saved || window.confirm('Änderungen verwerfen?');
   const close = () => {
@@ -180,16 +183,20 @@ export function ArticleForm({
     };
     const failed: string[] = [];
     const res = await save.run(async () => {
-      if (article) return api.patch<Article>(`/api/material/articles/${article.id}`, body);
-      const created = await api.post<Article>('/api/material/articles', body);
-      for (const file of receipts) {
-        // Der Artikel ist schon erstellt: ein Fehler hier darf ihn nicht ein zweites Mal anlegen
-        await api.upload(`/api/material/articles/${created.id}/files?name=${encodeURIComponent(file.name)}`, file).catch((e: Error) => failed.push(`${file.name}: ${e.message}`));
+      // purchaseIds: die gespeicherten Käufe in der Reihenfolge der Zeilen
+      type Saved = Article & { purchaseIds: string[] };
+      const result = article ? await api.patch<Saved>(`/api/material/articles/${article.id}`, body) : await api.post<Saved>('/api/material/articles', body);
+      for (const [i, p] of realPurchases.entries()) {
+        const purchaseId = result.purchaseIds[i];
+        // Der Artikel ist schon gespeichert: ein Fehler hier darf ihn nicht ein zweites Mal anlegen
+        const note = (name: string) => (e: Error) => void failed.push(`${name}: ${e.message}`);
+        for (const file of p.uploads) await uploadReceipt(result.id, file, purchaseId).catch(note(file.name));
+        for (const f of p.links) await linkReceipt(result.id, f.id, purchaseId).catch(note(f.fileName));
       }
-      return created;
+      return result;
     });
     if (!res) return;
-    if (failed.length) window.alert(`Der Artikel ist erstellt, aber diese Quittungen konnten nicht hochgeladen werden:\n${failed.join('\n')}`);
+    if (failed.length) window.alert(`Der Artikel ist gespeichert, aber diese Quittungen konnten nicht hinzugefügt werden:\n${failed.join('\n')}`);
     onChanged();
     if (!another) return onSaved(res.id);
     // Nächster Artikel: Kategorie und Baugruppe bleiben stehen
@@ -197,8 +204,7 @@ export function ArticleForm({
     const rows = [emptyPurchase()];
     setForm(next);
     setPurchases(rows);
-    setReceipts([]);
-    setSaved(snapshotOf(next, rows, 0));
+    setSaved(snapshotOf(next, rows));
     setInfo(`„${res.name}“ ist erfasst. Kategorie und Baugruppe sind für den nächsten Artikel übernommen.`);
     nameInput.current?.focus();
   };
@@ -288,7 +294,15 @@ export function ArticleForm({
           </Button>
         </div>
         {purchases.map((p) => (
-          <PurchaseFields key={p.key} purchase={p} onChange={(patch) => setPurchase(p.key, patch)} onRemove={() => setPurchases((list) => list.filter((x) => x.key !== p.key))} />
+          <PurchaseFields
+            key={p.key}
+            purchase={p}
+            articleId={article?.id ?? null}
+            files={p.id ? (article?.files.filter((f) => f.purchaseIds.includes(p.id!)) ?? []) : []}
+            attachable={can('material', 'edit')}
+            onChange={(patch) => setPurchase(p.key, patch)}
+            onRemove={() => setPurchases((list) => list.filter((x) => x.key !== p.key))}
+          />
         ))}
         {purchases.length === 0 && (
           <Field label="Anzahl">
@@ -296,31 +310,6 @@ export function ArticleForm({
           </Field>
         )}
         <PurchaseSum purchases={realPurchases} />
-        {!article && can('material', 'edit') && (
-          <div className="row">
-            <input
-              ref={fileInput}
-              type="file"
-              accept="application/pdf,image/jpeg,image/png,image/webp,image/heic"
-              multiple
-              hidden
-              onChange={(e) => {
-                const files = Array.from(e.target.files ?? []);
-                setReceipts((list) => [...list, ...files]);
-                e.target.value = '';
-              }}
-            />
-            <Button size="small" icon={Paperclip} onClick={() => fileInput.current?.click()}>
-              Quittung anhängen
-            </Button>
-            {receipts.map((f, i) => (
-              <span key={`${f.name}${i}`} className="file-chip">
-                <FileText size={14} /> {f.name}
-                <Button size="small" variant="ghost" icon={X} aria-label={`${f.name} entfernen`} onClick={() => setReceipts((list) => list.filter((_, n) => n !== i))} />
-              </span>
-            ))}
-          </div>
-        )}
       </div>
 
       <div>
@@ -376,37 +365,84 @@ export function ArticleForm({
   );
 }
 
-function PurchaseFields({ purchase: p, onChange, onRemove }: { purchase: PurchaseRow; onChange: (patch: Partial<PurchaseRow>) => void; onRemove: () => void }) {
+function PurchaseFields({
+  purchase: p,
+  articleId,
+  files,
+  attachable,
+  onChange,
+  onRemove,
+}: {
+  purchase: PurchaseRow;
+  articleId: string | null;
+  /** Schon gespeicherte Quittungen des Kaufs */
+  files: ArticleFile[];
+  attachable: boolean;
+  onChange: (patch: Partial<PurchaseRow>) => void;
+  onRemove: () => void;
+}) {
   const rest = p.date.slice(4);
   /** Übliche Garantie von 2 Jahren (29. Februar gibt es zwei Jahre später nicht) */
   const twoYears = p.date ? `${Number(p.date.slice(0, 4)) + 2}${rest === '-02-29' ? '-02-28' : rest}` : '';
   return (
-    <div className="purchase-row">
-      <Field label="Kaufdatum">
-        <input type="date" aria-label="Kaufdatum" value={p.date} onChange={(e) => onChange({ date: e.target.value })} />
-      </Field>
-      <Field label="Anzahl">
-        <input type="number" min={0} aria-label="Anzahl" value={p.quantity} onChange={(e) => onChange({ quantity: e.target.value })} />
-      </Field>
-      <Field label="Stückpreis">
-        <div className="price-input">
-          <input type="text" aria-label="Währung" value={p.currency} maxLength={8} onChange={(e) => onChange({ currency: e.target.value.toUpperCase() })} />
-          <input type="number" min={0} step="0.05" aria-label="Stückpreis" value={p.price} onChange={(e) => onChange({ price: e.target.value })} />
-        </div>
-      </Field>
-      <Field label="Garantie bis">
-        <input type="date" aria-label="Garantie bis" value={p.warrantyUntil} onChange={(e) => onChange({ warrantyUntil: e.target.value })} />
-        {!p.warrantyUntil && twoYears > new Date().toISOString().slice(0, 10) && (
-          <button type="button" className="link-button accent-text small-text" onClick={() => onChange({ warrantyUntil: twoYears })}>
-            2 Jahre ab Kauf
-          </button>
+    <div className="purchase-block">
+      <div className="purchase-row">
+        <Field label="Kaufdatum">
+          <input type="date" aria-label="Kaufdatum" value={p.date} onChange={(e) => onChange({ date: e.target.value })} />
+        </Field>
+        <Field label="Anzahl">
+          <input type="number" min={0} aria-label="Anzahl" value={p.quantity} onChange={(e) => onChange({ quantity: e.target.value })} />
+        </Field>
+        <Field label="Stückpreis">
+          <div className="price-input">
+            <input type="text" aria-label="Währung" value={p.currency} maxLength={8} onChange={(e) => onChange({ currency: e.target.value.toUpperCase() })} />
+            <input type="number" min={0} step="0.05" aria-label="Stückpreis" value={p.price} onChange={(e) => onChange({ price: e.target.value })} />
+          </div>
+        </Field>
+        <Field label="Garantie bis">
+          <input type="date" aria-label="Garantie bis" value={p.warrantyUntil} onChange={(e) => onChange({ warrantyUntil: e.target.value })} />
+          {!p.warrantyUntil && twoYears > new Date().toISOString().slice(0, 10) && (
+            <button type="button" className="link-button accent-text small-text" onClick={() => onChange({ warrantyUntil: twoYears })}>
+              2 Jahre ab Kauf
+            </button>
+          )}
+        </Field>
+        <Field label="Händler, Rechnung">
+          <input type="text" aria-label="Händler, Rechnung" value={p.note} maxLength={500} onChange={(e) => onChange({ note: e.target.value })} />
+        </Field>
+        <Button variant="ghost" icon={X} title="Kauf entfernen" aria-label="Kauf entfernen" onClick={onRemove} />
+      </div>
+      <div className="row">
+        {files.map((f) => (
+          <a key={f.id} className="file-chip saved" href={`/api/material/files/${f.id}`} target="_blank" rel="noreferrer">
+            <FileText size={14} /> <span>{f.fileName}</span>
+          </a>
+        ))}
+        {p.uploads.map((f, i) => (
+          <FileChip key={`u${i}${f.name}`} name={f.name} onRemove={() => onChange({ uploads: p.uploads.filter((_, n) => n !== i) })} />
+        ))}
+        {p.links.map((f) => (
+          <FileChip key={f.id} name={f.fileName} onRemove={() => onChange({ links: p.links.filter((x) => x.id !== f.id) })} />
+        ))}
+        {attachable && (
+          <ReceiptButtons
+            exclude={[...files, ...p.links].map((f) => f.id)}
+            articleId={articleId}
+            onFiles={(list) => onChange({ uploads: [...p.uploads, ...list] })}
+            onPick={(f) => onChange({ links: [...p.links, f] })}
+          />
         )}
-      </Field>
-      <Field label="Händler, Rechnung">
-        <input type="text" aria-label="Händler, Rechnung" value={p.note} maxLength={500} onChange={(e) => onChange({ note: e.target.value })} />
-      </Field>
-      <Button variant="ghost" icon={X} title="Kauf entfernen" aria-label="Kauf entfernen" onClick={onRemove} />
+      </div>
     </div>
+  );
+}
+
+function FileChip({ name, onRemove }: { name: string; onRemove: () => void }) {
+  return (
+    <span className="file-chip">
+      <FileText size={14} /> <span>{name}</span>
+      <Button size="small" variant="ghost" icon={X} aria-label={`${name} entfernen`} onClick={onRemove} />
+    </span>
   );
 }
 

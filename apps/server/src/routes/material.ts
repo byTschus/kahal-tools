@@ -151,9 +151,23 @@ const fileSelect = {
   size: true,
   createdAt: true,
   links: { select: { article: { select: { id: true, name: true } } } },
+  purchaseLinks: { select: { purchaseId: true } },
 } as const;
 
-const presentFile = ({ links, ...f }: Prisma.ArticleFileGetPayload<{ select: typeof fileSelect }>) => ({ ...f, articles: links.map((l) => l.article) });
+const presentFile = ({ links, purchaseLinks, ...f }: Prisma.ArticleFileGetPayload<{ select: typeof fileSelect }>) => ({
+  ...f,
+  articles: links.map((l) => l.article),
+  /** Käufe, zu denen die Quittung gehört */
+  purchaseIds: purchaseLinks.map((l) => l.purchaseId),
+});
+
+/** Kauf aus ?purchase=…; muss zum Artikel gehören */
+async function purchaseParam(req: express.Request, articleId: string) {
+  const id = typeof req.query.purchase === 'string' ? req.query.purchase : '';
+  if (!id) return null;
+  if (!(await prisma.articlePurchase.count({ where: { id, articleId, tenantId: tid(req) } }))) throw notFound('Kauf');
+  return id;
+}
 
 /** Quittungen ohne verknüpften Artikel löschen */
 const deleteOrphanFiles = (tenantId: string) => prisma.articleFile.deleteMany({ where: { tenantId, kind: { not: 'image' }, links: { none: {} } } });
@@ -163,13 +177,14 @@ materialRouter.post('/api/material/articles', requirePerm('material', 'create'),
   if (!body.category) body.subcategory = null;
   const tenantId = tid(req);
   await checkGroup(tenantId, body.groupId);
-  const article = await prisma.$transaction(async (tx) => {
+  const { article, purchaseIds } = await prisma.$transaction(async (tx) => {
     const created = await tx.article.create({ data: { ...body, tenantId, createdById: req.user!.id } });
-    if (purchases?.length) await replacePurchases(tx, tenantId, created.id, purchases.map((p) => ({ ...p, id: null }) as PurchaseInput));
-    return created;
+    const ids = purchases?.length ? await replacePurchases(tx, tenantId, created.id, purchases.map((p) => ({ ...p, id: null }) as PurchaseInput)) : [];
+    return { article: created, purchaseIds: ids };
   });
   await storeImage(article, req.user!.id);
-  res.status(201).json(await loadArticle(article.id));
+  // purchaseIds: in der Reihenfolge der Anfrage, um Quittungen den neuen Käufen zuzuordnen
+  res.status(201).json({ ...(await loadArticle(article.id)), purchaseIds });
 });
 
 materialRouter.patch('/api/material/articles/:id', requirePerm('material', 'edit'), async (req, res) => {
@@ -178,13 +193,12 @@ materialRouter.patch('/api/material/articles/:id', requirePerm('material', 'edit
   // Ohne Kategorie keine Unterkategorie
   if (body.category === null) body.subcategory = null;
   if (body.groupId !== undefined) await checkGroup(article.tenantId, body.groupId);
-  const updated = await prisma.$transaction(async (tx) => {
+  const { updated, purchaseIds } = await prisma.$transaction(async (tx) => {
     const u = await tx.article.update({ where: { id: article.id }, data: body });
-    if (purchases) await replacePurchases(tx, article.tenantId, article.id, purchases as PurchaseInput[]);
-    return u;
+    return { updated: u, purchaseIds: purchases ? await replacePurchases(tx, article.tenantId, article.id, purchases as PurchaseInput[]) : undefined };
   });
   if (body.imageUrl !== undefined && body.imageUrl !== article.imageUrl) await storeImage(updated, req.user!.id);
-  res.json(await loadArticle(article.id));
+  res.json({ ...(await loadArticle(article.id)), purchaseIds });
 });
 
 materialRouter.delete('/api/material/articles/:id', requirePerm('material', 'delete'), async (req, res) => {
@@ -313,6 +327,7 @@ materialRouter.put(
   async (req, res) => {
     const tenantId = tid(req);
     const article = await findArticle(tenantId, String(req.params.id));
+    const purchaseId = await purchaseParam(req, article.id);
     const data = req.body as Buffer;
     const mimeType = String(req.headers['content-type'] ?? '').split(';')[0].trim().toLowerCase();
     if (!Buffer.isBuffer(data) || !data.length) throw new HttpError(400, 'Die Datei ist leer');
@@ -321,7 +336,17 @@ materialRouter.put(
     const fileName = String(req.query.name ?? 'Quittung').replace(/[\\/\r\n"]/g, '_').slice(0, 200) || 'Quittung';
     const kind = req.query.kind === 'other' ? 'other' : 'receipt';
     const file = await prisma.articleFile.create({
-      data: { tenantId, kind, fileName, mimeType, size: data.length, data: new Uint8Array(data), createdById: req.user!.id, links: { create: { articleId: article.id } } },
+      data: {
+        tenantId,
+        kind,
+        fileName,
+        mimeType,
+        size: data.length,
+        data: new Uint8Array(data),
+        createdById: req.user!.id,
+        links: { create: { articleId: article.id } },
+        purchaseLinks: purchaseId ? { create: { purchaseId } } : undefined,
+      },
       select: fileSelect,
     });
     res.status(201).json(presentFile(file));
@@ -334,21 +359,36 @@ materialRouter.get('/api/material/files', requirePerm('material', 'view'), async
   res.json(files.map(presentFile));
 });
 
-/** Vorhandene Quittung mit einem Artikel verknüpfen */
+/** Vorhandene Quittung mit einem Artikel und (mit ?purchase=…) einem seiner Käufe verknüpfen */
 materialRouter.post('/api/material/articles/:id/files/:fileId', requirePerm('material', 'edit'), async (req, res) => {
   const tenantId = tid(req);
   const article = await findArticle(tenantId, String(req.params.id));
   const file = await prisma.articleFile.findFirst({ where: { id: String(req.params.fileId), tenantId, kind: { not: 'image' } }, select: { id: true } });
   if (!file) throw notFound('Datei');
+  const purchaseId = await purchaseParam(req, article.id);
   await prisma.articleFileLink.upsert({ where: { fileId_articleId: { fileId: file.id, articleId: article.id } }, create: { fileId: file.id, articleId: article.id }, update: {} });
+  if (purchaseId) await prisma.purchaseFileLink.upsert({ where: { fileId_purchaseId: { fileId: file.id, purchaseId } }, create: { fileId: file.id, purchaseId }, update: {} });
   res.json({ ok: true });
 });
 
-/** Quittung vom Artikel lösen. Gehört sie danach zu keinem Artikel mehr, wird sie gelöscht. */
+/**
+ * Quittung vom Artikel lösen, mit ?purchase=… nur von diesem Kauf (gehört sie noch zu einem anderen Kauf des Artikels, bleibt sie dort).
+ * Gehört sie danach zu keinem Artikel mehr, wird sie gelöscht.
+ */
 materialRouter.delete('/api/material/articles/:id/files/:fileId', requirePerm('material', 'edit'), async (req, res) => {
   const tenantId = tid(req);
   const article = await findArticle(tenantId, String(req.params.id));
-  const { count } = await prisma.articleFileLink.deleteMany({ where: { articleId: article.id, fileId: String(req.params.fileId), file: { tenantId } } });
+  const fileId = String(req.params.fileId);
+  const purchaseId = await purchaseParam(req, article.id);
+  if (purchaseId) {
+    const { count } = await prisma.purchaseFileLink.deleteMany({ where: { fileId, purchaseId } });
+    if (!count) throw notFound('Datei');
+    if (await prisma.purchaseFileLink.count({ where: { fileId, purchase: { articleId: article.id } } })) return void res.json({ ok: true, deleted: false });
+  }
+  const [, { count }] = await prisma.$transaction([
+    prisma.purchaseFileLink.deleteMany({ where: { fileId, purchase: { articleId: article.id } } }),
+    prisma.articleFileLink.deleteMany({ where: { articleId: article.id, fileId, file: { tenantId } } }),
+  ]);
   if (!count) throw notFound('Datei');
   const deleted = await deleteOrphanFiles(tenantId);
   res.json({ ok: true, deleted: deleted.count > 0 });

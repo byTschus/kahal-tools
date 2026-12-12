@@ -41,13 +41,31 @@ const COLUMNS: Column[] = [
   { key: 'purchased', label: 'Letzter Kauf', cell: (e) => date(single(e) && lastPurchaseOf(single(e)!)), sort: (e) => single(e) && lastPurchaseOf(single(e)!) },
   { key: 'value', label: 'Kaufwert', num: true, cell: (e) => totals(e.articles), sort: (e) => amount(e) || null },
   { key: 'warranty', label: 'Garantie bis', cell: (e) => <Warranty until={single(e) && warrantyOf(single(e)!)} />, sort: (e) => single(e) && warrantyOf(single(e)!) },
-  { key: 'files', label: 'Quittung', cell: (e) => (single(e)?.fileCount ? <FileText size={15} aria-label="Quittung vorhanden" /> : null), sort: (e) => single(e)?.fileCount || null },
+  { key: 'files', label: 'Quittung', cell: (e) => <ReceiptInfo article={single(e)} />, sort: (e) => single(e)?.fileCount || null },
   { key: 'notes', label: 'Notizen', cell: (e) => <span className="note-cell">{e.group ? e.group.description : e.articles[0]?.notes}</span>, sort: (e) => (e.group ? e.group.description : e.articles[0]?.notes) ?? null },
   { key: 'status', label: 'Status', cell: (e) => <StatusLabel status={e.status} openReports={openReports(e)} />, sort: (e) => STATUS_ORDER[e.status] },
 ];
 
 const openReports = (e: Entry) => e.articles.reduce((sum, a) => sum + (a.openReports ?? 0), 0);
 const date = (iso: string | null) => (iso ? dateOnly(iso) : null);
+
+/** Fehlt eine Quittung? Mit Käufen braucht jeder Kauf eine */
+const receiptMissing = (a: Article) => !a.fileCount || a.purchases.some((p) => !p.fileCount);
+
+function ReceiptInfo({ article: a }: { article: Article | null | undefined }) {
+  if (!a?.fileCount) return null;
+  const done = a.purchases.filter((p) => p.fileCount).length;
+  return (
+    <span className="receipt-info">
+      <FileText size={15} aria-label="Quittung vorhanden" />
+      {done < a.purchases.length && (
+        <small className="muted">
+          {done} von {a.purchases.length}
+        </small>
+      )}
+    </span>
+  );
+}
 
 function Warranty({ until }: { until: string | null }) {
   if (!until) return null;
@@ -64,7 +82,7 @@ const FILTERS: { key: FilterKey; label: string; test: (a: Article) => boolean }[
   { key: 'active', label: 'Alle', test: (a) => a.status !== 'retired' },
   { key: 'problem', label: 'Defekt / Meldungen', test: (a) => a.status === 'defect' || a.status === 'repair' || Boolean(a.openReports) },
   { key: 'warranty', label: 'Mit Garantie', test: (a) => a.status !== 'retired' && new Date(warrantyOf(a) ?? 0) > new Date() },
-  { key: 'noFile', label: 'Ohne Quittung', test: (a) => a.status !== 'retired' && !a.fileCount },
+  { key: 'noFile', label: 'Quittung fehlt', test: (a) => a.status !== 'retired' && receiptMissing(a) },
   { key: 'retired', label: 'Ausgemustert', test: (a) => a.status === 'retired' },
 ];
 

@@ -37,6 +37,8 @@ export interface Purchase {
   currency: string;
   warrantyUntil: string | null;
   note: string | null;
+  /** Anzahl Quittungen zu diesem Kauf */
+  fileCount: number;
 }
 
 /** Baugruppe: fasst einzeln erfasste Artikel zusammen (z.B. Stagebox + Case) */
@@ -57,6 +59,8 @@ export interface ArticleFile {
   createdAt: string;
   /** Artikel, zu denen die Datei gehört */
   articles: { id: string; name: string }[];
+  /** Käufe, zu denen die Quittung gehört */
+  purchaseIds: string[];
 }
 
 export interface DefectReport {
