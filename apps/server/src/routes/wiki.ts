@@ -1,0 +1,314 @@
+import express, { Router, type Request } from 'express';
+import { Prisma, type WikiPage, type WikiSpace } from '@prisma/client';
+import { z } from 'zod';
+import { requirePerm, tid } from '../auth/middleware.js';
+import { prisma } from '../db.js';
+import { HttpError, notFound } from '../lib/http.js';
+import { can } from '../permissions.js';
+import { searchPage, searchTerms, subtreeIds } from '../services/wikiTree.js';
+
+/**
+ * Wiki für Dokumentationen: Seiten (Markdown) in Bereichen, beliebig verschachtelt, mit Verlauf, Anhängen und Verknüpfung zum Material.
+ * Ein Bereich kann auf Gruppen eingeschränkt sein; das gilt für seine Seiten, Fassungen, Dateien und Suchtreffer.
+ */
+export const wikiRouter = Router();
+
+const MAX_FILE = 10 * 1024 * 1024;
+const MAX_CONTENT = 400_000;
+/** Nur diese Dateien zeigt der Browser direkt an, alle anderen werden heruntergeladen */
+const INLINE_TYPES = ['application/pdf', 'image/jpeg', 'image/png', 'image/webp', 'image/gif'];
+
+// ----- Zugriff -----
+
+const groupIdsOf = (s: Pick<WikiSpace, 'groupIds'>): string[] => (Array.isArray(s.groupIds) ? (s.groupIds as unknown[]).filter((g): g is string => typeof g === 'string') : []);
+
+function canAccess(req: Request, space: Pick<WikiSpace, 'groupIds'>) {
+  if (req.user!.isAdmin) return true;
+  const groups = groupIdsOf(space);
+  if (!groups.length) return true;
+  const mine = new Set(req.user!.groups.map((g) => g.groupId));
+  return groups.some((g) => mine.has(g));
+}
+
+async function accessibleSpaces(req: Request) {
+  const spaces = await prisma.wikiSpace.findMany({ where: { tenantId: tid(req) }, orderBy: { name: 'asc' } });
+  return spaces.filter((s) => canAccess(req, s));
+}
+
+async function findSpace(req: Request, id: string) {
+  const space = await prisma.wikiSpace.findFirst({ where: { id, tenantId: tid(req) } });
+  if (!space || !canAccess(req, space)) throw notFound('Bereich');
+  return space;
+}
+
+async function findPage(req: Request, id: string): Promise<WikiPage> {
+  const page = await prisma.wikiPage.findFirst({ where: { id, tenantId: tid(req) }, include: { space: true } });
+  if (!page || !canAccess(req, page.space)) throw notFound('Seite');
+  const { space: _space, ...rest } = page;
+  return rest;
+}
+
+/** Übergeordnete Seite muss im selben Bereich liegen */
+async function checkParent(tenantId: string, spaceId: string, parentId: string | null | undefined) {
+  if (!parentId) return null;
+  if (!(await prisma.wikiPage.count({ where: { id: parentId, tenantId, spaceId } }))) throw new HttpError(400, 'Übergeordnete Seite nicht gefunden');
+  return parentId;
+}
+
+// ----- Übersicht und Suche -----
+
+wikiRouter.get('/api/wiki', requirePerm('wiki', 'view'), async (req, res) => {
+  const tenantId = tid(req);
+  const spaces = await accessibleSpaces(req);
+  const manage = can(req.perms!, 'wiki', 'settings');
+  const [pages, groups] = await Promise.all([
+    prisma.wikiPage.findMany({
+      where: { tenantId, spaceId: { in: spaces.map((s) => s.id) } },
+      select: { id: true, spaceId: true, parentId: true, title: true, position: true, editedAt: true, updatedBy: true },
+      orderBy: [{ position: 'asc' }, { title: 'asc' }],
+    }),
+    manage ? prisma.group.findMany({ where: { tenantId }, select: { id: true, name: true }, orderBy: { name: 'asc' } }) : [],
+  ]);
+  res.json({
+    spaces: spaces.map((s) => ({ id: s.id, name: s.name, restricted: groupIdsOf(s).length > 0, groupIds: manage ? groupIdsOf(s) : [] })),
+    pages,
+    groups,
+  });
+});
+
+wikiRouter.get('/api/wiki/search', requirePerm('wiki', 'view'), async (req, res) => {
+  const terms = searchTerms(String(req.query.q ?? '').slice(0, 200));
+  if (!terms.length) return void res.json([]);
+  const spaces = await accessibleSpaces(req);
+  const pages = await prisma.wikiPage.findMany({
+    where: { tenantId: tid(req), spaceId: { in: spaces.map((s) => s.id) } },
+    select: { id: true, title: true, content: true, spaceId: true },
+  });
+  const hits = pages.flatMap(({ content, ...p }) => {
+    const hit = searchPage({ title: p.title, content }, terms);
+    return hit ? [{ ...p, ...hit }] : [];
+  });
+  hits.sort((a, b) => b.score - a.score || a.title.localeCompare(b.title, 'de'));
+  res.json(hits.slice(0, 50).map(({ score: _score, ...h }) => h));
+});
+
+/** Seiten zu einem Material-Artikel */
+wikiRouter.get('/api/wiki/by-article/:id', requirePerm('wiki', 'view'), async (req, res) => {
+  const spaces = await accessibleSpaces(req);
+  res.json(
+    await prisma.wikiPage.findMany({
+      where: { tenantId: tid(req), spaceId: { in: spaces.map((s) => s.id) }, articles: { some: { articleId: String(req.params.id) } } },
+      select: { id: true, title: true },
+      orderBy: { title: 'asc' },
+    }),
+  );
+});
+
+// ----- Seiten -----
+
+const title = z.string().trim().min(1, 'Titel fehlt').max(190);
+const content = z.string().max(MAX_CONTENT, 'Die Seite ist zu lang. Bitte auf mehrere Seiten aufteilen.');
+
+async function presentPage(req: Request, id: string) {
+  const { tenantId: _tenantId, createdById: _createdById, articles, ...page } = await prisma.wikiPage.findUniqueOrThrow({
+    where: { id },
+    include: {
+      files: { select: { id: true, fileName: true, mimeType: true, size: true, createdAt: true }, orderBy: { createdAt: 'asc' } },
+      articles: { select: { article: { select: { id: true, name: true, imageUrl: true } } } },
+    },
+  });
+  // Artikelnamen nur für Personen, die das Material sehen dürfen
+  return { ...page, articles: can(req.perms!, 'material', 'view') ? articles.map((a) => a.article).sort((a, b) => a.name.localeCompare(b.name, 'de')) : [] };
+}
+
+wikiRouter.get('/api/wiki/pages/:id', requirePerm('wiki', 'view'), async (req, res) => {
+  const page = await findPage(req, String(req.params.id));
+  res.json(await presentPage(req, page.id));
+});
+
+wikiRouter.post('/api/wiki/pages', requirePerm('wiki', 'create'), async (req, res) => {
+  const body = z.object({ spaceId: z.string(), parentId: z.string().nullish(), title, content: content.default('') }).parse(req.body);
+  const tenantId = tid(req);
+  const space = await findSpace(req, body.spaceId);
+  const parentId = await checkParent(tenantId, space.id, body.parentId);
+  const last = await prisma.wikiPage.aggregate({ where: { tenantId, spaceId: space.id, parentId }, _max: { position: true } });
+  const user = { userId: req.user!.id, userName: req.user!.name };
+  const page = await prisma.wikiPage.create({
+    data: {
+      tenantId,
+      spaceId: space.id,
+      parentId,
+      title: body.title,
+      content: body.content,
+      position: (last._max.position ?? -1) + 1,
+      createdById: user.userId,
+      updatedBy: user.userName,
+      revisions: { create: { version: 1, title: body.title, content: body.content, ...user } },
+    },
+  });
+  res.status(201).json(await presentPage(req, page.id));
+});
+
+/** Neue Fassung speichern. Hat inzwischen jemand anderes gespeichert, wird nichts überschrieben (409). */
+async function saveVersion(req: Request, page: WikiPage, baseVersion: number, next: { title: string; content: string }) {
+  if (next.title === page.title && next.content === page.content) return;
+  const user = { userId: req.user!.id, userName: req.user!.name };
+  await prisma.$transaction(async (tx) => {
+    const { count } = await tx.wikiPage.updateMany({
+      where: { id: page.id, version: baseVersion },
+      data: { ...next, version: baseVersion + 1, updatedBy: user.userName, editedAt: new Date() },
+    });
+    if (!count) {
+      const current = await tx.wikiPage.findUnique({ where: { id: page.id }, select: { updatedBy: true } });
+      throw new HttpError(409, `${current?.updatedBy ?? 'Jemand'} hat die Seite inzwischen geändert.`, 'conflict');
+    }
+    await tx.wikiRevision.create({ data: { pageId: page.id, version: baseVersion + 1, ...next, ...user } });
+  });
+}
+
+wikiRouter.patch('/api/wiki/pages/:id', requirePerm('wiki', 'edit'), async (req, res) => {
+  const body = z.object({ title: title.optional(), content: content.optional(), baseVersion: z.number().int() }).parse(req.body);
+  const page = await findPage(req, String(req.params.id));
+  await saveVersion(req, page, body.baseVersion, { title: body.title ?? page.title, content: body.content ?? page.content });
+  res.json(await presentPage(req, page.id));
+});
+
+/** Verschieben: Bereich, übergeordnete Seite und Reihenfolge; Unterseiten kommen mit */
+wikiRouter.post('/api/wiki/pages/:id/move', requirePerm('wiki', 'edit'), async (req, res) => {
+  const body = z.object({ spaceId: z.string(), parentId: z.string().nullable(), afterId: z.string().nullable() }).parse(req.body);
+  const tenantId = tid(req);
+  const page = await findPage(req, String(req.params.id));
+  const space = await findSpace(req, body.spaceId);
+  const parentId = await checkParent(tenantId, space.id, body.parentId);
+  const all = await prisma.wikiPage.findMany({ where: { tenantId, spaceId: page.spaceId }, select: { id: true, parentId: true } });
+  const moved = subtreeIds(all, page.id);
+  if (parentId && moved.includes(parentId)) throw new HttpError(400, 'Eine Seite kann nicht unter sich selbst oder eine ihrer Unterseiten verschoben werden');
+  const siblings = await prisma.wikiPage.findMany({ where: { tenantId, spaceId: space.id, parentId, id: { not: page.id } }, select: { id: true }, orderBy: [{ position: 'asc' }, { title: 'asc' }] });
+  const order = siblings.map((s) => s.id);
+  // Ohne "nach Seite …" ganz nach oben
+  order.splice(body.afterId ? order.indexOf(body.afterId) + 1 : 0, 0, page.id);
+  await prisma.$transaction([
+    prisma.wikiPage.updateMany({ where: { tenantId, id: { in: moved } }, data: { spaceId: space.id } }),
+    prisma.wikiPage.update({ where: { id: page.id }, data: { parentId } }),
+    ...order.map((id, position) => prisma.wikiPage.update({ where: { id }, data: { position } })),
+  ]);
+  res.json({ ok: true });
+});
+
+/** Seite mit Verlauf und Anhängen löschen; Unterseiten rücken eine Ebene nach oben */
+wikiRouter.delete('/api/wiki/pages/:id', requirePerm('wiki', 'delete'), async (req, res) => {
+  const page = await findPage(req, String(req.params.id));
+  await prisma.$transaction([prisma.wikiPage.updateMany({ where: { parentId: page.id }, data: { parentId: page.parentId } }), prisma.wikiPage.delete({ where: { id: page.id } })]);
+  res.json({ ok: true });
+});
+
+// ----- Verlauf -----
+
+wikiRouter.get('/api/wiki/pages/:id/revisions', requirePerm('wiki', 'view'), async (req, res) => {
+  const page = await findPage(req, String(req.params.id));
+  res.json(await prisma.wikiRevision.findMany({ where: { pageId: page.id }, select: { version: true, title: true, userName: true, createdAt: true }, orderBy: { version: 'desc' }, take: 200 }));
+});
+
+async function findRevision(req: Request) {
+  const page = await findPage(req, String(req.params.id));
+  const revision = await prisma.wikiRevision.findFirst({ where: { pageId: page.id, version: Number(req.params.version) || 0 } });
+  if (!revision) throw notFound('Fassung');
+  return { page, revision };
+}
+
+wikiRouter.get('/api/wiki/pages/:id/revisions/:version', requirePerm('wiki', 'view'), async (req, res) => {
+  const { revision } = await findRevision(req);
+  res.json({ version: revision.version, title: revision.title, content: revision.content, userName: revision.userName, createdAt: revision.createdAt });
+});
+
+/** Frühere Fassung wiederherstellen (als neue Fassung, der Verlauf bleibt vollständig) */
+wikiRouter.post('/api/wiki/pages/:id/revisions/:version/restore', requirePerm('wiki', 'edit'), async (req, res) => {
+  const { page, revision } = await findRevision(req);
+  await saveVersion(req, page, page.version, { title: revision.title, content: revision.content });
+  res.json(await presentPage(req, page.id));
+});
+
+// ----- Dateien -----
+
+wikiRouter.put('/api/wiki/pages/:id/files', requirePerm('wiki', 'edit'), express.raw({ type: () => true, limit: '11mb' }), async (req, res) => {
+  const page = await findPage(req, String(req.params.id));
+  const data = req.body as Buffer;
+  if (!Buffer.isBuffer(data) || !data.length) throw new HttpError(400, 'Die Datei ist leer');
+  if (data.length > MAX_FILE) throw new HttpError(400, 'Die Datei ist grösser als 10 MB');
+  const mimeType = String(req.headers['content-type'] ?? '').split(';')[0].trim().toLowerCase().slice(0, 100) || 'application/octet-stream';
+  const fileName = String(req.query.name ?? 'Datei').replace(/[\\/\r\n"]/g, '_').slice(0, 200) || 'Datei';
+  const file = await prisma.wikiFile.create({
+    data: { tenantId: tid(req), pageId: page.id, fileName, mimeType, size: data.length, data: new Uint8Array(data), createdById: req.user!.id },
+    select: { id: true, fileName: true, mimeType: true, size: true, createdAt: true },
+  });
+  res.status(201).json(file);
+});
+
+wikiRouter.get('/api/wiki/files/:id', requirePerm('wiki', 'view'), async (req, res) => {
+  const file = await prisma.wikiFile.findFirst({ where: { id: String(req.params.id), tenantId: tid(req) }, include: { page: { select: { space: { select: { groupIds: true } } } } } });
+  if (!file || !canAccess(req, file.page.space)) throw notFound('Datei');
+  const inline = INLINE_TYPES.includes(file.mimeType) && !req.query.download;
+  // Andere Typen (z.B. HTML, SVG) nie als Seite von uns ausliefern
+  res.setHeader('Content-Type', INLINE_TYPES.includes(file.mimeType) ? file.mimeType : 'application/octet-stream');
+  // PDF-Betrachter der Browser vertragen die App-Policy nicht
+  if (file.mimeType === 'application/pdf') res.removeHeader('Content-Security-Policy');
+  res.setHeader('Content-Disposition', `${inline ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(file.fileName)}`);
+  res.setHeader('Cache-Control', 'private, max-age=300');
+  res.send(Buffer.from(file.data));
+});
+
+wikiRouter.delete('/api/wiki/files/:id', requirePerm('wiki', 'edit'), async (req, res) => {
+  const file = await prisma.wikiFile.findFirst({ where: { id: String(req.params.id), tenantId: tid(req) }, select: { id: true, page: { select: { space: { select: { groupIds: true } } } } } });
+  if (!file || !canAccess(req, file.page.space)) throw notFound('Datei');
+  await prisma.wikiFile.delete({ where: { id: file.id } });
+  res.json({ ok: true });
+});
+
+// ----- Material -----
+
+wikiRouter.put('/api/wiki/pages/:id/articles', requirePerm('wiki', 'edit'), async (req, res) => {
+  if (!can(req.perms!, 'material', 'view')) throw new HttpError(403, 'Dafür fehlt das Recht „Material ansehen“.');
+  const { articleIds } = z.object({ articleIds: z.array(z.string().max(40)).max(200) }).parse(req.body);
+  const page = await findPage(req, String(req.params.id));
+  const articles = await prisma.article.findMany({ where: { tenantId: tid(req), id: { in: articleIds } }, select: { id: true } });
+  await prisma.$transaction([
+    prisma.wikiPageArticle.deleteMany({ where: { pageId: page.id } }),
+    prisma.wikiPageArticle.createMany({ data: articles.map((a) => ({ pageId: page.id, articleId: a.id })) }),
+  ]);
+  res.json(await presentPage(req, page.id));
+});
+
+// ----- Bereiche (Recht "Einstellungen") -----
+
+const spaceSchema = z.object({ name: z.string().trim().min(1, 'Name fehlt').max(100), groupIds: z.array(z.string()).max(100) });
+
+async function spaceData(req: Request) {
+  const body = spaceSchema.parse(req.body);
+  const groups = body.groupIds.length ? await prisma.group.findMany({ where: { tenantId: tid(req), id: { in: body.groupIds } }, select: { id: true } }) : [];
+  // Sonst wäre ein eingeschränkter Bereich plötzlich für alle offen
+  if (body.groupIds.length && !groups.length) throw new HttpError(400, 'Die gewählten Gruppen gibt es nicht mehr');
+  return { name: body.name, groupIds: groups.map((g) => g.id) };
+}
+
+const uniqueName = (err: unknown): never => {
+  if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') throw new HttpError(409, 'Einen Bereich mit diesem Namen gibt es schon');
+  throw err;
+};
+
+wikiRouter.post('/api/wiki/spaces', requirePerm('wiki', 'settings'), async (req, res) => {
+  const space = await prisma.wikiSpace.create({ data: { ...(await spaceData(req)), tenantId: tid(req) } }).catch(uniqueName);
+  res.status(201).json({ id: space.id });
+});
+
+wikiRouter.put('/api/wiki/spaces/:id', requirePerm('wiki', 'settings'), async (req, res) => {
+  const space = await findSpace(req, String(req.params.id));
+  await prisma.wikiSpace.update({ where: { id: space.id }, data: await spaceData(req) }).catch(uniqueName);
+  res.json({ ok: true });
+});
+
+wikiRouter.delete('/api/wiki/spaces/:id', requirePerm('wiki', 'settings'), async (req, res) => {
+  const space = await findSpace(req, String(req.params.id));
+  if (await prisma.wikiPage.count({ where: { spaceId: space.id } })) throw new HttpError(409, 'Der Bereich enthält noch Seiten. Bitte zuerst verschieben oder löschen.');
+  await prisma.wikiSpace.delete({ where: { id: space.id } });
+  res.json({ ok: true });
+});

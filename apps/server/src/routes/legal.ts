@@ -160,6 +160,8 @@ ${operator}
 <h3>Defektmeldungen</h3>
 <p>Über die nicht öffentlich verlinkte Meldeseite einer Gemeinde kann jede Person einen Defekt melden. Gespeichert werden die Angaben zum Gerät, die Beschreibung, der angegebene Name und – freiwillig – E-Mail-Adresse und Telefonnummer für Rückfragen sowie bis zu drei Fotos. Die Meldung geht samt Fotos per E-Mail an die von der Gemeinde bestimmten Verantwortlichen. Zum Schutz vor Missbrauch wird die IP-Adresse kurzzeitig im Arbeitsspeicher gezählt (höchstens 10 Meldungen pro Stunde), aber nicht gespeichert.</p>
 
+<h3>Wiki</h3>
+<p>Seiten, die eine Gemeinde im Wiki schreibt, mit Bildern und Anhängen. Gespeichert werden auch frühere Fassungen und der Name der Person, die sie geschrieben hat.</p>
 <h3>Passwörter</h3>
 <p>Zugangsdaten, die eine Gemeinde im Passwortmanager ablegt (Titel, Benutzername, Adresse, Passwort, Notizen). Passwort und Notizen werden verschlüsselt gespeichert. Protokolliert wird, wer wann ein Passwort angezeigt, erstellt, geändert oder gelöscht hat.</p>
 
@@ -208,7 +210,7 @@ ${operator}
 <h2 id="dauer">8. Aufbewahrung und Löschung</h2>
 <ul>
   <li>Konto- und Gemeindedaten bleiben gespeichert, solange die Gemeinde kahal.tools nutzt. Entfernt ein Administrator eine Person, wird ihr Konto gelöscht.</li>
-  <li>Livestream-, Podcast-, Besucher-, Material- und Passwortdaten (inkl. Quittungen, Defektmeldungen und Protokoll) bleiben, bis die Gemeinde sie löscht. Löscht eine Gemeinde einen Livestream, wird er auch auf YouTube gelöscht.</li>
+  <li>Livestream-, Podcast-, Besucher-, Material-, Wiki- und Passwortdaten (inkl. Quittungen, Defektmeldungen, früheren Fassungen und Protokoll) bleiben, bis die Gemeinde sie löscht. Löscht eine Gemeinde einen Livestream, wird er auch auf YouTube gelöscht.</li>
   <li>Zugangs-Tokens werden beim Trennen der Verbindung bzw. beim Widerruf gelöscht oder ungültig.</li>
   <li>Beendet eine Gemeinde die Nutzung, werden ihre Daten auf Anfrage innert 30 Tagen gelöscht. Inhalte auf YouTube und auf dem Speicherplatz der Gemeinde bleiben dort, bis die Gemeinde sie selbst entfernt.</li>
 </ul>

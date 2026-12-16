@@ -60,6 +60,13 @@ Ressourcen sparen: Der Worker lädt **nur die Audiospur** und **nur den gewählt
 * Produktdaten aus einem Link: `lib/productMeta.ts` liest JSON-LD (`Product`, `BreadcrumbList`), dann Open-Graph/Meta-Tags. Abrufe sind gegen SSRF geschützt (nur http/https, keine privaten IP-Adressen, Weiterleitungen werden einzeln geprüft, Grössen- und Zeitlimit).
 * Öffentliche Meldeseite: serverseitig gerendertes HTML unter `/melden/<token>[/<artikel>]` (`routes/defectReport.ts`), Token in den Material-Einstellungen, `noindex`, Honeypot-Feld und Ratenlimit pro IP (vor dem Einlesen der Fotos). Das Formular wird als `multipart/form-data` mit `busboy` gelesen (`lib/multipart.ts`: max. 3 Dateien à 10 MB, Felder begrenzt); der Bildtyp wird am Dateiinhalt erkannt (`detectImageType`), nicht an der Angabe des Browsers. Fotos sind in der App nur angemeldet über `/api/material/report-files/:id` abrufbar (`nosniff`).
 
+## Wiki
+
+* `WikiSpace` (Bereich, `groupIds` wie bei `PasswordCategory`) → `WikiPage` (Baum über `parentId`, Reihenfolge `position`, Inhalt Markdown) → `WikiRevision` (jede gespeicherte Fassung), `WikiFile` (Bilder und Anhänge, `LONGBLOB`), `WikiPageArticle` (Verknüpfung zum Material). Routen in `routes/wiki.ts`, Baum- und Suchlogik in `services/wikiTree.ts`.
+* Zugriff läuft immer über den Bereich der Seite (auch bei Suche, Verlauf und Dateien); nicht sichtbare Seiten antworten mit 404. Nur Bilder und PDF werden im Browser angezeigt, alle anderen Dateien als Download ausgeliefert.
+* Gleichzeitiges Bearbeiten: `PATCH` schickt `baseVersion` mit; passt sie nicht zur aktuellen `version`, antwortet der Server mit 409 (`code: conflict`).
+* Editor: Tiptap (MIT) mit `@tiptap/markdown`, erst beim Öffnen des Wikis geladen. `pages/wiki/markdown.ts` enthält die erlaubten Bausteine und umgeht Schwächen der Markdown-Erweiterung (nummerierte Listen, Tabellen hintereinander, Text am Zeilenanfang). `fitsEditor` prüft, ob beim Umwandeln etwas wegfiele. **Nach einem Update von Tiptap `npm test` laufen lassen**: `markdown.test.ts` sichert das Umschalten ab.
+
 ## Passwortmanager
 
 * `PasswordEntry.secret` enthält Passwort und Notizen, verschlüsselt mit AES-256-GCM (`ENCRYPTION_KEY`, wie die OAuth-Tokens). Titel, Benutzername und Adresse sind nicht verschlüsselt, damit die Suche funktioniert.

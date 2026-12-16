@@ -45,6 +45,9 @@ model Tenant {
   passwordCategories PasswordCategory[]
   passwords          PasswordEntry[]
   passwordLogs       PasswordLog[]
+  wikiSpaces         WikiSpace[]
+  wikiPages          WikiPage[]
+  wikiFiles          WikiFile[]
 
   @@unique([planningProvider, externalOrgId])
 }
@@ -352,6 +355,7 @@ model Article {
   reports   DefectReport[]
   /// Käufe (gleicher Artikel zu verschiedenen Daten/Preisen gekauft)
   purchases ArticlePurchase[]
+  wikiPages WikiPageArticle[]
 
   @@index([tenantId, category, subcategory])
   @@index([groupId])
@@ -381,15 +385,15 @@ model ArticlePurchase {
 }
 
 model ArticleGroup {
-  id          String    @id @default(cuid())
+  id          String        @id @default(cuid())
   tenantId    String
-  tenant      Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  name        String    @db.VarChar(255)
-  category    String?   @db.VarChar(190)
-  subcategory String?   @db.VarChar(190)
-  description String?   @db.Text
-  createdAt   DateTime  @default(now())
-  updatedAt   DateTime  @updatedAt
+  tenant      Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  name        String        @db.VarChar(255)
+  category    String?       @db.VarChar(190)
+  subcategory String?       @db.VarChar(190)
+  description String?       @db.Text
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
   articles    Article[]
   /// Eigenes Bild (höchstens eine Datei, kind = image)
   files       ArticleFile[]
@@ -545,4 +549,92 @@ model PasswordLog {
 
   @@index([tenantId, createdAt])
   @@index([entryId])
+}
+
+/// Bereich im Wiki (z.B. Technik, Kinderdienst). Kann auf Gruppen eingeschränkt werden.
+model WikiSpace {
+  id        String     @id @default(cuid())
+  tenantId  String
+  tenant    Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  name      String     @db.VarChar(100)
+  /// IDs der Gruppen mit Zugriff; leer = alle mit dem Recht "Wiki ansehen"
+  groupIds  Json?
+  createdAt DateTime   @default(now())
+  updatedAt DateTime   @updatedAt
+  pages     WikiPage[]
+
+  @@unique([tenantId, name])
+}
+
+model WikiPage {
+  id          String            @id @default(cuid())
+  tenantId    String
+  tenant      Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  spaceId     String
+  space       WikiSpace         @relation(fields: [spaceId], references: [id], onDelete: Restrict)
+  parentId    String?
+  parent      WikiPage?         @relation("WikiTree", fields: [parentId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  children    WikiPage[]        @relation("WikiTree")
+  title       String            @db.VarChar(190)
+  /// Markdown
+  content     String            @db.MediumText
+  position    Int               @default(0)
+  /// Zählt bei jeder Änderung hoch, damit gleichzeitiges Bearbeiten auffällt
+  version     Int               @default(1)
+  createdById String?
+  /// Wer zuletzt geändert hat (Name bleibt auch nach dem Entfernen der Person lesbar)
+  updatedBy   String            @db.VarChar(190)
+  createdAt   DateTime          @default(now())
+  /// Letzte Änderung am Inhalt (nicht beim Verschieben)
+  editedAt    DateTime          @default(now())
+  revisions   WikiRevision[]
+  files       WikiFile[]
+  articles    WikiPageArticle[]
+
+  @@index([tenantId, spaceId])
+  @@index([parentId])
+}
+
+/// Frühere und aktuelle Fassungen einer Seite
+model WikiRevision {
+  id        String   @id @default(cuid())
+  pageId    String
+  page      WikiPage @relation(fields: [pageId], references: [id], onDelete: Cascade)
+  version   Int
+  title     String   @db.VarChar(190)
+  content   String   @db.MediumText
+  userId    String?
+  userName  String   @db.VarChar(190)
+  createdAt DateTime @default(now())
+
+  @@unique([pageId, version])
+}
+
+/// Bilder und Anhänge einer Seite
+model WikiFile {
+  id          String   @id @default(cuid())
+  tenantId    String
+  tenant      Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  pageId      String
+  page        WikiPage @relation(fields: [pageId], references: [id], onDelete: Cascade)
+  fileName    String   @db.VarChar(255)
+  mimeType    String   @db.VarChar(100)
+  size        Int
+  data        Bytes    @db.LongBlob
+  createdById String?
+  createdAt   DateTime @default(now())
+
+  @@index([tenantId])
+  @@index([pageId])
+}
+
+/// Verknüpfung Wiki-Seite ↔ Material-Artikel
+model WikiPageArticle {
+  pageId    String
+  page      WikiPage @relation(fields: [pageId], references: [id], onDelete: Cascade)
+  articleId String
+  article   Article  @relation(fields: [articleId], references: [id], onDelete: Cascade)
+
+  @@id([pageId, articleId])
+  @@index([articleId])
 }

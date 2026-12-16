@@ -15,6 +15,7 @@ import { legalRouter } from './routes/legal.js';
 import { defectReportRouter } from './routes/defectReport.js';
 import { materialRouter } from './routes/material.js';
 import { passwordsRouter } from './routes/passwords.js';
+import { wikiRouter } from './routes/wiki.js';
 import { feedsRouter } from './routes/feeds.js';
 import { integrationsRouter } from './routes/integrations.js';
 import { livestreamsRouter } from './routes/livestreams.js';
@@ -119,6 +120,7 @@ app.use(podcastsRouter);
 app.use(visitorsRouter);
 app.use(materialRouter);
 app.use(passwordsRouter);
+app.use(wikiRouter);
 app.use(workerServerRouter);
 
 app.use('/api', (_req, _res, next) => next(new HttpError(404, 'API-Endpunkt nicht gefunden')));

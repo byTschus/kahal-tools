@@ -1,5 +1,6 @@
-import { Boxes, ExternalLink, Pencil, Plus } from 'lucide-react';
+import { BookOpen, Boxes, ExternalLink, Pencil, Plus } from 'lucide-react';
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { Alert, Button, ConfirmButton, Modal, Spinner, Tabs } from '../../components/ui';
 import { api, useAction, useApi } from '../../lib/api';
 import { useCan } from '../../lib/auth';
@@ -211,6 +212,7 @@ function ArticleView({
                   <ExternalLink size={15} /> Produktseite öffnen
                 </a>
               )}
+              {can('wiki', 'view') && <WikiLinks articleId={a.id} />}
               {!a.description && !a.notes && !a.productUrl && <p className="muted">Keine Beschreibung oder Notiz erfasst.</p>}
             </>
           )}
@@ -234,5 +236,23 @@ function ArticleView({
         </div>
       </div>
     </Modal>
+  );
+}
+
+/** Wiki-Seiten zu diesem Artikel */
+function WikiLinks({ articleId }: { articleId: string }) {
+  const { data } = useApi<{ id: string; title: string }[]>(`/api/wiki/by-article/${articleId}`);
+  if (!data?.length) return null;
+  return (
+    <div className="stack" style={{ gap: 6 }}>
+      <small className="muted">Anleitungen im Wiki</small>
+      <div className="row">
+        {data.map((p) => (
+          <Link key={p.id} className="file-chip saved" to={`/wiki/${p.id}`}>
+            <BookOpen size={14} /> <span>{p.title}</span>
+          </Link>
+        ))}
+      </div>
+    </div>
   );
 }

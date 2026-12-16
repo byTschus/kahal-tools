@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { lazy, Suspense, useEffect } from 'react';
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { Layout } from './components/Layout';
 import { Spinner } from './components/ui';
@@ -15,6 +15,9 @@ import { SettingsPage } from './pages/settings/SettingsPage';
 import { VisitorsPage } from './pages/VisitorsPage';
 import { MaterialPage } from './pages/MaterialPage';
 import { PasswordsPage } from './pages/PasswordsPage';
+
+// Der Editor ist gross: erst laden, wenn das Wiki geöffnet wird
+const WikiPage = lazy(() => import('./pages/WikiPage').then((m) => ({ default: m.WikiPage })));
 
 export function App() {
   const location = useLocation();
@@ -46,6 +49,14 @@ export function App() {
           <Route path="/podcast/new" element={<PodcastCreatePage />} />
           <Route path="/visitors" element={<VisitorsPage />} />
           <Route path="/material" element={<MaterialPage />} />
+          <Route
+            path="/wiki/:id?"
+            element={
+              <Suspense fallback={<Spinner />}>
+                <WikiPage />
+              </Suspense>
+            }
+          />
           <Route path="/passwords" element={<PasswordsPage />} />
           <Route path="/settings/:tab?" element={<SettingsPage />} />
           <Route path="/pending" element={<Navigate to="/" replace />} />
