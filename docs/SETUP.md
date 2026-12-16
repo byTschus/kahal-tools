@@ -540,6 +540,7 @@ npm run build
 
 Danach `package-lock.json` committen, pushen und den Server wie oben aktualisieren. Eine **neue Hauptversion** kann Anpassungen am Code brauchen: einzeln angehen, nie mehrere zusammen. `npm audit fix --force` nicht verwenden, es wechselt ungefragt Hauptversionen, teilweise auch zurück auf uralte.
 
+* **`overrides` in `package.json`** erzwingen sichere Versionen von Unterpaketen, weil exceljs und Prisma 6 selbst noch verwundbare verlangen. Beim Wechsel auf Prisma 7 oder eine neue exceljs-Version den jeweiligen Eintrag entfernen und mit `npm audit` prüfen, ob er noch nötig ist.
 * **Node.js** wird in den Einstellungen der Site bei Infomaniak gewählt.
 * **Worker-Server:** `docker compose build --pull --no-cache && docker compose up -d` holt Node.js, ffmpeg und die Libraries neu (yt-dlp aktualisiert sich selbst). Das Betriebssystem der Instanz mit `sudo apt update && sudo apt upgrade` aktuell halten.
 * **GitHub:** Unter **Settings → Advanced Security** zusätzlich **Dependabot alerts** und **Dependabot security updates** einschalten. GitHub schlägt sichere Versionen dann als Pull Request vor.
