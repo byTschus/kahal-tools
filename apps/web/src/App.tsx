@@ -8,7 +8,7 @@ import { setTimeZone } from './lib/format';
 import type { Me } from './lib/types';
 import { Dashboard } from './pages/Dashboard';
 import { LivestreamPage } from './pages/LivestreamPage';
-import { LoginPage, PendingPage } from './pages/Login';
+import { BlockedPage, LoginPage, PendingPage } from './pages/Login';
 import { PodcastCreatePage } from './pages/PodcastCreatePage';
 import { PodcastPage } from './pages/PodcastPage';
 import { SettingsPage } from './pages/settings/SettingsPage';
@@ -18,16 +18,25 @@ import { PasswordsPage } from './pages/PasswordsPage';
 
 // Der Editor ist gross: erst laden, wenn das Wiki geöffnet wird
 const WikiPage = lazy(() => import('./pages/WikiPage').then((m) => ({ default: m.WikiPage })));
+// Nur für den Betreiber von kahal.tools
+const OperatorApp = lazy(() => import('./pages/operator/OperatorApp').then((m) => ({ default: m.OperatorApp })));
 
 export function App() {
   const location = useLocation();
   const isPublic = location.pathname === '/login' || location.pathname.startsWith('/login/');
-  const { data: me, error, loading, reload } = useApi<Me>(isPublic ? null : '/api/me');
+  const isOperator = /^\/operator(\/|$)/.test(location.pathname);
+  const { data: me, error, loading, reload } = useApi<Me>(isPublic || isOperator ? null : '/api/me');
 
   useEffect(() => {
     if (me) setTimeZone(me.tenant.timeZone);
   }, [me]);
 
+  if (isOperator)
+    return (
+      <Suspense fallback={<Spinner />}>
+        <OperatorApp />
+      </Suspense>
+    );
   if (isPublic)
     return (
       <Routes>
@@ -37,6 +46,7 @@ export function App() {
     );
   if (loading && !me) return <Spinner />;
   if (error?.status === 401 || !me) return <Navigate to="/login" replace />;
+  if (me.tenant.blocked) return <BlockedPage me={me} blocked={me.tenant.blocked} reload={reload} />;
   if (me.user.status !== 'active') return <PendingPage me={me} />;
 
   return (

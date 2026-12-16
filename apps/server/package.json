@@ -10,6 +10,7 @@
     "db:migrate": "node scripts/prisma.mjs migrate dev",
     "db:deploy": "node scripts/prisma.mjs migrate deploy",
     "db:studio": "node scripts/prisma.mjs studio",
+    "operator:link": "node --env-file-if-exists=../../.env dist/cli/operatorLink.js",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "node --import tsx --test src/**/*.test.ts"
   },

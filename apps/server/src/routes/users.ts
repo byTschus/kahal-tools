@@ -6,8 +6,10 @@ import { HttpError, notFound } from '../lib/http.js';
 import { effectivePermissions, sanitizePermissions } from '../permissions.js';
 import { config } from '../config.js';
 import { getPlanningProvider } from '../providers/planning/index.js';
-import { inviteMail, mailEnabled, sendMail } from '../services/mail.js';
+import { mailEnabled, sendMail } from '../services/mail.js';
+import { composeMail, firstNameOf } from '../services/mailTemplates.js';
 import { planningClientFor } from '../services/planning.js';
+import { assertAdminRemains } from '../services/users.js';
 import type { Request } from 'express';
 
 export const usersRouter = Router();
@@ -42,13 +44,11 @@ async function sendInvite(req: Request, user: { name: string; email: string | nu
   if (!mailEnabled()) return { status: 'disabled', loginUrl };
   if (!user.email) return { status: 'no-email', loginUrl };
   const tenant = req.user!.tenant;
-  const mail = inviteMail({
-    name: user.name,
-    churchName: tenant.name,
-    inviterName: req.user!.name,
-    planningLabel: getPlanningProvider(tenant.planningProvider).label,
+  const mail = await composeMail(
+    'invite',
+    { vorname: firstNameOf(user.name), gemeinde: tenant.name, person: req.user!.name, planungstool: getPlanningProvider(tenant.planningProvider).label },
     loginUrl,
-  });
+  );
   try {
     await sendMail({ to: user.email, replyTo: req.user!.email ?? undefined, ...mail });
     return { status: 'sent', loginUrl };
@@ -128,11 +128,6 @@ const updateSchema = z.object({
   permissions: z.unknown().optional(),
   groupIds: z.array(z.string()).optional(),
 });
-
-async function assertAdminRemains(tenantId: string, excludingUserId: string) {
-  const admins = await prisma.user.count({ where: { tenantId, isAdmin: true, status: 'active', id: { not: excludingUserId } } });
-  if (admins === 0) throw new HttpError(400, 'Es muss mindestens ein aktiver Administrator bleiben');
-}
 
 usersRouter.patch('/api/users/:id', async (req, res) => {
   const body = updateSchema.parse(req.body);

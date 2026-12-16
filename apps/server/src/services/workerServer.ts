@@ -1,6 +1,7 @@
 import { config } from '../config.js';
 import { prisma } from '../db.js';
 import { getServer, startServer, stopServer, type OpenStackCreds } from '../providers/cloud/openstack.js';
+import { LIVE_TENANT } from './tenantState.js';
 
 /**
  * Worker-Server nach Bedarf: Liegen Podcast-Aufträge an, wird der Cloud-Server gestartet,
@@ -27,7 +28,7 @@ async function manage() {
   const now = Date.now();
   const [pending, lastJob] = await Promise.all([
     // Feed-Uploads sind kein Grund, den Server zu starten – sie laufen mit, wenn er ohnehin läuft
-    prisma.job.count({ where: { status: { in: ['queued', 'processing'] }, type: { not: 'podcast.feed' }, runAfter: { lte: new Date(now + 5 * 60_000) } } }),
+    prisma.job.count({ where: { status: { in: ['queued', 'processing'] }, type: { not: 'podcast.feed' }, tenant: LIVE_TENANT, runAfter: { lte: new Date(now + 5 * 60_000) } } }),
     prisma.job.findFirst({ orderBy: { updatedAt: 'desc' }, select: { updatedAt: true } }),
   ]);
 

@@ -15,6 +15,7 @@
     "db:migrate": "npm run db:migrate -w apps/server",
     "db:deploy": "npm run db:deploy -w apps/server",
     "db:studio": "npm run db:studio -w apps/server",
+    "operator:link": "npm run operator:link -w apps/server",
     "typecheck": "npm run typecheck -w apps/server && npm run typecheck -w apps/web && npm run typecheck -w apps/worker",
     "test": "npm run test -w apps/server && npm run test -w apps/web"
   },

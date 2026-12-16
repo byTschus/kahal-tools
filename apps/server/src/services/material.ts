@@ -3,7 +3,8 @@ import { config } from '../config.js';
 import { prisma } from '../db.js';
 import { can, explicitPermissions } from '../permissions.js';
 import { getSettings, saveSettings } from '../settings.js';
-import { defectMail, mailEnabled, sendMail } from './mail.js';
+import { mailEnabled, sendMail } from './mail.js';
+import { composeMail } from './mailTemplates.js';
 
 /** Geheimer Link der öffentlichen Meldeseite (wird beim ersten Abruf erzeugt) */
 export async function ensureReportToken(tenantId: string, renew = false) {
@@ -83,22 +84,23 @@ export async function createDefectReport(
     const { users } = await reportRecipients(tenantId);
     const total = photos.reduce((n, p) => n + p.data.length, 0);
     const attach = total <= MAX_MAIL_ATTACHMENTS;
-    const mail = defectMail({
-      churchName: tenant.name,
-      articleName: article?.name ?? input.itemText?.trim() ?? 'Unbekanntes Gerät',
-      articleInfo: article ? articleInfo(article) : 'Ohne Artikel gemeldet – bitte in der App einem Artikel zuordnen.',
-      reporterName: input.reporterName,
-      reporterEmail: input.reporterEmail,
-      reporterPhone: input.reporterPhone,
-      description: input.description,
-      photoNote: photos.length ? `${photos.length} Foto${photos.length > 1 ? 's' : ''}${attach ? ' im Anhang' : ' in der App'}` : '',
-      url: `${config.appUrl}/material?tab=reports&report=${report.id}`,
-    });
+    const mail = await composeMail(
+      'defect',
+      {
+        gemeinde: tenant.name,
+        artikel: article?.name ?? input.itemText?.trim() ?? 'Unbekanntes Gerät',
+        artikelinfo: article ? articleInfo(article) : 'Ohne Artikel gemeldet – bitte in der App einem Artikel zuordnen.',
+        kontakt: [input.reporterName, input.reporterEmail, input.reporterPhone && `Tel. ${input.reporterPhone}`].filter(Boolean).join(' · '),
+        beschreibung: input.description,
+        fotos: photos.length ? `${photos.length} Foto${photos.length > 1 ? 's' : ''}${attach ? ' im Anhang' : ' in der App'}` : '',
+      },
+      `${config.appUrl}/material?tab=reports&report=${report.id}`,
+    );
     const attachments = attach ? photos.map((p) => ({ filename: p.fileName, content: p.data, contentType: p.mimeType })) : [];
     for (const u of users) {
       if (!u.email) continue;
       try {
-        await sendMail({ to: u.email, ...mail, attachments });
+        await sendMail({ to: u.email, replyTo: input.reporterEmail || undefined, ...mail, attachments });
         notified++;
       } catch (err) {
         console.warn(`[material] Meldung an ${u.email} fehlgeschlagen:`, err instanceof Error ? err.message : err);

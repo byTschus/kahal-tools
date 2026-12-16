@@ -18,6 +18,11 @@ export const config = {
   runScheduler: process.env.RUN_SCHEDULER !== 'false',
   migrateOnStart: process.env.MIGRATE_ON_START !== 'false',
   enableMockPlanning: process.env.ENABLE_MOCK_PLANNING === 'true' && !isProduction,
+  /** Wer sich unter /operator als Betreiber anmelden darf (mehrere Adressen mit Komma trennen) */
+  operatorEmails: (process.env.OPERATOR_EMAIL ?? '')
+    .split(',')
+    .map((e) => e.trim().toLowerCase())
+    .filter((e) => e.includes('@')),
   pco: {
     clientId: (process.env.PCO_CLIENT_ID ?? '').trim(),
     clientSecret: (process.env.PCO_CLIENT_SECRET ?? '').trim(),

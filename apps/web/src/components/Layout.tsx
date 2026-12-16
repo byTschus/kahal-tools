@@ -16,7 +16,7 @@ export const TOOL_META: Record<ToolKey, { icon: LucideIcon; path: string; descri
   passwords: { icon: KeyRound, path: '/passwords', description: 'Zugangsdaten sicher ablegen und teilen' },
 };
 
-function NavItem({ to, icon: Icon, children, end, active }: { to: string; icon: LucideIcon; children: ReactNode; end?: boolean; active?: boolean }) {
+export function NavItem({ to, icon: Icon, children, end, active }: { to: string; icon: LucideIcon; children: ReactNode; end?: boolean; active?: boolean }) {
   return (
     <NavLink to={to} end={end} className={({ isActive }) => `nav-link ${isActive || active ? 'active' : ''}`}>
       <Icon size={18} strokeWidth={1.8} />

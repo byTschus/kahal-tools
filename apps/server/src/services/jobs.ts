@@ -1,5 +1,6 @@
 import type { Job } from '@prisma/client';
 import { prisma } from '../db.js';
+import { LIVE_TENANT } from './tenantState.js';
 import { manageWorkerServer } from './workerServer.js';
 
 /**
@@ -33,7 +34,7 @@ export async function enqueueJob(tenantId: string, type: string, refId?: string)
 export async function claimJob(workerId: string, types: string[]) {
   for (let attempt = 0; attempt < 5; attempt++) {
     const candidate = await prisma.job.findFirst({
-      where: { status: 'queued', runAfter: { lte: new Date() }, type: { in: types } },
+      where: { status: 'queued', runAfter: { lte: new Date() }, type: { in: types }, tenant: LIVE_TENANT },
       orderBy: { createdAt: 'asc' },
     });
     if (!candidate) return null;
@@ -106,6 +107,17 @@ export async function recoverStaleJobs() {
   });
   for (const job of stale) await failJob(job, 'Worker antwortet nicht mehr (Timeout)');
   return stale.length;
+}
+
+/**
+ * Gemeinde gesperrt oder gelöscht: laufende Aufträge zurück in die Warteschlange. Der Worker verliert damit seinen
+ * Auftrag (sein Ergebnis wird verworfen); abgeholt werden sie erst wieder, wenn die Gemeinde in Betrieb ist.
+ */
+export async function parkJobs(tenantId: string) {
+  await prisma.job.updateMany({
+    where: { tenantId, status: 'processing' },
+    data: { status: 'queued', lockedBy: null, lockedAt: null, progress: 0, attempts: { decrement: 1 }, runAfter: new Date() },
+  });
 }
 
 export async function queueStats() {

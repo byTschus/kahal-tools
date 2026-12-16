@@ -16,6 +16,25 @@
 * Alle Tabellen hängen am Tenant; jede API-Abfrage filtert nach dem Tenant des angemeldeten Benutzers.
 * Zugangsdaten (OAuth-Tokens, FTP-Passwörter) werden mit AES-256-GCM verschlüsselt gespeichert (`ENCRYPTION_KEY`).
 
+## Lebenszyklus einer Gemeinde
+
+Löschen ist unumkehrbar, deshalb liegt alles an einer Stelle: `services/tenantLifecycle.ts` (löschen, wiederherstellen, sperren, warnen, endgültig löschen) und `services/tenantState.ts` (`LIVE_TENANT`, `isLive`).
+
+* **Felder am `Tenant`:** `deletedAt`/`purgeAt` (gelöscht, wiederherstellbar bis), `suspendedAt` (vom Betreiber gesperrt), `inactivityWarnedAt`/`inactivityPurgeAt` (Warnung verschickt, Löschung ab), `inactivityTriedAt`/`inactivityError` (Warnung gescheitert, täglich neuer Versuch), `purgeStartedAt` (endgültiges Löschen läuft).
+* **Gesperrt oder gelöscht:** `requireUser` lehnt alles ab (`tenant-blocked`); nur `/api/me` und `POST /api/tenant/restore` gehen noch. **Alles, was ohne Anmeldung läuft, muss mit `LIVE_TENANT` filtern**: Automatiken, Abfrage der Zuschauer, `claimJob`, Worker-Server, Feed, Einbettung, Meldeseite. Laufende Worker-Aufträge gehen zurück in die Warteschlange (`parkJobs`), ihr Ergebnis wird verworfen.
+* **Benutzung:** `loadUser` schreibt höchstens stündlich `lastActiveAt` und hebt dabei eine Warnung auf. `User.lastLoginAt` genügt nicht, weil eine Sitzung 30 Tage gilt. Bei der Migration erhielten bestehende Gemeinden den Zeitpunkt der Migration.
+* **Inaktivität:** Die Frist beginnt erst, wenn die Warnung bei mindestens einem aktiven Administrator vom Mailserver angenommen wurde. Ohne `inactivityWarnedAt` wird nie gelöscht. Beide Löschdaten werden beim Löschen bzw. Warnen festgeschrieben und stehen in der E-Mail.
+* **Endgültig löschen:** `purgeStartedAt` wird mit der vollen Bedingung in einem `UPDATE` gesetzt (kein Wettlauf mit einer Anmeldung oder Wiederherstellung), danach löscht `purgeTenantData` in Portionen und setzt nach einem Abbruch fort. Tabellen mit `onDelete: Restrict` werden vor dem Tenant gelöscht, der Rest fällt per Cascade weg.
+* **Neue Tabelle?** `tenantLifecycle.test.ts` füllt jede Tabelle einer Gemeinde, löscht sie und vergleicht die ganze Datenbank mit dem Stand davor. Fehlt die neue Tabelle in `fullTenant()`, schlägt der Test fehl.
+
+## Betreiber (/operator)
+
+* Einzige Stelle, die über Gemeinden hinweg arbeitet: `routes/operator.ts`, Oberfläche in `pages/operator/`. Antworten enthalten nur ausdrücklich gewählte Verwaltungsfelder und Anzahlen, nie Inhalte oder Geheimnisse.
+* Anmeldung in `lib/operatorSession.ts`: Wer Betreiber ist, steht nur in `OPERATOR_EMAIL`. Link per E-Mail, Schlüssel hinter `#` (nicht in Protokollen), als Hash in `OperatorLoginToken`, einmal und 15 Minuten gültig, eingelöst erst per Klick. Sitzung: eigenes Cookie `kt_operator` (12 Stunden, `SameSite=Strict`, nur für `/api/operator`) mit eigenem Zweck im JWT; bei jeder Anfrage wird die Adresse gegen die `.env` geprüft.
+* Der Router ist vor `loadUser` eingehängt, damit die Verwaltung nicht als Benutzung der eigenen Gemeinde zählt.
+* `OperatorSetting` (ohne `tenantId`): `lifecycle` (Fristen, `services/operatorSettings.ts`) und `mail.<key>` (angepasste Vorlagen).
+* E-Mails: `services/mailTemplates.ts` enthält Standardtexte, Platzhalter und den gemeinsamen Rahmen. Vorlagen sind reiner Text, alles wird erst nach dem Einsetzen für HTML entschärft; der Link wird immer angehängt. Neue E-Mail → Eintrag in `DEFINITIONS`, verschicken mit `composeMail()`.
+
 ## Login & Benutzer
 
 0. OAuth-App-Zugangsdaten (Client ID/Secret) gibt es nur einmal pro Anbieter in der `.env` (`PCO_*`, `GOOGLE_*`, `services/oauthApps.ts`). Login: `/auth/pco/login` erkennt die Gemeinde am Planning-Center-Konto und legt neue Gemeinden an; der Login-Link `/login/<slug>` prüft zusätzlich die Zugehörigkeit. Jedes Token merkt sich die `clientId` der ausstellenden App; früher pro Gemeinde gespeicherte Apps (Tabelle `OAuthApp`) dienen bei Planning Center und Google nur noch zum Erneuern alter Tokens. Ausnahme ChurchTools, siehe unten.
@@ -78,6 +97,7 @@ Ressourcen sparen: Der Worker lädt **nur die Audiospur** und **nur den gewählt
 
 * **Trennung der Gemeinden:** Jede Abfrage filtert nach dem Tenant der Sitzung; fremde IDs ergeben 404.
 * **Sitzung:** signiertes JWT im Cookie `kt_session` (HttpOnly, SameSite=Lax, Secure bei https). Der Benutzer wird bei jeder Anfrage neu geladen: Deaktivieren oder Löschen wirkt sofort.
+* **Betreiber:** eigene Anmeldung und eigenes Cookie, siehe [Betreiber](#betreiber-operator).
 * **CSRF:** schreibende Aufrufe unter `/api` und `/auth` nur mit eigener `Origin` bzw. `Sec-Fetch-Site: same-origin` (ausser Worker-API mit Token).
 * **Header:** Content-Security-Policy (App: Skripte nur von hier und vom YouTube-Player; Meldeseite und Rechtliches ohne JavaScript; Einbettung nur mit dem eigenen Skript per Hash), HSTS in Produktion, `nosniff`, `X-Frame-Options`, `Permissions-Policy`.
 * **Abrufe fremder Adressen** (Produktseiten, Bilder, Feeds, Thumbnails) nur über `lib/safeFetch.ts`: keine internen/privaten Ziele (geprüft beim Verbindungsaufbau, auch nach Weiterleitungen), Grössen- und Zeitlimit. FTP-Server dürfen in Produktion nicht im internen Netz liegen. Das Planning-Center-Token geht nur an `api.planningcenteronline.com`. Die eingegebene ChurchTools-Adresse läuft über `safeRequest()` (gleicher Schutz, folgt keinen Weiterleitungen); das Token geht nur an die Adresse der Gemeinde.
@@ -85,6 +105,10 @@ Ressourcen sparen: Der Worker lädt **nur die Audiospur** und **nur den gewählt
 * **Fehlermeldungen:** Datenbank- und Programmfehler gehen nur ins Server-Log, der Browser erhält eine allgemeine Meldung.
 * **Geheimnisse:** OAuth-Tokens, FTP-Passwörter und Passwortmanager-Einträge AES-256-GCM-verschlüsselt (`ENCRYPTION_KEY`); in Produktion müssen `SESSION_SECRET` und `ENCRYPTION_KEY` mind. 32 zufällige Zeichen haben.
 * **Uploads:** nur erlaubte Dateitypen (PDF/Bilder) und Grössen; Auslieferung mit dem gespeicherten Typ und `nosniff`.
+
+## Tests
+
+`npm test`. Die Tests zum Lebenszyklus brauchen den Datenbank-Container (`docker compose up -d db`) und legen darin selbst die Datenbank `kahal_test` an; die Entwicklungs-Datenbank bleibt unberührt. Läuft die Datenbank nicht, werden sie übersprungen. Mit `TEST_DATABASE_URL` (Name muss auf `_test` enden) laufen sie gegen eine andere Datenbank und werden nie übersprungen.
 
 ## Erweiterungspunkte
 

@@ -3,6 +3,7 @@ import { prisma } from '../db.js';
 import { detectImageType, parseMultipart } from '../lib/multipart.js';
 import { createLimiter } from '../lib/rateLimit.js';
 import { createDefectReport } from '../services/material.js';
+import { LIVE_TENANT } from '../services/tenantState.js';
 
 /**
  * Öffentliche Meldeseite für Defekte: /melden/<token> (Gerät als Text beschreiben) und /melden/<token>/<artikel> (direkt, z.B. per QR-Code).
@@ -28,7 +29,7 @@ const PAGE_CSP = "default-src 'none'; style-src 'unsafe-inline'; img-src 'self';
 async function tenantForToken(token: string) {
   if (!/^[A-Za-z0-9_-]{10,40}$/.test(token)) return null;
   const row = await prisma.toolSetting.findFirst({
-    where: { tool: 'material', data: { path: '$.reportToken', equals: token } },
+    where: { tool: 'material', data: { path: '$.reportToken', equals: token }, tenant: LIVE_TENANT },
     include: { tenant: { select: { id: true, name: true, avatarUrl: true } } },
   });
   const data = row?.data as { reportToken?: string; reportEnabled?: boolean } | undefined;

@@ -5,7 +5,8 @@ import { Brand } from '../components/Brand';
 import { CopyField } from '../components/CopyField';
 import { Alert, Avatar, Button, Field, Spinner } from '../components/ui';
 import { api, useAction, useApi } from '../lib/api';
-import type { Me } from '../lib/types';
+import { fmtDate } from '../lib/format';
+import type { Me, TenantBlocked } from '../lib/types';
 
 interface Provider {
   key: string;
@@ -296,11 +297,66 @@ function GenericLogin() {
   );
 }
 
+const logoutFrom = (me: Me) => async () => {
+  await api.post('/auth/logout');
+  window.location.href = `/login/${me.tenant.slug}`;
+};
+
+/** Gemeinde gelöscht (ein Administrator kann sie wiederherstellen) oder vom Betreiber gesperrt */
+export function BlockedPage({ me, blocked, reload }: { me: Me; blocked: TenantBlocked; reload: () => Promise<void> }) {
+  const action = useAction();
+  const { name } = me.tenant;
+  return (
+    <AuthShell>
+      {blocked.status === 'purging' ? (
+        <>
+          <h1>{name} wird gelöscht</h1>
+          <p className="lead">Alle Daten werden gerade endgültig gelöscht.</p>
+        </>
+      ) : blocked.suspended ? (
+        <>
+          <h1>{name} ist gesperrt</h1>
+          <p className="lead">
+            Der Betreiber von kahal.tools hat die Gemeinde gesperrt. Bitte wende dich an ihn, die Kontaktangaben stehen im{' '}
+            <a href="/impressum">Impressum</a>.
+          </p>
+          {blocked.reason && <p>Grund: {blocked.reason}</p>}
+        </>
+      ) : (
+        <>
+          <h1>{name} wurde gelöscht</h1>
+          <p className="lead">
+            {blocked.deletedBy} hat die Gemeinde am {fmtDate(blocked.deletedAt, false)} gelöscht. Bis am <b>{fmtDate(blocked.purgeAt)}</b> kann sie ein Administrator wiederherstellen. Danach werden
+            alle Daten endgültig gelöscht.
+          </p>
+        </>
+      )}
+      <Alert>{action.error}</Alert>
+      <div className="row">
+        {blocked.canRestore && (
+          <Button
+            variant="primary"
+            busy={action.busy}
+            onClick={() =>
+              void action.run(async () => {
+                await api.post('/api/tenant/restore');
+                await reload();
+              })
+            }
+          >
+            Gemeinde wiederherstellen
+          </Button>
+        )}
+        <Button variant="ghost" onClick={logoutFrom(me)}>
+          Abmelden
+        </Button>
+      </div>
+    </AuthShell>
+  );
+}
+
 export function PendingPage({ me }: { me: Me }) {
-  const logout = async () => {
-    await api.post('/auth/logout');
-    window.location.href = `/login/${me.tenant.slug}`;
-  };
+  const logout = logoutFrom(me);
   return (
     <AuthShell>
       <h1>Hallo {me.user.name.split(' ')[0]}</h1>

@@ -10,6 +10,7 @@ import { buildStreamDraft, createStream } from './livestreams.js';
 import { failedMessage, notifyError, responsibleUser, type AutoLogEntry, type AutoRunResult } from './automation.js';
 import { linkedEntries } from './planLinks.js';
 import { planningClientFor } from './planning.js';
+import { isTenantLive, LIVE_TENANT } from './tenantState.js';
 
 /**
  * Livestreams automatisch aus den kommenden Plänen erstellen.
@@ -138,6 +139,11 @@ async function runOnce(tenantId: string, opts: { dryRun?: boolean; manual?: bool
           entry.action = 'planned';
           continue;
         }
+        // Während des Laufs gesperrt oder gelöscht: nichts mehr anlegen
+        if (!(await isTenantLive(tenantId))) {
+          result.log.pop();
+          break;
+        }
         const { broadcast, client, warning } = await createStream(
           tenantId,
           {
@@ -192,7 +198,7 @@ async function runOnce(tenantId: string, opts: { dryRun?: boolean; manual?: bool
 
 /** Vom Scheduler aufgerufen: alle Gemeinden, deren tägliche Zeit erreicht ist und die heute noch nicht gelaufen sind */
 export async function dueAutoLivestreams() {
-  const rows = await prisma.toolSetting.findMany({ where: { tool: 'livestream' }, include: { tenant: { select: { timeZone: true } } } });
+  const rows = await prisma.toolSetting.findMany({ where: { tool: 'livestream', tenant: LIVE_TENANT }, include: { tenant: { select: { timeZone: true } } } });
   const now = new Date();
   for (const row of rows) {
     const auto = (row.data as { auto?: { enabled?: boolean; time?: string } } | null)?.auto;

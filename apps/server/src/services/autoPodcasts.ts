@@ -3,6 +3,7 @@ import { HttpError } from '../lib/http.js';
 import type { PlanningEventDetail } from '../providers/planning/types.js';
 import type { Broadcast } from '../providers/streaming/types.js';
 import { getSettings } from '../settings.js';
+import { isTenantLive, LIVE_TENANT } from './tenantState.js';
 import { failedMessage, notifyError, responsibleUser, saveRun, type AutoLogEntry, type AutoRunResult } from './automation.js';
 import { requirePodcastHost, requireStreaming } from './integrations.js';
 import { linkedEntries } from './planLinks.js';
@@ -154,6 +155,11 @@ async function runOnce(tenantId: string, opts: { dryRun?: boolean; manual?: bool
           entry.action = 'planned';
           continue;
         }
+        // Während des Laufs gesperrt oder gelöscht: nichts mehr anlegen
+        if (!(await isTenantLive(tenantId))) {
+          result.log.pop();
+          break;
+        }
         await createPodcast(
           tenantId,
           {
@@ -203,7 +209,7 @@ const lastCheck = new Map<string, number>();
 
 /** Vom Scheduler aufgerufen: alle Gemeinden mit eingeschalteter Automatik höchstens alle 30 Minuten prüfen */
 export async function dueAutoPodcasts() {
-  const rows = await prisma.toolSetting.findMany({ where: { tool: 'podcast' }, select: { tenantId: true, data: true } });
+  const rows = await prisma.toolSetting.findMany({ where: { tool: 'podcast', tenant: LIVE_TENANT }, select: { tenantId: true, data: true } });
   for (const row of rows) {
     const auto = (row.data as { auto?: { enabled?: boolean } } | null)?.auto;
     if (!auto?.enabled || running.has(row.tenantId)) continue;

@@ -3,6 +3,8 @@ import { dueAutoLivestreams } from './autoLivestreams.js';
 import { dueAutoPodcasts } from './autoPodcasts.js';
 import { streamingFor } from './integrations.js';
 import { recoverStaleJobs } from './jobs.js';
+import { processLifecycle } from './tenantLifecycle.js';
+import { LIVE_TENANT } from './tenantState.js';
 import { manageWorkerServer } from './workerServer.js';
 
 /**
@@ -12,6 +14,7 @@ import { manageWorkerServer } from './workerServer.js';
  * - Während laufender Livestreams die Zuschauerzahlen abfragen (Spitzenwert der gleichzeitigen Zuschauer
  *   ist bei YouTube nur während des Streams abrufbar und wird deshalb hier mitgeschrieben)
  * - Täglich zur eingestellten Zeit Livestreams aus den kommenden Plänen erstellen (falls eingeschaltet)
+ * - Inaktive Gemeinden warnen, gelöschte und trotz Warnung inaktive nach Ablauf der Frist endgültig löschen
  * - Alle 30 Minuten Podcasts aus geschnittenen / markierten Livestreams erstellen (falls eingeschaltet)
  */
 const POLL_INTERVAL_MS = 2 * 60_000;
@@ -29,6 +32,7 @@ export function startScheduler() {
     void run('livestreams', pollLivestreams);
     void run('auto-livestreams', dueAutoLivestreams);
     void run('auto-podcasts', dueAutoPodcasts);
+    void run('gemeinden', () => processLifecycle());
   };
   setTimeout(tick, 10_000);
   setInterval(tick, POLL_INTERVAL_MS);
@@ -38,6 +42,7 @@ export async function pollLivestreams() {
   const now = Date.now();
   const streams = await prisma.livestream.findMany({
     where: {
+      tenant: LIVE_TENANT,
       scheduledStart: { gte: new Date(now - 8 * 3600_000), lte: new Date(now + 30 * 60_000) },
       OR: [{ status: null }, { status: { not: 'completed' } }],
     },

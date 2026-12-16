@@ -263,18 +263,19 @@ GOOGLE_CLIENT_SECRET=...
 LEGAL_NAME=...                     # Betreiber für die Datenschutzerklärung (/datenschutz)
 LEGAL_ADDRESS=Strasse 1 | 3600 Thun | Schweiz
 LEGAL_EMAIL=...
+OPERATOR_EMAIL=...                 # deine Adresse, für die Verwaltung unter /operator
 ENABLE_MOCK_PLANNING=false
 RUN_SCHEDULER=true
 # Optional: OPENSTACK_* / WORKER_SERVER_* – Worker-Server nur bei Bedarf starten, siehe 6.4
-# Optional: SMTP_* / MAIL_FROM – Einladungs-E-Mails, siehe unten
+# SMTP_* / MAIL_FROM – E-Mail-Versand (Einladungen, Anmeldung des Betreibers, Warnungen), siehe unten
 ```
 
 Zufallswerte erzeugen (auf dem Server): `openssl rand -base64 48`
 Sonderzeichen im DB-Passwort müssen in der `DATABASE_URL` URL-kodiert werden (z.B. `@` → `%40`).
 
-#### E-Mail-Versand (Einladungen)
+#### E-Mail-Versand
 
-Damit eingeladene Personen automatisch eine E-Mail mit dem Login-Link bekommen, braucht kahal.tools ein Postfach zum Versenden. Ohne diese Angaben funktioniert alles wie bisher: Nach dem Einladen wird der Login-Link zum Kopieren angezeigt.
+Damit eingeladene Personen automatisch eine E-Mail mit dem Login-Link bekommen, braucht kahal.tools ein Postfach zum Versenden. Ohne diese Angaben wird der Login-Link nach dem Einladen zum Kopieren angezeigt. Der Versand braucht es ausserdem für die Anmeldung des Betreibers und für die Warnung an inaktive Gemeinden: **Ohne E-Mail-Versand wird keine inaktive Gemeinde gelöscht.**
 
 1. Manager → **Mail** → bei deiner Domain eine Adresse anlegen, z.B. `noreply@deine-domain.ch`, und ein Passwort setzen.
 2. In der `.env` eintragen:
@@ -297,6 +298,34 @@ MAIL_FROM="kahal.tools <noreply@deine-domain.ch>"
 * Den Empfängern sagen, sie sollen die Mail als „Kein Junk“ markieren.
 
 Lokal fängt Mailpit alle E-Mails ab: `docker compose up -d mail`, in der `.env` `SMTP_HOST=localhost`, `SMTP_PORT=1025`, `SMTP_SECURE=false`, Posteingang unter <http://localhost:8025>.
+
+#### Verwaltung für den Betreiber (/operator)
+
+Unter `https://tools.deine-domain.ch/operator` verwaltest du als Betreiber alle Gemeinden. Der Zugang ist von den Konten der Gemeinden getrennt.
+
+1. In der `.env` `OPERATOR_EMAIL` auf deine Adresse setzen (mehrere mit Komma trennen) und die Site neu starten. Leer = Bereich ausgeschaltet.
+2. `/operator` öffnen, Adresse eingeben. Der Link in der E-Mail gilt 15 Minuten und einmal, die Anmeldung danach 12 Stunden.
+3. Kommt keine E-Mail an, den Link per SSH im Ordner der Site erzeugen: `npm run operator:link`
+
+Wer das Postfach von `OPERATOR_EMAIL` lesen kann, kommt in die Verwaltung. Dafür eine Adresse mit Zwei-Faktor-Schutz nehmen. Wird sie aus der `.env` entfernt, endet der Zugang mit dem Neustart.
+
+* **Gemeinden:** ansehen, sperren, löschen, wiederherstellen. Sichtbar sind Verwaltungsdaten und die Anzahl der Einträge, keine Inhalte (Passwörter, Wiki, Meldungen).
+* **Benutzer:** freischalten, sperren, entfernen, zum Administrator machen (z.B. wenn eine Gemeinde keinen mehr hat). Ein aktiver Administrator bleibt immer übrig.
+* **Fristen:** siehe Tabelle. Änderungen gelten ab jetzt; bereits gelöschte oder gewarnte Gemeinden behalten das Datum aus ihrer E-Mail.
+* **E-Mail-Vorlagen:** Texte aller E-Mails mit Platzhaltern, Vorschau und Testversand an dich. Nur der Anmelde-Link des Betreibers ist fest, damit du dich nicht aussperrst.
+
+| Frist | Standard | Ablauf |
+| --- | --- | --- |
+| Wiederherstellen | 30 Tage | Löscht ein Administrator die Gemeinde (Einstellungen → Gemeinde) oder du, ist sie sofort gesperrt. Bis zum Ablauf kann sie ein Administrator wiederherstellen, danach werden alle Daten gelöscht. |
+| Inaktivität | 3 Monate | Hat so lange niemand kahal.tools benutzt, geht eine Warnung an alle Administratoren der Gemeinde. |
+| Löschung nach der Warnung | 30 Tage | Meldet sich vorher jemand an, ist die Löschung abgewendet. Sonst werden alle Daten gelöscht, **ohne** weitere Frist zum Wiederherstellen. |
+
+Gut zu wissen:
+
+* Bestehende Gemeinden gelten ab dem Einspielen dieses Updates als frisch benutzt. Die ersten Warnungen kommen also frühestens nach Ablauf der Inaktivitätsfrist.
+* „Verschickt“ heisst, dass der Mailserver die Warnung angenommen hat. Kommt sie später als unzustellbar zurück, merkt kahal.tools das nicht. Unzustellbare E-Mails landen im Postfach des Absenders (`MAIL_FROM`): dort gelegentlich nachsehen. Gewarnte Gemeinden stehen unter **Gemeinden → Inaktiv**.
+* Gewarnt und gelöscht wird vom Zeitplan (`RUN_SCHEDULER=true`).
+* Nicht gelöscht werden Podcast-Dateien auf dem Speicherplatz der Gemeinde und Videos auf YouTube; darauf weist die Oberfläche hin. Auch Datenbank-Sicherungen von Infomaniak enthalten gelöschte Daten, bis sie überschrieben sind. **Nach dem Einspielen einer alten Sicherung** sind inzwischen gelöschte Gemeinden wieder da.
 
 ### 5.5 Build- und Startbefehl
 
@@ -520,4 +549,6 @@ Server und Worker immer zusammen aktualisieren: Neue Auftragsarten (z.B. feed.xm
 | Worker-Fehler bei YouTube nach längerer Zeit | `yt-dlp` ist veraltet → Worker neu starten (aktualisiert sich beim Start) oder `docker compose build --no-cache && docker compose up -d`. |
 | „Datei konnte auf dem Server nicht gelöscht werden“ | FTP-Benutzer braucht Löschrechte im Podcast-Verzeichnis. |
 | Gleichzeitige Zuschauer fehlen | Nur für Streams verfügbar, die über kahal.tools erstellt wurden, und nur, wenn der Server während des Streams lief. Alternativ in den Einstellungen auf „Aufrufe“ umstellen. |
+| `/operator`: Es kommt keine E-Mail | Steht die Adresse genau so in `OPERATOR_EMAIL`, und wurde der Server neu gestartet? Die Seite sagt bewusst nicht, ob die Adresse stimmt. Fehler beim Versand stehen im Server-Log. Notfalls `npm run operator:link`. |
+| Gemeinde versehentlich gelöscht | Als Administrator der Gemeinde anmelden → **Gemeinde wiederherstellen**, oder der Betreiber unter `/operator`. Nach Ablauf der Frist hilft nur noch eine Datenbank-Sicherung. |
 | `ENCRYPTION_KEY` verloren/geändert | Gespeicherte Zugangsdaten sind unlesbar: YouTube neu verbinden, FTP-Passwort neu eingeben, alle Benutzer neu anmelden. |

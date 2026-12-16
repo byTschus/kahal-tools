@@ -4,6 +4,8 @@ import { prisma } from '../db.js';
 import { HttpError } from '../lib/http.js';
 import { readSession } from '../lib/session.js';
 import { can, effectivePermissions, type ActionKey, type PermissionMap, type ToolKey } from '../permissions.js';
+import { touchTenant } from '../services/tenantLifecycle.js';
+import { isLive } from '../services/tenantState.js';
 
 export type SessionUser = User & { tenant: Tenant; groups: (GroupMember & { group: Group })[] };
 
@@ -27,6 +29,9 @@ export async function loadUser(req: Request, _res: Response, next: NextFunction)
     if (user) {
       req.user = user;
       req.perms = effectivePermissions(user);
+      if (user.status !== 'disabled') {
+        await touchTenant(user.tenant).catch((err) => console.warn('Benutzung nicht festgehalten:', err instanceof Error ? err.message : err));
+      }
     }
   }
   next();
@@ -34,6 +39,7 @@ export async function loadUser(req: Request, _res: Response, next: NextFunction)
 
 export function requireUser(req: Request, _res: Response, next: NextFunction) {
   if (!req.user) throw new HttpError(401, 'Nicht angemeldet', 'unauthenticated');
+  if (!isLive(req.user.tenant)) throw new HttpError(403, req.user.tenant.deletedAt ? 'Diese Gemeinde wurde gelöscht' : 'Diese Gemeinde ist gesperrt', 'tenant-blocked');
   if (req.user.status !== 'active') throw new HttpError(403, 'Zugang noch nicht freigeschaltet', 'pending');
   next();
 }

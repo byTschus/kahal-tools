@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { prisma } from '../db.js';
 import { notFound } from '../lib/http.js';
 import { durationOf, matchingStreamUrl } from '../services/podcasts.js';
+import { LIVE_TENANT } from '../services/tenantState.js';
 import { getSettings } from '../settings.js';
 
 /**
@@ -107,7 +108,7 @@ const SCRIPT = `
 const SCRIPT_HASH = `sha256-${createHash('sha256').update(SCRIPT).digest('base64')}`;
 
 embedRouter.get('/embed/:slug/podcast', async (req, res) => {
-  const tenant = await prisma.tenant.findUnique({ where: { slug: String(req.params.slug) } });
+  const tenant = await prisma.tenant.findUnique({ where: { slug: String(req.params.slug), ...LIVE_TENANT } });
   if (!tenant) throw notFound('Gemeinde');
 
   const theme = ['light', 'dark', 'auto'].includes(String(req.query.theme)) ? String(req.query.theme) : 'auto';

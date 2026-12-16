@@ -24,6 +24,25 @@ model Tenant {
   createdAt        DateTime @default(now())
   updatedAt        DateTime @updatedAt
 
+  /// Letzte Benutzung durch eine angemeldete Person (nicht nur Anmeldungen: eine Sitzung gilt 30 Tage).
+  /// Bestehende Gemeinden erhalten bei der Migration den Zeitpunkt der Migration.
+  lastActiveAt        DateTime  @default(now())
+  /// Vom Betreiber gesperrt
+  suspendedAt         DateTime?
+  suspendReason       String?   @db.VarChar(500)
+  /// Zum Löschen vorgemerkt; bis purgeAt wiederherstellbar
+  deletedAt           DateTime?
+  deletedBy           String?   @db.VarChar(190)
+  purgeAt             DateTime?
+  /// Warnung wegen Inaktivität: nur gesetzt, wenn sie wirklich verschickt wurde. Ohne sie wird nicht gelöscht.
+  inactivityWarnedAt  DateTime?
+  inactivityPurgeAt   DateTime?
+  /// Letzter Versuch, die Warnung zu verschicken, und warum er gescheitert ist
+  inactivityTriedAt   DateTime?
+  inactivityError     String?   @db.VarChar(500)
+  /// Endgültiges Löschen hat begonnen (kein Zurück mehr; wird nach einem Abbruch fortgesetzt)
+  purgeStartedAt      DateTime?
+
   users              User[]
   groups             Group[]
   integrations       Integration[]
@@ -637,4 +656,19 @@ model WikiPageArticle {
 
   @@id([pageId, articleId])
   @@index([articleId])
+}
+
+/// Einstellungen des Betreibers für die ganze Anwendung (Fristen, E-Mail-Vorlagen). Gehört zu keiner Gemeinde.
+model OperatorSetting {
+  key       String   @id @db.VarChar(100)
+  data      Json
+  updatedAt DateTime @updatedAt
+}
+
+/// Einmal gültige Anmelde-Links des Betreibers (gespeichert wird nur der Hash)
+model OperatorLoginToken {
+  tokenHash String   @id @db.VarChar(64)
+  email     String   @db.VarChar(190)
+  expiresAt DateTime
+  createdAt DateTime @default(now())
 }

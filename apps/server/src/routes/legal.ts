@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { config } from '../config.js';
+import { getLifecycleSettings, type LifecycleSettings } from '../services/operatorSettings.js';
 
 /**
  * Öffentliche rechtliche Seiten für die ganze Anwendung: /datenschutz (Alias /privacy) und /impressum (Alias /imprint).
@@ -61,6 +62,8 @@ ${content}
 </html>`;
 }
 
+const days = (n: number) => (n === 1 ? '1 Tag' : `${n} Tage`);
+
 /** Name, Adresse und E-Mail des Betreibers als HTML (oder Hinweis, dass die Angaben fehlen) */
 function operatorBlock() {
   const { name, address, email } = config.legal;
@@ -95,7 +98,8 @@ ${operatorBlock()}
   );
 }
 
-function page() {
+/** Fristen kommen aus den Einstellungen des Betreibers, damit die Erklärung immer stimmt */
+function page({ restoreDays, inactiveMonths, warnDays }: LifecycleSettings) {
   const { email } = config.legal;
   const operator = operatorBlock();
   const contact = email ? `<a href="mailto:${esc(email)}">${esc(email)}</a>` : 'den oben genannten Betreiber';
@@ -134,6 +138,7 @@ ${operator}
   <li>Name, E-Mail-Adresse, Profilbild und die Personen-ID aus dem Planungstool (Planning Center oder ChurchTools)</li>
   <li>Name, ID bzw. ChurchTools-Adresse, Zeitzone und Logo der Organisation (Gemeinde) aus dem Planungstool</li>
   <li>Rolle, Rechte und Gruppen in kahal.tools, Zeitpunkt der letzten Anmeldung</li>
+  <li>Zeitpunkt, zu dem die Gemeinde kahal.tools zuletzt benutzt hat</li>
   <li>Zugangs-Tokens für das Planungstool (verschlüsselt gespeichert)</li>
   <li>Bei ChurchTools zusätzlich die Zugangsdaten des OAuth-Clients der Gemeinde (verschlüsselt gespeichert)</li>
 </ul>
@@ -141,6 +146,9 @@ ${operator}
 
 <h3>Einladungen</h3>
 <p>Lädt ein Administrator eine Person ein, werden deren Name und E-Mail-Adresse gespeichert und ihr eine E-Mail mit dem Login-Link geschickt.</p>
+
+<h3>E-Mails zum Konto der Gemeinde</h3>
+<p>Wird eine Gemeinde gelöscht oder lange nicht benutzt, erhalten ihre Administratoren eine E-Mail dazu (siehe <a href="#dauer">Abschnitt 8</a>).</p>
 
 <h3>Planungsdaten</h3>
 <p>Pläne bzw. Events, Ablauf-Elemente, Notizen und Einteilungen (Namen und Positionen bzw. Dienste) werden bei Bedarf direkt aus dem Planungstool abgerufen, um Vorschläge für Livestreams und Podcasts zu erstellen. Gespeichert werden davon nur die ID und der Titel des verknüpften Plans sowie die Texte, die du daraus übernimmst (z.B. Titel, Beschreibung, Name des Predigers).</p>
@@ -193,6 +201,7 @@ ${operator}
 <h2 id="cookies">6. Cookies und lokale Speicherung</h2>
 <ul>
   <li><code>kt_session</code>: hält dich angemeldet (30 Tage, technisch notwendig).</li>
+  <li><code>kt_operator</code>: hält den Betreiber in seiner Verwaltung angemeldet (12 Stunden, nur beim Betreiber).</li>
   <li><code>kt_oauth</code>: schützt die Anmeldung beim Planungstool bzw. die Verbindung mit YouTube (15 Minuten, technisch notwendig).</li>
 </ul>
 <p>Weitere Daten werden nicht im Browser gespeichert, und es werden keine Cookies von Drittanbietern gesetzt.</p>
@@ -212,19 +221,22 @@ ${operator}
   <li>Konto- und Gemeindedaten bleiben gespeichert, solange die Gemeinde kahal.tools nutzt. Entfernt ein Administrator eine Person, wird ihr Konto gelöscht.</li>
   <li>Livestream-, Podcast-, Besucher-, Material-, Wiki- und Passwortdaten (inkl. Quittungen, Defektmeldungen, früheren Fassungen und Protokoll) bleiben, bis die Gemeinde sie löscht. Löscht eine Gemeinde einen Livestream, wird er auch auf YouTube gelöscht.</li>
   <li>Zugangs-Tokens werden beim Trennen der Verbindung bzw. beim Widerruf gelöscht oder ungültig.</li>
-  <li>Beendet eine Gemeinde die Nutzung, werden ihre Daten auf Anfrage innert 30 Tagen gelöscht. Inhalte auf YouTube und auf dem Speicherplatz der Gemeinde bleiben dort, bis die Gemeinde sie selbst entfernt.</li>
+  <li><b>Gemeinde löschen:</b> Ein Administrator kann die Gemeinde jederzeit unter Einstellungen → Gemeinde löschen. Sie ist sofort gesperrt und kann noch ${days(restoreDays)} wiederhergestellt werden. Danach werden alle ihre Daten endgültig vom Server gelöscht.</li>
+  <li><b>Inaktive Gemeinden:</b> Benutzt ${inactiveMonths === 1 ? 'einen Monat' : `${inactiveMonths} Monate`} lang niemand aus der Gemeinde kahal.tools, erhalten ihre Administratoren eine Warnung per E-Mail. Meldet sich danach ${days(warnDays)} lang niemand an, werden alle Daten der Gemeinde endgültig vom Server gelöscht.</li>
+  <li>In Sicherungskopien des Hosting-Anbieters können gelöschte Daten noch enthalten sein, bis diese Kopien überschrieben werden.</li>
+  <li>Inhalte auf YouTube und auf dem Speicherplatz der Gemeinde bleiben dort, bis die Gemeinde sie selbst entfernt.</li>
 </ul>
 
 <h2 id="sicherheit">9. Sicherheit</h2>
-<p>Die Verbindung ist durchgehend per HTTPS verschlüsselt. Zugangs-Tokens und Passwörter für Drittdienste werden verschlüsselt in der Datenbank abgelegt. Der Zugriff innerhalb einer Gemeinde ist über Rollen und Rechte geregelt; Gemeinden sehen nur ihre eigenen Daten.</p>
+<p>Die Verbindung ist durchgehend per HTTPS verschlüsselt. Zugangs-Tokens und Passwörter für Drittdienste werden verschlüsselt in der Datenbank abgelegt. Der Zugriff innerhalb einer Gemeinde ist über Rollen und Rechte geregelt; Gemeinden sehen nur ihre eigenen Daten. Der Betreiber sieht in seiner Verwaltung Name, Status und letzte Benutzung der Gemeinden, ihre Benutzer (Name, E-Mail-Adresse, Rolle, letzte Anmeldung) und die Anzahl der Einträge, aber nicht deren Inhalte.</p>
 
 <h2 id="rechte">10. Deine Rechte</h2>
 <p>Du kannst Auskunft über deine Daten verlangen sowie deren Berichtigung, Löschung, Herausgabe oder die Einschränkung der Bearbeitung. Wende dich dafür an ${contact} oder an einen Administrator deiner Gemeinde. Du hast zudem das Recht, dich beim Eidgenössischen Datenschutz- und Öffentlichkeitsbeauftragten (<a href="https://www.edoeb.admin.ch" rel="noopener">EDÖB</a>) oder, im EU-Raum, bei der zuständigen Aufsichtsbehörde zu beschweren.</p>
 <p>Wird diese Erklärung geändert, gilt die hier veröffentlichte Fassung.</p>`);
 }
 
-legalRouter.get(['/datenschutz', '/privacy'], (_req, res) => {
-  res.type('html').send(page());
+legalRouter.get(['/datenschutz', '/privacy'], async (_req, res) => {
+  res.type('html').send(page(await getLifecycleSettings()));
 });
 
 legalRouter.get(['/impressum', '/imprint'], (_req, res) => {

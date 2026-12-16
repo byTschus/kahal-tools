@@ -2,9 +2,29 @@ export type ToolKey = 'livestream' | 'podcast' | 'visitors' | 'material' | 'wiki
 export type ActionKey = 'view' | 'create' | 'edit' | 'delete' | 'settings' | 'notify';
 export type PermissionMap = Partial<Record<ToolKey, ActionKey[]>>;
 
+export interface TenantBlocked {
+  status: 'suspended' | 'deleted' | 'purging';
+  deletedAt: string | null;
+  deletedBy: string | null;
+  purgeAt: string | null;
+  suspended: boolean;
+  reason: string | null;
+  canRestore: boolean;
+}
+
 export interface Me {
   user: { id: string; name: string; email: string | null; avatarUrl: string | null; isAdmin: boolean; status: string };
-  tenant: { id: string; name: string; slug: string; provider: string; providerLabel: string; sourceLabel: string; timeZone: string };
+  tenant: {
+    id: string;
+    name: string;
+    slug: string;
+    provider: string;
+    providerLabel: string;
+    sourceLabel: string;
+    timeZone: string;
+    /** Gemeinde gelöscht oder vom Betreiber gesperrt */
+    blocked: TenantBlocked | null;
+  };
   permissions: PermissionMap;
   /** actions = Aktionen, die es bei diesem Tool gibt */
   tools: { key: ToolKey; label: string; actions: ActionKey[] }[];

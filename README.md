@@ -8,6 +8,7 @@ Webtool, das technische Aufgaben in der Gemeinde vereinfacht – verknüpft mit 
 | 🎙️ **Podcast** | Aus einem vergangenen Stream einen Podcast erstellen: Ausschnitt im Video-Player wählen, Angaben automatisch aus dem Plan, Verarbeitung (Download, Schnitt, MP3, Upload per FTP) im Hintergrund auf einem günstigen Cloud-Server. RSS-Feed für Apple/Spotify inklusive. |
 | 👥 **Besucherzähler** | Besucher pro Ort und Event erfassen, Livestream-Zuschauer automatisch von YouTube übernehmen, Statistik und Excel-Export. |
 | ⚙️ **Einstellungen** | Benutzer & Gruppen mit Rechten pro Tool, Einladungen aus dem Planungstool, alle Tool-Einstellungen. |
+| 🛠️ **Betreiber** | Verwaltung unter `/operator`: Gemeinden und Benutzer, Fristen zum Löschen, E-Mail-Vorlagen. |
 
 **Anmeldung:** mit dem Login von Planning Center oder ChurchTools. Die Gemeinde wird automatisch erkannt; die erste Person einer Gemeinde wird Administrator. Weitere Personen werden eingeladen oder stellen beim ersten Login eine Zugangsanfrage.
 Die Zugangsdaten für Planning Center und Google/YouTube hinterlegt der Betreiber einmal für alle; eine Gemeinde mit ChurchTools trägt ihren eigenen OAuth-Client im Webinterface ein. Jede Gemeinde erhält einen eigenen Login-Link.

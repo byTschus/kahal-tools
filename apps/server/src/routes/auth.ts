@@ -12,6 +12,7 @@ import { baseUrlOf, CHURCHTOOLS, probeChurchTools } from '../providers/planning/
 import { normalizeHost } from '../providers/planning/churchtoolsMap.js';
 import { MOCK_PEOPLE } from '../providers/planning/mock.js';
 import { planningAppFor, redirectUriFor, saveTenantApp, type OAuthAppCreds } from '../services/oauthApps.js';
+import { isLive } from '../services/tenantState.js';
 
 export const authRouter = Router();
 
@@ -237,6 +238,10 @@ export async function loginUser(providerKey: string, identity: PlanningIdentity,
     return created.users[0];
   }
 
+  // Gelöscht oder gesperrt: Bekannte Personen dürfen sich anmelden (ein Administrator kann wiederherstellen), neue nicht
+  if (tenant.purgeStartedAt) throw new HttpError(403, `„${tenant.name}“ wird gerade endgültig gelöscht. Bitte in ein paar Minuten erneut versuchen.`);
+  const live = isLive(tenant);
+
   await prisma.tenant.update({
     where: { id: tenant.id },
     data: { name: identity.org.name ?? tenant.name, timeZone: identity.org.timeZone ?? tenant.timeZone, avatarUrl: identity.org.avatarUrl ?? tenant.avatarUrl },
@@ -248,9 +253,10 @@ export async function loginUser(providerKey: string, identity: PlanningIdentity,
   if (existing) {
     return prisma.user.update({
       where: { id: existing.id },
-      data: { ...profile, status: existing.status === 'invited' ? 'active' : existing.status },
+      data: { ...profile, status: live && existing.status === 'invited' ? 'active' : existing.status },
     });
   }
+  if (!live) throw new HttpError(403, `„${tenant.name}“ ist bei kahal.tools ${tenant.deletedAt ? 'gelöscht. Ein Administrator kann die Gemeinde noch wiederherstellen' : 'gesperrt'}.`);
   // Gemeinde ohne aktiven Admin (z.B. alle gelöscht) -> neuer Benutzer wird Admin
   const hasAdmin = await prisma.user.count({ where: { tenantId: tenant.id, isAdmin: true, status: 'active' } });
   return prisma.user.create({
