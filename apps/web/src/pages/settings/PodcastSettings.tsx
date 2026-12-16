@@ -63,7 +63,7 @@ export function PodcastSettings() {
                 value={s.form.imageTemplate}
                 onChange={(v) => s.set('imageTemplate', v)}
                 sample={sample}
-                hint="z.B. {{series.artwork}} für das Serienbild aus Planning Center. Leer = Feed-Bild."
+                hint="z.B. {{series.artwork}} für das Serienbild (nur mit Planning Center). Leer = Feed-Bild."
               />
               <Field label="Vorausgewähltes Bild beim Erstellen" hint="Beim Erstellen lässt sich das Bild jederzeit umstellen. Fehlt das gewählte Bild, wird das andere genommen.">
                 <Tabs

@@ -3,7 +3,7 @@ import { prisma } from '../db.js';
 import { decryptJson, encryptJson } from '../lib/crypto.js';
 import { HttpError } from '../lib/http.js';
 import { appForClientId } from './oauthApps.js';
-import { getPlanningProvider, type PlanningClient, type PlanningEventDetail, type PlanningTokens } from '../providers/planning/index.js';
+import { getPlanningProvider, type PlanningClient, type PlanningEventDetail, type PlanningProvider, type PlanningTokens } from '../providers/planning/index.js';
 
 /**
  * Liefert einen API-Client für das Planungstool im Namen des Benutzers.
@@ -13,12 +13,37 @@ export async function planningClientFor(user: User & { tenant: { planningProvide
   const provider = getPlanningProvider(user.tenant.planningProvider);
   let tokens = decryptJson<PlanningTokens>(user.planningAuth);
   if (!tokens) throw new HttpError(401, 'Bitte neu anmelden, um auf das Planungstool zuzugreifen', 'reauth');
-  if (tokens.expiresAt && tokens.expiresAt < Date.now() + 30_000) {
+  if (isExpired(tokens)) tokens = await renewTokens(user, provider);
+  return provider.createClient(tokens, () => storedTokens(user.id));
+}
+
+const isExpired = (tokens: PlanningTokens) => Boolean(tokens.expiresAt && tokens.expiresAt < Date.now() + 30_000);
+
+async function storedTokens(userId: string) {
+  const row = await prisma.user.findUnique({ where: { id: userId }, select: { planningAuth: true } });
+  return decryptJson<PlanningTokens>(row?.planningAuth);
+}
+
+const renewing = new Map<string, Promise<PlanningTokens>>();
+
+/**
+ * Tokens erneuern, pro Person nur einmal gleichzeitig: Das Refresh-Token gilt nur für eine Erneuerung,
+ * eine Seite löst aber oft mehrere Abfragen zugleich aus.
+ */
+function renewTokens(user: Pick<User, 'id' | 'tenantId'>, provider: PlanningProvider): Promise<PlanningTokens> {
+  const pending = renewing.get(user.id);
+  if (pending) return pending;
+  const run = (async () => {
+    const tokens = await storedTokens(user.id);
+    if (!tokens) throw new HttpError(401, 'Bitte neu anmelden, um auf das Planungstool zuzugreifen', 'reauth');
+    if (!isExpired(tokens)) return tokens;
     const app = provider.requiresApp ? await appForClientId(user.tenantId, provider.key, tokens.clientId) : null;
-    tokens = await provider.refresh(tokens, app);
-    await prisma.user.update({ where: { id: user.id }, data: { planningAuth: encryptJson(tokens) } });
-  }
-  return provider.createClient(tokens);
+    const renewed = await provider.refresh(tokens, app);
+    await prisma.user.update({ where: { id: user.id }, data: { planningAuth: encryptJson(renewed) } });
+    return renewed;
+  })().finally(() => renewing.delete(user.id));
+  renewing.set(user.id, run);
+  return run;
 }
 
 export interface StartTimeSettings {

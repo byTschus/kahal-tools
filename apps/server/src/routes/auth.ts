@@ -1,20 +1,30 @@
 import { Router } from 'express';
+import { z } from 'zod';
 import { config } from '../config.js';
 import { prisma } from '../db.js';
-import { encryptJson } from '../lib/crypto.js';
+import { codeChallenge, decryptJson, encryptJson, randomToken } from '../lib/crypto.js';
 import { HttpError } from '../lib/http.js';
+import { rateLimit } from '../lib/rateLimit.js';
 import { clearSession, consumeOAuthState, createOAuthState, setSession } from '../lib/session.js';
 import { slugify } from '../lib/template.js';
 import { getPlanningProvider, listPlanningProviders, type PlanningIdentity, type PlanningTokens } from '../providers/planning/index.js';
+import { baseUrlOf, CHURCHTOOLS, probeChurchTools } from '../providers/planning/churchtools.js';
+import { normalizeHost } from '../providers/planning/churchtoolsMap.js';
 import { MOCK_PEOPLE } from '../providers/planning/mock.js';
-import { redirectUriFor, resolveApp } from '../services/oauthApps.js';
+import { planningAppFor, redirectUriFor, saveTenantApp, type OAuthAppCreds } from '../services/oauthApps.js';
 
 export const authRouter = Router();
 
 /**
- * Login mit der gemeinsamen OAuth-App aus der .env (PCO_CLIENT_ID / PCO_CLIENT_SECRET):
+ * Planning Center: Login mit der gemeinsamen OAuth-App aus der .env (PCO_CLIENT_ID / PCO_CLIENT_SECRET):
  * 1. /auth/pco/login                -> Gemeinde wird am Planning-Center-Konto erkannt; neue Gemeinden werden angelegt
  * 2. /auth/pco/login?tenant=<slug>  -> Login-Link einer Gemeinde (prüft zusätzlich, dass das Konto dazugehört)
+ *
+ * ChurchTools: Jede Gemeinde hat ihre eigene Adresse und ihren eigenen OAuth-Client:
+ * 1. POST /auth/churchtools/lookup  -> Gibt es die Gemeinde zu dieser Adresse schon?
+ * 2. ja:   /auth/churchtools/login?tenant=<slug>
+ *    nein: POST /auth/churchtools/setup (Adresse, Client-ID, Secret) -> Anmeldung bei ChurchTools. Die Gemeinde
+ *          entsteht und die Zugangsdaten werden erst gespeichert, wenn diese Anmeldung gelungen ist.
  */
 
 authRouter.get('/auth/providers', (_req, res) => {
@@ -31,11 +41,72 @@ authRouter.get('/auth/tenant/:slug', async (req, res) => {
     slug: tenant.slug,
     avatarUrl: tenant.avatarUrl,
     provider: { key: provider.key, label: provider.label },
-    ready: !provider.requiresApp || Boolean(resolveApp(provider.key)),
+    ready: !provider.requiresApp || Boolean(await planningAppFor(provider, tenant)),
+    /** Adresse des Planungstools, falls jede Gemeinde ihre eigene hat */
+    address: provider.appPerTenant ? tenant.externalOrgId : undefined,
   });
 });
 
 const loginPage = (slug?: string) => (slug ? `/login/${encodeURIComponent(slug)}` : '/login');
+
+// Beide Aufrufe verbinden sich mit einer frei wählbaren Adresse: enger begrenzen als die übrige Anmeldung
+const churchToolsLimit = rateLimit({ max: 20, windowMs: 5 * 60_000, message: 'Zu viele Versuche. Bitte in ein paar Minuten erneut versuchen.' });
+
+const findChurchToolsTenant = (host: string) =>
+  prisma.tenant.findUnique({ where: { planningProvider_externalOrgId: { planningProvider: CHURCHTOOLS, externalOrgId: host } } });
+
+/** Adresse eines ChurchTools nachschlagen: bestehende Gemeinde oder Angaben für die Einrichtung */
+authRouter.post('/auth/churchtools/lookup', churchToolsLimit, async (req, res) => {
+  const { address } = z.object({ address: z.string().max(500) }).parse(req.body);
+  const provider = getPlanningProvider(CHURCHTOOLS);
+  let host = normalizeHost(address);
+  let name: string | undefined;
+  let tenant = host ? await findChurchToolsTenant(host) : null;
+  if (!tenant) {
+    const instance = await probeChurchTools(address);
+    host = instance.host;
+    name = instance.name;
+    tenant = await findChurchToolsTenant(host);
+  }
+  res.json({
+    address: host,
+    name: tenant?.name ?? name ?? host,
+    /** Kürzel der Gemeinde, falls sie eingerichtet ist und Zugangsdaten hat */
+    slug: tenant && (await planningAppFor(provider, tenant)) ? tenant.slug : null,
+    redirectUri: redirectUriFor(CHURCHTOOLS),
+  });
+});
+
+interface SetupState {
+  host: string;
+  clientId: string;
+  clientSecret: string;
+}
+
+/** ChurchTools einer Gemeinde einrichten: prüft die Adresse und startet die Anmeldung mit den neuen Zugangsdaten */
+authRouter.post('/auth/churchtools/setup', churchToolsLimit, async (req, res) => {
+  const body = z
+    .object({ address: z.string().max(500), clientId: z.string().trim().min(1).max(500), clientSecret: z.string().trim().min(1).max(500) })
+    .parse(req.body);
+  const provider = getPlanningProvider(CHURCHTOOLS);
+  const { host } = await probeChurchTools(body.address);
+  const setup: SetupState = { host, clientId: body.clientId, clientSecret: body.clientSecret };
+  const verifier = randomToken(48);
+  // Das Cookie ist nur signiert: Secret und PKCE-Schlüssel darin verschlüsseln
+  const state = await createOAuthState(res, { purpose: 'login', provider: provider.key, pkce: encryptJson(verifier), setup: encryptJson(setup) });
+  res.json({ url: provider.getAuthorizeUrl(state, redirectUriFor(provider.key), { ...setup, baseUrl: baseUrlOf(host) }, codeChallenge(verifier)) });
+});
+
+/** Zugangsdaten einer bestehenden Gemeinde darf nur ein Administrator ersetzen (oder jemand, wenn es keinen mehr gibt) */
+async function assertMaySetUp(host: string, externalPersonId: string) {
+  const tenant = await findChurchToolsTenant(host);
+  if (!tenant) return;
+  const users = await prisma.user.findMany({ where: { tenantId: tenant.id }, select: { externalPersonId: true, isAdmin: true, status: true } });
+  const admins = users.filter((u) => u.isAdmin && u.status === 'active');
+  const known = users.some((u) => u.externalPersonId === externalPersonId);
+  if (admins.some((u) => u.externalPersonId === externalPersonId) || (!admins.length && !known)) return;
+  throw new HttpError(403, `„${tenant.name}“ ist bereits eingerichtet. Die ChurchTools-Zugangsdaten kann nur ein Administrator der Gemeinde ersetzen.`);
+}
 
 authRouter.get('/auth/:provider/login', async (req, res) => {
   const provider = getPlanningProvider(String(req.params.provider));
@@ -45,13 +116,27 @@ authRouter.get('/auth/:provider/login', async (req, res) => {
     res.redirect(`/login?error=${encodeURIComponent('Gemeinde nicht gefunden')}`);
     return;
   }
-  const app = provider.requiresApp ? resolveApp(provider.key) : null;
+  if (tenant && tenant.planningProvider !== provider.key) {
+    res.redirect(loginPage(slug));
+    return;
+  }
+  // ChurchTools ohne Gemeinde: zuerst die Adresse angeben
+  if (provider.appPerTenant && !tenant) {
+    res.redirect(`/login?${provider.key}=`);
+    return;
+  }
+  const app = await planningAppFor(provider, tenant);
+  if (provider.appPerTenant && !app) {
+    res.redirect(`/login?${provider.key}=${encodeURIComponent(tenant!.externalOrgId)}`);
+    return;
+  }
   if (provider.requiresApp && !app) {
     res.redirect(`${loginPage(slug)}?error=${encodeURIComponent(`Für ${provider.label} sind auf dem Server noch keine Zugangsdaten hinterlegt. Bitte den Betreiber von kahal.tools kontaktieren.`)}`);
     return;
   }
-  const state = await createOAuthState(res, { purpose: 'login', provider: provider.key, ...(slug ? { tenant: slug } : {}) });
-  res.redirect(provider.getAuthorizeUrl(state, redirectUriFor(provider.key), app));
+  const verifier = randomToken(48);
+  const state = await createOAuthState(res, { purpose: 'login', provider: provider.key, pkce: encryptJson(verifier), ...(slug ? { tenant: slug } : {}) });
+  res.redirect(provider.getAuthorizeUrl(state, redirectUriFor(provider.key), app, codeChallenge(verifier)));
 });
 
 // Auswahlseite für den Demo-Login (nur lokal)
@@ -72,25 +157,29 @@ authRouter.get('/auth/mock/choose', (req, res) => {
 
 authRouter.get('/auth/:provider/callback', async (req, res) => {
   let back = '/login';
-  const fail = (msg: string) => res.redirect(`${back}?error=${encodeURIComponent(msg)}`);
+  const fail = (msg: string) => res.redirect(`${back}${back.includes('?') ? '&' : '?'}error=${encodeURIComponent(msg)}`);
   try {
     const state = await consumeOAuthState(req, res, req.query.state);
+    const setup = decryptJson<SetupState>(state.setup);
     if (state.tenant) back = loginPage(state.tenant);
+    else if (setup) back = `/login?${CHURCHTOOLS}=${encodeURIComponent(setup.host)}&setup=1`;
     if (req.query.error) return fail(String(req.query.error_description ?? req.query.error));
     const provider = getPlanningProvider(String(req.params.provider));
     if (state.purpose !== 'login' || state.provider !== provider.key) return fail('Ungültiger Login-Status');
 
     const tenant = state.tenant ? await prisma.tenant.findUnique({ where: { slug: state.tenant } }) : null;
-    const app = provider.requiresApp ? resolveApp(provider.key) : null;
+    const app: OAuthAppCreds | null = setup ? { clientId: setup.clientId, clientSecret: setup.clientSecret, baseUrl: baseUrlOf(setup.host) } : await planningAppFor(provider, tenant);
     if (provider.requiresApp && !app) return fail('Zugangsdaten fehlen');
 
-    const tokens = await provider.exchangeCode(String(req.query.code ?? ''), redirectUriFor(provider.key), app);
+    const tokens = await provider.exchangeCode(String(req.query.code ?? ''), redirectUriFor(provider.key), app, decryptJson<string>(state.pkce) ?? undefined);
     const identity = await provider.createClient(tokens).getIdentity();
 
     if (tenant && tenant.externalOrgId !== identity.org.externalId) {
       return fail(identity.org.name ? `Dieses ${provider.label}-Konto gehört zu „${identity.org.name}“, nicht zu „${tenant.name}“.` : `Dieses ${provider.label}-Konto gehört nicht zu „${tenant.name}“.`);
     }
+    if (setup) await assertMaySetUp(setup.host, identity.person.externalId);
     const user = await loginUser(provider.key, identity, tokens);
+    if (setup && app) await saveTenantApp(user.tenantId, provider.key, app);
     await setSession(res, { uid: user.id, tid: user.tenantId });
     res.redirect(user.status === 'active' ? '/' : '/pending');
   } catch (err) {

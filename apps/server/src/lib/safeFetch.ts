@@ -71,14 +71,64 @@ export interface SafeResponse {
   truncated: boolean;
 }
 
-function request(url: URL, headers: Record<string, string>, timeoutMs: number) {
+function request(url: URL, headers: Record<string, string>, timeoutMs: number, method = 'GET', body?: string) {
   return new Promise<http.IncomingMessage>((resolve, reject) => {
     const mod = url.protocol === 'https:' ? https : http;
-    const req = mod.request(url, { method: 'GET', headers: { 'Accept-Encoding': 'gzip, deflate, br', ...headers }, lookup: safeLookup, timeout: timeoutMs }, resolve);
+    const req = mod.request(url, { method, headers: { 'Accept-Encoding': 'gzip, deflate, br', ...headers }, lookup: safeLookup, timeout: timeoutMs }, resolve);
     req.on('timeout', () => req.destroy(Object.assign(new Error('Zeitüberschreitung'), { code: 'ETIMEDOUT' })));
     req.on('error', reject);
-    req.end();
+    req.end(body);
   });
+}
+
+/** Adresse prüfen: nur http/https, keine Zugangsdaten, keine privaten IP-Adressen (Namen prüft safeLookup beim Verbinden) */
+function assertAllowedUrl(url: URL) {
+  if (!/^https?:$/.test(url.protocol)) throw new HttpError(400, 'Nur http- und https-Adressen sind möglich');
+  if (url.username || url.password) throw new HttpError(400, 'Adressen mit Zugangsdaten sind nicht erlaubt');
+  // IP-Adressen direkt prüfen (ohne DNS-Auflösung wird lookup nicht aufgerufen)
+  const host = url.hostname.replace(/^\[|\]$/g, '');
+  if (isIP(host) && isPrivateAddress(host)) throw new HttpError(400, BLOCKED);
+}
+
+/** Verbindungsfehler in eine verständliche Meldung umwandeln */
+function connectionError(err: unknown, what: string) {
+  const code = (err as { code?: string }).code;
+  if (code === 'EBLOCKED') return new HttpError(400, BLOCKED);
+  if (code === 'ENOTFOUND' || code === 'EAI_AGAIN') return new HttpError(400, 'Die Adresse wurde nicht gefunden');
+  return new HttpError(502, `${what} konnte nicht geladen werden (${err instanceof Error ? err.message : err})`);
+}
+
+export interface SafeRequestOptions {
+  method?: 'GET' | 'POST';
+  headers?: Record<string, string>;
+  body?: string;
+  maxBytes: number;
+  what: string;
+  timeoutMs?: number;
+}
+
+export interface SafeRawResponse {
+  status: number;
+  headers: http.IncomingHttpHeaders;
+  data: Buffer;
+  truncated: boolean;
+}
+
+/**
+ * Einzelner Aufruf (z.B. einer API unter einer vom Benutzer eingegebenen Adresse) mit demselben Schutz wie safeFetch.
+ * Weiterleitungen werden bewusst NICHT verfolgt, damit Zugangsdaten nie an einen anderen Server gehen;
+ * der Aufrufer wertet den Status selbst aus.
+ */
+export async function safeRequest(input: string | URL, opts: SafeRequestOptions): Promise<SafeRawResponse> {
+  const url = new URL(String(input));
+  assertAllowedUrl(url);
+  try {
+    const headers = { ...opts.headers, ...(opts.body !== undefined ? { 'Content-Length': String(Buffer.byteLength(opts.body)) } : {}) };
+    const res = await request(url, headers, opts.timeoutMs ?? 15_000, opts.method, opts.body);
+    return { status: res.statusCode ?? 0, headers: res.headers, ...(await readBody(res, opts.maxBytes)) };
+  } catch (err) {
+    throw connectionError(err, opts.what);
+  }
 }
 
 /** Antwort (ggf. entpackt) lesen, höchstens maxBytes */
@@ -120,19 +170,12 @@ export async function safeFetch(input: string | URL, opts: { headers?: Record<st
     throw new HttpError(400, 'Ungültige Adresse');
   }
   for (let hop = 0; hop < 5; hop++) {
-    if (!/^https?:$/.test(url.protocol)) throw new HttpError(400, 'Nur http- und https-Adressen sind möglich');
-    if (url.username || url.password) throw new HttpError(400, 'Adressen mit Zugangsdaten sind nicht erlaubt');
-    // IP-Adressen direkt prüfen (ohne DNS-Auflösung wird lookup nicht aufgerufen)
-    const host = url.hostname.replace(/^\[|\]$/g, '');
-    if (isIP(host) && isPrivateAddress(host)) throw new HttpError(400, BLOCKED);
+    assertAllowedUrl(url);
     let res: http.IncomingMessage;
     try {
       res = await request(url, opts.headers ?? {}, opts.timeoutMs ?? 15_000);
     } catch (err) {
-      const code = (err as { code?: string }).code;
-      if (code === 'EBLOCKED') throw new HttpError(400, BLOCKED);
-      if (code === 'ENOTFOUND' || code === 'EAI_AGAIN') throw new HttpError(400, 'Die Adresse wurde nicht gefunden');
-      throw new HttpError(502, `${opts.what} konnte nicht geladen werden (${err instanceof Error ? err.message : err})`);
+      throw connectionError(err, opts.what);
     }
     const status = res.statusCode ?? 0;
     if (status >= 300 && status < 400 && res.headers.location) {

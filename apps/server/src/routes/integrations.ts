@@ -7,6 +7,7 @@ import { decryptJson, encryptJson } from '../lib/crypto.js';
 import { HttpError } from '../lib/http.js';
 import { assertPublicHost } from '../lib/safeFetch.js';
 import { consumeOAuthState, createOAuthState } from '../lib/session.js';
+import { CHURCHTOOLS } from '../providers/planning/churchtools.js';
 import { getPodcastHost, listPodcastHosts, type HostConfig } from '../providers/podcastHost/index.js';
 import { getStreamingProvider, listStreamingProviders } from '../providers/streaming/index.js';
 import { getIntegration, requireStreaming } from '../services/integrations.js';
@@ -144,5 +145,10 @@ integrationsRouter.delete('/api/integrations/podcastHost', requirePerm('podcast'
 // ----- Login-Link der Gemeinde -----
 
 integrationsRouter.get('/api/oauth-apps', requireUser, async (req, res) => {
-  res.json({ loginUrl: `${config.appUrl}/login/${req.user!.tenant.slug}` });
+  const { slug, planningProvider, externalOrgId } = req.user!.tenant;
+  res.json({
+    loginUrl: `${config.appUrl}/login/${slug}`,
+    // ChurchTools: eigene Adresse der Gemeinde (Zugangsdaten werden nie zurückgegeben)
+    address: planningProvider === CHURCHTOOLS ? externalOrgId : null,
+  });
 });

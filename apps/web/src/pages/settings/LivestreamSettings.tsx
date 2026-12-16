@@ -97,7 +97,7 @@ export function LivestreamSettings() {
               value={s.form.thumbnailTemplate}
               onChange={(v) => s.set('thumbnailTemplate', v)}
               sample={sample}
-              hint="z.B. {{series.artwork}} für das Serienbild aus Planning Center. Beim Erstellen kann auch ein eigenes Bild hochgeladen werden."
+              hint="z.B. {{series.artwork}} für das Serienbild (nur mit Planning Center). Beim Erstellen kann auch ein eigenes Bild hochgeladen werden."
             />
             <div className="grid grid-2">
               <Field

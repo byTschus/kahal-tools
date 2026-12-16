@@ -22,6 +22,11 @@ export function decryptJson<T = unknown>(payload: string | null | undefined): T 
   return JSON.parse(plain.toString('utf8')) as T;
 }
 
+/** PKCE (S256): Prüfwert zum geheimen code_verifier */
+export function codeChallenge(verifier: string): string {
+  return createHash('sha256').update(verifier).digest('base64url');
+}
+
 export function randomToken(bytes = 24): string {
   return randomBytes(bytes).toString('base64url');
 }

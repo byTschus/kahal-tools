@@ -4,7 +4,7 @@ export type PermissionMap = Partial<Record<ToolKey, ActionKey[]>>;
 
 export interface Me {
   user: { id: string; name: string; email: string | null; avatarUrl: string | null; isAdmin: boolean; status: string };
-  tenant: { id: string; name: string; slug: string; provider: string; timeZone: string };
+  tenant: { id: string; name: string; slug: string; provider: string; providerLabel: string; sourceLabel: string; timeZone: string };
   permissions: PermissionMap;
   /** actions = Aktionen, die es bei diesem Tool gibt */
   tools: { key: ToolKey; label: string; actions: ActionKey[] }[];

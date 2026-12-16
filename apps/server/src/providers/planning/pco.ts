@@ -46,6 +46,7 @@ function requireApp(app: OAuthAppCreds | null): OAuthAppCreds {
 export const pcoProvider: PlanningProvider = {
   key: 'pco',
   label: 'Planning Center',
+  sourceLabel: 'Service Types',
   requiresApp: true,
 
   getAuthorizeUrl(state, redirectUri, app) {

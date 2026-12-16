@@ -1,16 +1,16 @@
 # kahal.tools
 
-Webtool, das technische Aufgaben in der Gemeinde vereinfacht – verknüpft mit dem Planungstool (zu Beginn **Planning Center**).
+Webtool, das technische Aufgaben in der Gemeinde vereinfacht – verknüpft mit dem Planungstool (**Planning Center** oder **ChurchTools**).
 
 | Tool | Was es macht |
 | --- | --- |
-| 📡 **Livestream** | YouTube-Livestreams aus einem PCO-Plan erstellen. Titel/Beschreibung per Vorlage mit PCO-Variablen, Startzeit aus einem Plan-Item. Bestehende Streams ansehen, bearbeiten, löschen. |
+| 📡 **Livestream** | YouTube-Livestreams aus einem Plan erstellen. Titel/Beschreibung per Vorlage mit Variablen aus dem Planungstool, Startzeit aus einem Plan-Item. Bestehende Streams ansehen, bearbeiten, löschen. |
 | 🎙️ **Podcast** | Aus einem vergangenen Stream einen Podcast erstellen: Ausschnitt im Video-Player wählen, Angaben automatisch aus dem Plan, Verarbeitung (Download, Schnitt, MP3, Upload per FTP) im Hintergrund auf einem günstigen Cloud-Server. RSS-Feed für Apple/Spotify inklusive. |
 | 👥 **Besucherzähler** | Besucher pro Ort und Event erfassen, Livestream-Zuschauer automatisch von YouTube übernehmen, Statistik und Excel-Export. |
-| ⚙️ **Einstellungen** | Benutzer & Gruppen mit Rechten pro Tool, Einladungen aus PCO, alle Tool-Einstellungen. |
+| ⚙️ **Einstellungen** | Benutzer & Gruppen mit Rechten pro Tool, Einladungen aus dem Planungstool, alle Tool-Einstellungen. |
 
-**Anmeldung:** mit dem Planning-Center-Login. Die Gemeinde wird automatisch erkannt; die erste Person einer Gemeinde wird Administrator. Weitere Personen werden eingeladen oder stellen beim ersten Login eine Zugangsanfrage.
-Jede Gemeinde hinterlegt ihre eigenen Planning-Center- und Google/YouTube-Zugangsdaten (Client ID / Secret) direkt im Webinterface und erhält einen eigenen Login-Link.
+**Anmeldung:** mit dem Login von Planning Center oder ChurchTools. Die Gemeinde wird automatisch erkannt; die erste Person einer Gemeinde wird Administrator. Weitere Personen werden eingeladen oder stellen beim ersten Login eine Zugangsanfrage.
+Die Zugangsdaten für Planning Center und Google/YouTube hinterlegt der Betreiber einmal für alle; eine Gemeinde mit ChurchTools trägt ihren eigenen OAuth-Client im Webinterface ein. Jede Gemeinde erhält einen eigenen Login-Link.
 
 👉 **Einrichtung Schritt für Schritt: [docs/SETUP.md](docs/SETUP.md)**
 👉 Aufbau & Erweiterung: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)

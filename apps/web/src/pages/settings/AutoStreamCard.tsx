@@ -1,6 +1,7 @@
 import { TemplateField, type useSamplePlan } from '../../components/TemplateField';
 import { Card, Checkbox, Field, Tabs } from '../../components/ui';
 import { useApi } from '../../lib/api';
+import { useMe } from '../../lib/auth';
 import { AutomationControls } from './AutomationControls';
 
 export interface AutoStreamSettings {
@@ -32,6 +33,7 @@ export function AutoStreamCard<T extends FormWithAuto>({
   onSaved: (settings: T) => void;
   sample: ReturnType<typeof useSamplePlan>;
 }) {
+  const { me } = useMe();
   const { data: sources } = useApi<{ id: string; name: string }[]>('/api/planning/sources');
   const auto = form.auto;
   const set = (patch: Partial<AutoStreamSettings>) => onChange({ ...auto, ...patch });
@@ -56,7 +58,7 @@ export function AutoStreamCard<T extends FormWithAuto>({
           </Field>
         </div>
         {sources && sources.length > 1 && (
-          <Field label="Service Types" hint="Keiner ausgewählt = wie in den Planungs-Einstellungen">
+          <Field label={me.tenant.sourceLabel} hint="Keiner ausgewählt = wie in den Planungs-Einstellungen">
             <div className="row" style={{ flexWrap: 'wrap', gap: 16 }}>
               {sources.map((src) => (
                 <Checkbox key={src.id} checked={auto.sourceIds.includes(src.id)} onChange={(v) => toggleSource(src.id, v)} label={src.name} />

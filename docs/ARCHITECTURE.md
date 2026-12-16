@@ -7,7 +7,7 @@
                       ▼                                                              ▼
                    MySQL/MariaDB                                              FTP / Podcast-Hosting
                       ▲
-        Planning Center API · YouTube Data API
+   Planning Center API · ChurchTools API (pro Gemeinde) · YouTube Data API
 ```
 
 ## Mandantenfähigkeit
@@ -18,13 +18,20 @@
 
 ## Login & Benutzer
 
-0. OAuth-App-Zugangsdaten (Client ID/Secret) gibt es nur einmal pro Anbieter in der `.env` (`PCO_*`, `GOOGLE_*`, `services/oauthApps.ts`). Login: `/auth/pco/login` erkennt die Gemeinde am Planning-Center-Konto und legt neue Gemeinden an; der Login-Link `/login/<slug>` prüft zusätzlich die Zugehörigkeit. Jedes Token merkt sich die `clientId` der ausstellenden App; früher pro Gemeinde gespeicherte Apps (Tabelle `OAuthApp`) dienen nur noch zum Erneuern alter Tokens.
+0. OAuth-App-Zugangsdaten (Client ID/Secret) gibt es nur einmal pro Anbieter in der `.env` (`PCO_*`, `GOOGLE_*`, `services/oauthApps.ts`). Login: `/auth/pco/login` erkennt die Gemeinde am Planning-Center-Konto und legt neue Gemeinden an; der Login-Link `/login/<slug>` prüft zusätzlich die Zugehörigkeit. Jedes Token merkt sich die `clientId` der ausstellenden App; früher pro Gemeinde gespeicherte Apps (Tabelle `OAuthApp`) dienen bei Planning Center und Google nur noch zum Erneuern alter Tokens. Ausnahme ChurchTools, siehe unten.
 1. „Mit Planning Center anmelden“ → OAuth → `/auth/pco/callback`
 2. Organisation + Person werden abgefragt (`/people/v2`, `/people/v2/me`)
 3. Neue Organisation → Tenant + Admin. Bekannte Organisation → eingeladene Person wird aktiv, unbekannte Person wird `pending` (Zugangsanfrage).
 4. Session: signiertes HttpOnly-Cookie (JWT). Zustandslos → mehrere Server-Instanzen möglich.
 
 Die PCO-Tokens jedes Benutzers werden gespeichert und automatisch erneuert. Abfragen an PCO laufen **im Namen des Benutzers** – jeder sieht nur, was er auch in PCO sehen darf.
+
+### ChurchTools
+
+* Jede Gemeinde hat eine eigene Instanz und einen eigenen OAuth-Client (`appPerTenant`). `Tenant.externalOrgId` ist der Rechnername (`gemeinde.church.tools`), Client-ID und verschlüsseltes Secret liegen in `OAuthApp`. `planningAppFor()` liefert die passende App samt Adresse.
+* Ablauf (`routes/auth.ts`): `POST /auth/churchtools/lookup` (Adresse → Gemeinde vorhanden?), dann `/auth/churchtools/login?tenant=<slug>` oder `POST /auth/churchtools/setup`. Bei der Einrichtung stehen die Zugangsdaten verschlüsselt im OAuth-State-Cookie; Gemeinde und `OAuthApp` entstehen erst nach gelungener Anmeldung. Für eine bestehende Gemeinde darf nur ein aktiver Administrator sie ersetzen (`assertMaySetUp`).
+* OAuth mit Scope `api` und PKCE; das Token gilt für die REST-API (ab ChurchTools 3.135). Das Refresh-Token ist nur einmal gültig und die Erneuerung macht das alte Access-Token sofort ungültig: `services/planning.ts` erneuert pro Person nur einmal gleichzeitig, der Client übernimmt bei einem 401 das inzwischen gespeicherte Token. Die Sperre gilt pro Prozess.
+* `providers/planning/churchtools.ts` (Anmeldung, Abrufe) und `churchtoolsMap.ts` (Umwandlung ohne Netzwerk, Tests in `churchtools.test.ts`). `transport.request` ist für Tests austauschbar.
 
 ## Rechte
 
@@ -66,7 +73,7 @@ Ressourcen sparen: Der Worker lädt **nur die Audiospur** und **nur den gewählt
 * **Sitzung:** signiertes JWT im Cookie `kt_session` (HttpOnly, SameSite=Lax, Secure bei https). Der Benutzer wird bei jeder Anfrage neu geladen: Deaktivieren oder Löschen wirkt sofort.
 * **CSRF:** schreibende Aufrufe unter `/api` und `/auth` nur mit eigener `Origin` bzw. `Sec-Fetch-Site: same-origin` (ausser Worker-API mit Token).
 * **Header:** Content-Security-Policy (App: Skripte nur von hier und vom YouTube-Player; Meldeseite und Rechtliches ohne JavaScript; Einbettung nur mit dem eigenen Skript per Hash), HSTS in Produktion, `nosniff`, `X-Frame-Options`, `Permissions-Policy`.
-* **Abrufe fremder Adressen** (Produktseiten, Bilder, Feeds, Thumbnails) nur über `lib/safeFetch.ts`: keine internen/privaten Ziele (geprüft beim Verbindungsaufbau, auch nach Weiterleitungen), Grössen- und Zeitlimit. FTP-Server dürfen in Produktion nicht im internen Netz liegen. Das Planning-Center-Token geht nur an `api.planningcenteronline.com`.
+* **Abrufe fremder Adressen** (Produktseiten, Bilder, Feeds, Thumbnails) nur über `lib/safeFetch.ts`: keine internen/privaten Ziele (geprüft beim Verbindungsaufbau, auch nach Weiterleitungen), Grössen- und Zeitlimit. FTP-Server dürfen in Produktion nicht im internen Netz liegen. Das Planning-Center-Token geht nur an `api.planningcenteronline.com`. Die eingegebene ChurchTools-Adresse läuft über `safeRequest()` (gleicher Schutz, folgt keinen Weiterleitungen); das Token geht nur an die Adresse der Gemeinde.
 * **Ratenlimits** (`lib/rateLimit.ts`, im Speicher pro Instanz): Login, öffentliche Seiten, API, Defektmeldungen, Passwort-Abrufe (60 pro 10 Minuten und Person).
 * **Fehlermeldungen:** Datenbank- und Programmfehler gehen nur ins Server-Log, der Browser erhält eine allgemeine Meldung.
 * **Geheimnisse:** OAuth-Tokens, FTP-Passwörter und Passwortmanager-Einträge AES-256-GCM-verschlüsselt (`ENCRYPTION_KEY`); in Produktion müssen `SESSION_SECRET` und `ENCRYPTION_KEY` mind. 32 zufällige Zeichen haben.
@@ -76,7 +83,7 @@ Ressourcen sparen: Der Worker lädt **nur die Audiospur** und **nur den gewählt
 
 | Was | Wo |
 | --- | --- |
-| Neues **Planungstool** (z.B. ChurchTools) | `apps/server/src/providers/planning/` – `PlanningProvider` + `PlanningClient` implementieren, in `index.ts` registrieren, Auth-Route funktioniert automatisch (`/auth/<key>/login`). |
+| Neues **Planungstool** (Beispiele: `pco.ts`, `churchtools.ts`) | `apps/server/src/providers/planning/` – `PlanningProvider` + `PlanningClient` implementieren, in `index.ts` registrieren, Auth-Route funktioniert automatisch (`/auth/<key>/login`). Mit `appPerTenant` braucht es zusätzlich eine Einrichtung wie bei ChurchTools. |
 | Neue **Streaming-Plattform** (z.B. Vimeo) | `apps/server/src/providers/streaming/` – `StreamingProvider` implementieren und registrieren. |
 | Neues **Podcast-Hosting** (z.B. Podigee, S3) | Server: `apps/server/src/providers/podcastHost/` (Formularfelder werden automatisch im UI angezeigt). Worker: Upload-Funktion in `apps/worker/src/hosts.ts`. |
 | Neues **Tool** | `TOOLS` in `permissions.ts`, Einstellungs-Schema in `settings.ts`, Route in `src/routes/`, Seite in `apps/web/src/pages/` + Eintrag in `TOOL_META` (`Layout.tsx`). |
@@ -84,18 +91,18 @@ Ressourcen sparen: Der Worker lädt **nur die Audiospur** und **nur den gewählt
 
 ## Template-Variablen
 
-`apps/server/src/lib/template.ts` – Syntax `{{pfad | filter:"arg"}}`. Für PCO stehen u.a. zur Verfügung:
+`apps/server/src/lib/template.ts` – Syntax `{{pfad | filter:"arg"}}`. Zur Verfügung stehen u.a. (Planning Center; ChurchTools füllt dieselben Pfade, siehe [SETUP](SETUP.md#3b-churchtools-pro-gemeinde)):
 
 | Variable | Inhalt |
 | --- | --- |
 | `event.title`, `event.seriesTitle`, `event.serviceType`, `event.date` | Plan-Grunddaten |
-| `plan.*` | alle Rohfelder des PCO-Plans |
-| `series.title`, `series.artwork` | Serie inkl. Serienbild |
+| `plan.*` | alle Rohfelder des PCO-Plans (ChurchTools: `title`, `description`, `start`, `end`) |
+| `series.title`, `series.artwork` | Serie inkl. Serienbild (ChurchTools: leer) |
 | `people.<Position>` | Namen der eingeteilten Personen pro Position, z.B. `people.Pastor` oder `people["Worship Leader"]` |
-| `teams.<Team>` | Namen pro Team |
+| `teams.<Team>` | Namen pro Team (ChurchTools: Dienstgruppe) |
 | `items.<Item-Titel>.description` / `.notes.<Kategorie>` / `.startsAt` | Plan-Items |
-| `notes.<Kategorie>` | Plan-Notizen |
-| `times.service`, `times.rehearsal` | Zeiten |
+| `notes.<Kategorie>` | Plan-Notizen (ChurchTools: Notizen pro Dienstgruppe und `Beschreibung`) |
+| `times.service`, `times.rehearsal` | Zeiten (ChurchTools: keine Proben) |
 | `freitext` | Freitext beim Erstellen |
 
 Filter: `date:"EEEE, dd.MM.yyyy HH:mm"`, `time`, `default:"-"`, `first`, `join:" & "`, `upper`, `lower`, `trim`, `strip_html`, `truncate:100`, `replace:"a","b"`.

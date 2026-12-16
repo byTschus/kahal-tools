@@ -4,7 +4,7 @@ import { prisma } from './db.js';
 /** Einstellungen pro Tool inkl. Standardwerte. Neues Tool -> Schema hier ergänzen. */
 export const settingsSchemas = {
   planning: z.object({
-    /** Welche Service Types / Kalender berücksichtigt werden (leer = alle) */
+    /** Welche Service Types (Planning Center) bzw. Kalender (ChurchTools) berücksichtigt werden (leer = alle) */
     sourceIds: z.array(z.string()).default([]),
   }),
   livestream: z.object({
@@ -34,7 +34,7 @@ export const settingsSchemas = {
           .default('08:00'),
         /** So viele Tage im Voraus werden Streams erstellt */
         daysAhead: z.coerce.number().int().min(1).max(60).default(7),
-        /** Service Types (leer = wie in den Planungs-Einstellungen) */
+        /** Service Types bzw. Kalender (leer = wie in den Planungs-Einstellungen) */
         sourceIds: z.array(z.string()).default([]),
         /** Nur Pläne, die diese Bedingung erfüllen */
         condition: z

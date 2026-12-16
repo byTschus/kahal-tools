@@ -357,7 +357,7 @@ function InviteModal({
   const [query, setQuery] = useState('');
   const [debounced, setDebounced] = useState('');
   const [person, setPerson] = useState<Person | null>(null);
-  // E-Mail für die Einladung: aus dem Planungstool vorbelegt, sonst von Hand (z.B. ohne Zugriff auf PCO People)
+  // E-Mail für die Einladung: aus dem Planungstool vorbelegt, sonst von Hand (z.B. ohne Zugriff auf People in Planning Center)
   const [email, setEmail] = useState('');
   useEffect(() => setEmail(person?.email ?? ''), [person]);
   const emailOk = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());

@@ -5,6 +5,7 @@ Diese Anleitung beschreibt alles, was **von Hand** gemacht werden muss. Reihenfo
 1. [GitHub-Repository anlegen und Code hochladen](#1-github-repository)
 2. [Lokale Entwicklungsumgebung (VS Code + Docker)](#2-lokale-entwicklungsumgebung)
 3. [Planning Center: OAuth-App (einmal für alle Gemeinden)](#3-planning-center-oauth-app-einmal-für-alle-gemeinden)
+   * [ChurchTools (pro Gemeinde)](#3b-churchtools-pro-gemeinde)
 4. [Google / YouTube: API-Zugang (einmal für alle Gemeinden)](#4-google--youtube-api-einmal-für-alle-gemeinden)
 5. [Infomaniak: Node.js-Hosting + Datenbank](#5-infomaniak-nodejs-hosting)
 6. [Infomaniak Public Cloud: Podcast-Worker](#6-infomaniak-public-cloud-podcast-worker)
@@ -116,6 +117,51 @@ Benötigte Rechte (werden beim Login abgefragt): `people` (Person & Gemeinde erk
 ### Benötigte Rechte in Planning Center
 
 Wer kahal.tools benutzt, braucht in Planning Center **Zugriff auf Services** (Pläne, Teams, Items). Zugriff auf **People** ist nicht nötig. Ohne People-Zugriff gilt beim Einladen: Die Personensuche läuft über Services, E-Mail-Adressen sind dort nicht sichtbar und werden im Einladen-Dialog von Hand eingetragen.
+
+## 3b. ChurchTools (pro Gemeinde)
+
+Jede Gemeinde hat ihr eigenes ChurchTools. Deshalb gibt es hier keine gemeinsamen Zugangsdaten in der `.env`: Ein Administrator der Gemeinde legt in **seinem** ChurchTools einen OAuth-Client an und trägt ihn in kahal.tools ein. Der Betreiber muss nichts einrichten.
+
+**Voraussetzungen**
+
+* ChurchTools **3.135** oder neuer (Adresse über https erreichbar, auch eigene Domains).
+* Zugriff auf die **Systemeinstellungen** in ChurchTools.
+
+**Einrichten (einmal, dauert wenige Minuten)**
+
+1. kahal.tools öffnen → **Mit ChurchTools anmelden** → Adresse eingeben, z.B. `gemeinde.church.tools` → **Weiter**. Ist die Gemeinde noch nicht eingerichtet, erscheint das Formular mit der **Redirect-URI**.
+2. In ChurchTools **Systemeinstellungen → Login → OAuth-Client hinzufügen**: Name `kahal.tools`, Redirect-URI aus dem Formular kopieren (`https://tools.deine-domain.ch/auth/churchtools/callback`). ChurchTools nimmt genau eine Redirect-URI pro Client; sie muss exakt stimmen.
+3. **Client-Identifikator** und **Client-Secret** in kahal.tools eintragen. ChurchTools zeigt das Secret nur einmal, direkt nach dem Anlegen.
+4. **Speichern und bei ChurchTools anmelden**. Erst wenn diese Anmeldung gelingt, wird die Gemeinde angelegt und werden die Zugangsdaten (Secret verschlüsselt) gespeichert. Die anmeldende Person wird **Administrator**.
+
+Danach gilt wie bei Planning Center der **Login-Link der Gemeinde** (Einstellungen → Planungstool). Unter **Einstellungen → Planungstool** lassen sich die Kalender wählen, deren Events erscheinen.
+
+**Rechte in ChurchTools**
+
+* Alle, die kahal.tools benutzen: **„Über ChurchTools-Konto in Drittsystem einloggen“**.
+* Events, Dienste und Ablaufpläne sehen: kahal.tools zeigt genau das, was die Person in ChurchTools sehen darf. Fehlt das Recht auf Ablaufpläne oder Dienste, bleiben diese Variablen leer.
+* Personen zum Einladen suchen: Recht, Personen zu sehen.
+
+**Was wo landet**
+
+| ChurchTools | kahal.tools |
+| --- | --- |
+| Kalender | Quelle (bei Planning Center „Service Type“), `{{serviceType.name}}` |
+| Event: Name, Beschreibung, Beginn, Ende | `{{event.title}}`, `{{event.description}}`, `{{event.date}}`, `{{event.endDate}}` |
+| Dienst, z.B. „Predigt“ | `{{people.Predigt}}` |
+| Dienstgruppe, z.B. „Technik“ | `{{teams.Technik}}` |
+| Ablaufpunkt, z.B. „Livestream“ | `{{items.Livestream.startsAt}}`, `.description`, `.responsible`, `.notes.Technik` |
+| Notizen einer Dienstgruppe im Ablauf | `{{notes.Technik}}` |
+
+**Vorlagen anpassen:** Die Standardvorlagen verwenden `{{people.Pastor}}`. In **Einstellungen → Livestream** und **→ Podcast** durch den eigenen Dienst ersetzen, z.B. `{{people.Predigt}}`.
+
+Serien und Serienbilder gibt es in ChurchTools nicht; `{{event.seriesTitle}}`, `{{series.title}}` und `{{series.artwork}}` bleiben leer. Für Thumbnails ein eigenes Bild hochladen. Links vom Plan direkt nach ChurchTools gibt es ebenfalls nicht.
+
+**Zugangsdaten ersetzen** (neuer OAuth-Client): **Einstellungen → Planungstool → Zugangsdaten ersetzen**. Das kann nur ein Administrator der Gemeinde. Alle Personen melden sich danach einmal neu an, auch die Person, deren Zugang die Automatik verwendet.
+
+> Eine Gemeinde verwendet genau ein Planungstool. Ein Wechsel einer bestehenden Gemeinde von Planning Center zu ChurchTools ist nicht vorgesehen; eine Anmeldung mit ChurchTools legt eine neue Gemeinde an.
+
+---
 
 ## 4. Google / YouTube API (einmal für alle Gemeinden)
 
@@ -365,19 +411,19 @@ Ab jetzt: Podcast erstellen → Instanz startet (ca. 1 Minute) → Docker starte
 
 ## 7. Erste Schritte im Tool
 
-1. <https://tools.deine-domain.ch> öffnen → **Mit Planning Center anmelden** (siehe [Abschnitt 3](#3-planning-center-oauth-app-einmal-für-alle-gemeinden)). Du bist als erste Person deiner Gemeinde automatisch **Administrator**.
-2. **Einstellungen → Planungstool:** Login-Link der Gemeinde kopieren und weitergeben, Service Types auswählen.
+1. <https://tools.deine-domain.ch> öffnen → **Mit Planning Center anmelden** (siehe [Abschnitt 3](#3-planning-center-oauth-app-einmal-für-alle-gemeinden)) oder **Mit ChurchTools anmelden** (siehe [Abschnitt 3b](#3b-churchtools-pro-gemeinde)). Du bist als erste Person deiner Gemeinde automatisch **Administrator**.
+2. **Einstellungen → Planungstool:** Login-Link der Gemeinde kopieren und weitergeben, Service Types bzw. Kalender auswählen.
 3. **Einstellungen → Livestream:** **Mit YouTube verbinden** (die Google-Zugangsdaten hinterlegt der Betreiber, siehe [Abschnitt 4](#4-google--youtube-api-einmal-für-alle-gemeinden)). Danach Vorlagen, Startzeit-Item (z.B. „Livestream“), Streamschlüssel und Playlist einstellen.
    * Beim Erstellen eines Livestreams lassen sich eine **Playlist** wählen (oder direkt eine neue erstellen) und ein **Thumbnail** setzen: das Bild aus dem Plan (Vorlage „Thumbnail-Vorschlag“, z.B. `{{series.artwork}}`) oder ein eigenes Bild. Eigene Thumbnails erlaubt YouTube nur für bestätigte Kanäle: einmalig unter <https://www.youtube.com/verify> per SMS bestätigen.
    * Der **Streamschlüssel** sorgt dafür, dass OBS/der Encoder immer an denselben Schlüssel sendet; neue Livestreams werden automatisch damit verbunden.
-   * **Livestreams automatisch erstellen:** Jeden Tag zur eingestellten Uhrzeit (Zeitzone der Gemeinde) schaut kahal.tools, welche Pläne in den nächsten X Tagen anstehen, und erstellt für jeden Plan ohne Livestream einen Stream nach den Vorlagen (inkl. Playlist; das Thumbnail aus der Vorlage wird gesetzt, wenn es ein JPEG/PNG bis 2 MB ist). Optional nur für Pläne mit einem bestimmten Item (z.B. „Livestream“) oder einem bestimmten Feld (z.B. `{{notes.Livestream}}` ist nicht leer, `{{plan.title}}` enthält …). Planning Center wird im Namen der Person gelesen, die die Automatik einschaltet. **Testlauf** zeigt, was erstellt würde; der Verlauf zeigt die letzten Läufe. Ein automatisch erstellter und danach gelöschter Stream wird nicht erneut erstellt. Bei einem Fehler bekommt die verantwortliche Person eine E-Mail (falls SMTP eingerichtet ist).
+   * **Livestreams automatisch erstellen:** Jeden Tag zur eingestellten Uhrzeit (Zeitzone der Gemeinde) schaut kahal.tools, welche Pläne in den nächsten X Tagen anstehen, und erstellt für jeden Plan ohne Livestream einen Stream nach den Vorlagen (inkl. Playlist; das Thumbnail aus der Vorlage wird gesetzt, wenn es ein JPEG/PNG bis 2 MB ist). Optional nur für Pläne mit einem bestimmten Item (z.B. „Livestream“) oder einem bestimmten Feld (z.B. `{{notes.Livestream}}` ist nicht leer, `{{plan.title}}` enthält …). Das Planungstool wird im Namen der Person gelesen, die die Automatik einschaltet. **Testlauf** zeigt, was erstellt würde; der Verlauf zeigt die letzten Läufe. Ein automatisch erstellter und danach gelöschter Stream wird nicht erneut erstellt. Bei einem Fehler bekommt die verantwortliche Person eine E-Mail (falls SMTP eingerichtet ist).
 4. **Einstellungen → Podcast:** FTP-Daten eintragen → **Verbindung testen** → Vorlagen und Feed-Angaben ausfüllen.
    * **Podcasts automatisch erstellen:** Alle 30 Minuten prüft kahal.tools die vergangenen Livestreams der letzten Tage. Hat ein Livestream noch keinen Podcast und trifft einer der Auslöser zu, wird die Episode nach den Vorlagen erstellt und veröffentlicht:
      * **Auf YouTube geschnitten:** Das Video ist mindestens 2 Minuten kürzer als der Stream (in YouTube Studio gekürzt). Das ganze geschnittene Video wird zum Podcast.
      * **In einer Playlist:** Das Video wurde der gewählten Playlist hinzugefügt (z.B. „Predigten“).
      * **Text in der Beschreibung:** z.B. `#podcast`. Mit Zeiten dahinter (`#podcast 12:30-55:10`) wird nur dieser Teil verwendet.
      * Sonst gilt der eingestellte **Ausschnitt**: ganzes Video oder ein Item aus dem Plan (z.B. „Predigt“, Start und Länge laut Plan ab Streamstart).
-     * Der Plan kommt vom Livestream oder wird anhand der Startzeit gesucht. Pläne mit Podcast werden übersprungen, ein automatisch erstellter und danach gelöschter Podcast entsteht nicht wieder. Planning Center wird im Namen der Person gelesen, die die Automatik einschaltet. **Testlauf** zeigt, was erstellt würde; im Verlauf erscheinen nur Läufe, die etwas erstellt haben oder einen Fehler hatten (dann auch per E-Mail, einmal pro Fehler).
+     * Der Plan kommt vom Livestream oder wird anhand der Startzeit gesucht. Pläne mit Podcast werden übersprungen, ein automatisch erstellter und danach gelöschter Podcast entsteht nicht wieder. Das Planungstool wird im Namen der Person gelesen, die die Automatik einschaltet. **Testlauf** zeigt, was erstellt würde; im Verlauf erscheinen nur Läufe, die etwas erstellt haben oder einen Fehler hatten (dann auch per E-Mail, einmal pro Fehler).
 5. **Einstellungen → Besucherzähler:** Orte anlegen (Saal EG, Saal OG, …), Livestream-Zählung einstellen.
 6. **Material:** Technik-Material erfassen. Beim Erstellen einen Link zum Artikel (Hersteller oder Shop) einfügen → **Daten übernehmen** liest Name, Marke, Modell, Bild, Beschreibung, Kategorie und Preis (als Vorschlag für den Stückpreis des ersten Kaufs) von der Seite (Produktdaten im Seitenquelltext, sonst Open-Graph-Angaben). Manche Shops blockieren automatische Abrufe; dann die Herstellerseite verwenden oder von Hand ausfüllen. Das Bild wird auf dem Server gespeichert. **Quittungen** (PDF/Bild, max. 10 MB) lassen sich pro Kauf gleich beim Erfassen anhängen oder später hinterlegen. Mit **„Erstellen und weiteren erfassen“** bleiben Kategorie und Baugruppe für den nächsten Artikel stehen. Gibt es den Namen schon, weist das Formular darauf hin.
    * **Übersicht:** Die Liste ist nach Kategorien gegliedert (einzeln auf- und zuklappbar). Baugruppen sind eine Zeile; ein Klick zeigt ihre Artikel, der Stift öffnet die Baugruppe. Unter **„Spalten“** wählt jede Person, was angezeigt wird (Marke/Modell, Anzahl, Inventar-Nr., letzter Kauf, Kaufwert, Garantie, Quittung, Notizen, Status …); die Wahl gilt für den jeweiligen Browser. Ein Klick auf den Spaltentitel sortiert. Schnellfilter zeigen z.B. nur Defektes oder Artikel, bei denen eine Quittung fehlt.
@@ -396,7 +442,7 @@ Ab jetzt: Podcast erstellen → Instanz startet (ca. 1 Minute) → Docker starte
 7. **Passwörter:** Zugangsdaten der Gemeinde ablegen (Titel, Benutzername, Passwort, Adresse, Notizen). Passwort und Notizen werden verschlüsselt gespeichert (`ENCRYPTION_KEY` – **nie ändern**, sonst sind die Passwörter nicht mehr lesbar) und erst auf Klick („Anzeigen“ bzw. Kopieren) geladen. Der Würfel erzeugt ein sicheres Passwort.
    * **Kategorien** (Recht *Passwörter → Einstellungen*) ordnen die Einträge. Wird eine Kategorie auf Gruppen eingeschränkt, sehen ihre Einträge nur Mitglieder dieser Gruppen und Administratoren. Einträge ohne Kategorie sehen alle mit dem Recht *Passwörter → Ansehen*.
    * Jeder Eintrag zeigt seinen Verlauf; unter **Protokoll** steht, wer wann welches Passwort angezeigt oder geändert hat.
-8. **Einstellungen → Benutzer:** Personen aus PCO **einladen** (sie bekommen eine E-Mail mit dem Login-Link, sofern SMTP eingerichtet ist; „Erneut senden“ schickt sie nochmals) und Rechte vergeben, oder **Gruppen** (z.B. „Technik“) anlegen. Personen, die sich selbst anmelden, erscheinen als Zugangsanfrage.
+8. **Einstellungen → Benutzer:** Personen aus dem Planungstool **einladen** (sie bekommen eine E-Mail mit dem Login-Link, sofern SMTP eingerichtet ist; „Erneut senden“ schickt sie nochmals) und Rechte vergeben, oder **Gruppen** (z.B. „Technik“) anlegen. Personen, die sich selbst anmelden, erscheinen als Zugangsanfrage.
 
 9. **Bestehende Daten übernehmen (optional):**
    * **Einstellungen → Podcast → Feed importieren:** Adresse des bisherigen RSS-Feeds eingeben. Die Episoden erscheinen in der Liste und im neuen Feed; die Audiodateien bleiben beim bisherigen Anbieter.
@@ -458,6 +504,10 @@ Server und Worker immer zusammen aktualisieren: Neue Auftragsarten (z.B. feed.xm
 | Login: „Dieses Konto gehört zu …, nicht zu …“ | Das PCO-Konto gehört zu einer anderen Organisation. Mit dem richtigen Konto anmelden oder den Login-Link der eigenen Gemeinde verwenden. |
 | „… ist bereits eingerichtet“ beim Einrichten | Die Gemeinde existiert schon. Über ihren Login-Link anmelden; Zugangsdaten ändert ein Admin unter Einstellungen → Planungstool. |
 | Nach Änderung der PCO-Zugangsdaten: „Bitte neu anmelden“ | Erwartet – Tokens gehören zur alten App. Einmal ab- und wieder anmelden. |
+| ChurchTools: „wurde kein ChurchTools gefunden“ / „hat Version …“ | Adresse prüfen (die Adresse aus der Browserzeile). Nötig ist ChurchTools 3.135 oder neuer. |
+| ChurchTools: „lehnt die hinterlegten Zugangsdaten ab“ | Client-Identifikator und Secret prüfen. Wurde der OAuth-Client gelöscht oder neu angelegt: auf der Login-Seite **Zugangsdaten neu eintragen** (nur Administratoren). |
+| ChurchTools zeigt beim Anmelden einen Fehler statt weiterzuleiten | Die Redirect-URI im OAuth-Client muss exakt der angezeigten entsprechen. Der Person fehlt evtl. das Recht „Über ChurchTools-Konto in Drittsystem einloggen“. |
+| ChurchTools: Events da, aber Dienste oder Ablauf leer | Die Person sieht sie in ChurchTools nicht, oder das Event hat keinen Ablaufplan. Bei Automatiken zählt die Person, die sie eingeschaltet hat. |
 | YouTube muss jede Woche neu verbunden werden | Google-App ist noch im Status „Testing“ → in Produktion stellen (siehe 4). |
 | Podcast bleibt „In Warteschlange“ | Läuft der Worker? `docker compose logs -f` auf der Cloud-Instanz. Stimmen `SERVER_URL` und `WORKER_TOKEN`? |
 | FTP-Test meldete früher „Timeout when trying to open data connection“ | Das Infomaniak-Webhosting lässt keine passiven FTP-Datenverbindungen nach aussen zu. Der Verbindungstest prüft deshalb nur über Port 21 (Anmeldung, Verzeichnis, Schreibrechte). Alle Uploads (MP3, feed.xml) macht der Worker, Löschen funktioniert auch über Port 21. |

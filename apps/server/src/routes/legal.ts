@@ -18,7 +18,7 @@ legalRouter.use(['/datenschutz', '/privacy', '/impressum', '/imprint'], (_req, r
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
 /** Stand der Erklärung – bei inhaltlichen Änderungen anpassen */
-const UPDATED = '9. November 2026';
+const UPDATED = '16. Dezember 2026';
 
 /** Gemeinsame Hülle der rechtlichen Seiten */
 function shell(title: string, description: string, content: string) {
@@ -85,10 +85,10 @@ ${operatorBlock()}
 <p>kahal.tools ist eine Webanwendung für Kirchgemeinden zur Planung von Livestreams, zur Veröffentlichung von Podcasts und zur Erfassung von Besucherzahlen. Für die Inhalte, die eine Gemeinde damit erstellt und veröffentlicht (z.B. Livestreams, Podcast-Episoden), ist die jeweilige Gemeinde verantwortlich.</p>
 
 <h2>Haftung für Links</h2>
-<p>Diese Website enthält Links zu Websites Dritter (z.B. Planning Center, YouTube). Für deren Inhalte sind ausschliesslich die jeweiligen Anbieter verantwortlich.</p>
+<p>Diese Website enthält Links zu Websites Dritter (z.B. Planning Center, ChurchTools, YouTube). Für deren Inhalte sind ausschliesslich die jeweiligen Anbieter verantwortlich.</p>
 
 <h2>Marken</h2>
-<p>Planning Center ist eine Marke von Planning Center Online, Inc. YouTube und Google sind Marken der Google LLC. kahal.tools steht in keiner Verbindung zu diesen Unternehmen und wird von ihnen weder unterstützt noch geprüft.</p>
+<p>Planning Center ist eine Marke von Planning Center Online, Inc. ChurchTools ist ein Angebot der ChurchTools Innovations GmbH. YouTube und Google sind Marken der Google LLC. kahal.tools steht in keiner Verbindung zu diesen Unternehmen und wird von ihnen weder unterstützt noch geprüft.</p>
 
 <h2>Datenschutz</h2>
 <p>Wie Personendaten bearbeitet werden, steht in der <a href="/datenschutz">Datenschutzerklärung</a>.</p>`,
@@ -107,14 +107,14 @@ function page() {
   <p class="muted">Stand: ${UPDATED}</p>
 </header>
 
-<p>kahal.tools (${host}) ist eine Webanwendung für Kirchgemeinden. Sie verbindet Planning Center mit YouTube-Livestreams, Podcasts und einem Besucherzähler. Diese Erklärung beschreibt, welche Personendaten dabei bearbeitet werden, wozu, wo und wie lange. Sie richtet sich nach dem Schweizer Datenschutzgesetz (DSG) und, soweit anwendbar, nach der EU-Datenschutz-Grundverordnung (DSGVO).</p>
+<p>kahal.tools (${host}) ist eine Webanwendung für Kirchgemeinden. Sie verbindet das Planungstool der Gemeinde (Planning Center oder ChurchTools) mit YouTube-Livestreams, Podcasts und einem Besucherzähler. Diese Erklärung beschreibt, welche Personendaten dabei bearbeitet werden, wozu, wo und wie lange. Sie richtet sich nach dem Schweizer Datenschutzgesetz (DSG) und, soweit anwendbar, nach der EU-Datenschutz-Grundverordnung (DSGVO).</p>
 
 <nav>
 <ol>
   <li><a href="#verantwortlich">Verantwortlich</a></li>
   <li><a href="#daten">Welche Daten wir bearbeiten</a></li>
   <li><a href="#google">YouTube und Google-Daten</a></li>
-  <li><a href="#pco">Planning Center</a></li>
+  <li><a href="#pco">Planning Center und ChurchTools</a></li>
   <li><a href="#oeffentlich">Öffentliche Inhalte</a></li>
   <li><a href="#cookies">Cookies und lokale Speicherung</a></li>
   <li><a href="#empfaenger">Dienstleister und Speicherort</a></li>
@@ -131,10 +131,11 @@ ${operator}
 <h2 id="daten">2. Welche Daten wir bearbeiten</h2>
 <h3>Benutzerkonto</h3>
 <ul>
-  <li>Name, E-Mail-Adresse, Profilbild und die Personen-ID aus Planning Center</li>
-  <li>Name, ID, Zeitzone und Logo der Organisation (Gemeinde) aus Planning Center</li>
+  <li>Name, E-Mail-Adresse, Profilbild und die Personen-ID aus dem Planungstool (Planning Center oder ChurchTools)</li>
+  <li>Name, ID bzw. ChurchTools-Adresse, Zeitzone und Logo der Organisation (Gemeinde) aus dem Planungstool</li>
   <li>Rolle, Rechte und Gruppen in kahal.tools, Zeitpunkt der letzten Anmeldung</li>
-  <li>Zugangs-Tokens für Planning Center (verschlüsselt gespeichert)</li>
+  <li>Zugangs-Tokens für das Planungstool (verschlüsselt gespeichert)</li>
+  <li>Bei ChurchTools zusätzlich die Zugangsdaten des OAuth-Clients der Gemeinde (verschlüsselt gespeichert)</li>
 </ul>
 <p><b>Zweck:</b> Anmeldung, Zuordnung zur richtigen Gemeinde und Rechteverwaltung.</p>
 
@@ -142,7 +143,7 @@ ${operator}
 <p>Lädt ein Administrator eine Person ein, werden deren Name und E-Mail-Adresse gespeichert und ihr eine E-Mail mit dem Login-Link geschickt.</p>
 
 <h3>Planungsdaten</h3>
-<p>Pläne, Ablauf-Elemente, Notizen und Team-Einteilungen (Namen und Positionen) werden bei Bedarf direkt aus Planning Center abgerufen, um Vorschläge für Livestreams und Podcasts zu erstellen. Gespeichert werden davon nur die ID und der Titel des verknüpften Plans sowie die Texte, die du daraus übernimmst (z.B. Titel, Beschreibung, Name des Predigers).</p>
+<p>Pläne bzw. Events, Ablauf-Elemente, Notizen und Einteilungen (Namen und Positionen bzw. Dienste) werden bei Bedarf direkt aus dem Planungstool abgerufen, um Vorschläge für Livestreams und Podcasts zu erstellen. Gespeichert werden davon nur die ID und der Titel des verknüpften Plans sowie die Texte, die du daraus übernimmst (z.B. Titel, Beschreibung, Name des Predigers).</p>
 
 <h3>Livestreams</h3>
 <p>Titel, Beschreibung, Startzeit, Playlist, Vorschaubild und die YouTube-Video-ID der Livestreams sowie Zuschauerzahlen (Spitzenwert und Aufrufe) des YouTube-Kanals der Gemeinde.</p>
@@ -177,8 +178,12 @@ ${operator}
 <p>Die Nutzung und Weitergabe von Informationen, die kahal.tools von Google-APIs erhält, hält sich an die <a href="https://developers.google.com/terms/api-services-user-data-policy" rel="noopener">Google API Services User Data Policy</a>, einschliesslich der Anforderungen zur eingeschränkten Nutzung (Limited Use requirements).</p>
 <p>Es gelten zusätzlich die <a href="https://www.youtube.com/t/terms" rel="noopener">Nutzungsbedingungen von YouTube</a> und die <a href="https://policies.google.com/privacy" rel="noopener">Datenschutzerklärung von Google</a>. Den Zugriff kannst du jederzeit in kahal.tools unter Einstellungen → Livestream → „Trennen“ oder in deinem Google-Konto unter <a href="https://myaccount.google.com/permissions" rel="noopener">myaccount.google.com/permissions</a> widerrufen. Beim Trennen löscht kahal.tools die gespeicherten Zugangs-Tokens.</p>
 
-<h2 id="pco">4. Planning Center</h2>
-<p>Die Anmeldung erfolgt über Planning Center (Planning Center Online, Inc., USA). kahal.tools erhält dabei Zugriff auf die Bereiche „People“ (eigene Person und Organisation, Personensuche beim Einladen) und „Services“ (Pläne, Teams, Ablauf). Es werden nur Daten abgerufen, auf die die angemeldete Person in Planning Center selbst Zugriff hat. Es gilt zusätzlich die <a href="https://www.planningcenter.com/privacy" rel="noopener">Datenschutzerklärung von Planning Center</a>. Den Zugriff kannst du in Planning Center unter den autorisierten Apps deines Kontos widerrufen.</p>
+<h2 id="pco">4. Planning Center und ChurchTools</h2>
+<p>Die Anmeldung erfolgt über das Planungstool, das die Gemeinde verwendet.</p>
+<h3>Planning Center</h3>
+<p>Bei Planning Center (Planning Center Online, Inc., USA) erhält kahal.tools Zugriff auf die Bereiche „People“ (eigene Person und Organisation, Personensuche beim Einladen) und „Services“ (Pläne, Teams, Ablauf). Es werden nur Daten abgerufen, auf die die angemeldete Person in Planning Center selbst Zugriff hat. Es gilt zusätzlich die <a href="https://www.planningcenter.com/privacy" rel="noopener">Datenschutzerklärung von Planning Center</a>. Den Zugriff kannst du in Planning Center unter den autorisierten Apps deines Kontos widerrufen.</p>
+<h3>ChurchTools</h3>
+<p>ChurchTools betreibt jede Gemeinde unter ihrer eigenen Adresse, in der Regel bei der ChurchTools Innovations GmbH, Deutschland. kahal.tools erhält bei der Anmeldung Zugriff auf die Schnittstelle (API) dieses ChurchTools mit den Rechten der angemeldeten Person. ChurchTools lässt diesen Zugriff nicht auf einzelne Bereiche einschränken; kahal.tools liest damit ausschliesslich die eigene Person, Name, Zeitzone und Logo der Gemeinde, Kalender, Events mit Ablauf und Diensten sowie Personen bei der Suche für eine Einladung und ändert in ChurchTools nichts. Für die Daten in ChurchTools ist die Gemeinde verantwortlich, es gilt ihre Datenschutzerklärung. Beenden kann den Zugriff ein Administrator der Gemeinde, indem er den OAuth-Client in den Systemeinstellungen von ChurchTools löscht.</p>
 
 <h2 id="oeffentlich">5. Öffentliche Inhalte</h2>
 <p>Bewusst öffentlich sind der Podcast-Feed (<code>/feeds/…</code>), das Podcast-Widget zum Einbetten (<code>/embed/…</code>) und die Livestreams auf YouTube. Sie enthalten die Angaben, die die Gemeinde zur Veröffentlichung bestimmt hat (z.B. Titel, Sprecher, Beschreibung, Bild). Das Widget setzt keine Cookies. Die Audiodatei wird vom Speicherplatz der Gemeinde geladen; YouTube wird erst aufgerufen, wenn jemand auf den Video-Link klickt.</p>
@@ -186,14 +191,15 @@ ${operator}
 <h2 id="cookies">6. Cookies und lokale Speicherung</h2>
 <ul>
   <li><code>kt_session</code>: hält dich angemeldet (30 Tage, technisch notwendig).</li>
-  <li><code>kt_oauth</code>: schützt die Anmeldung bei Planning Center bzw. die Verbindung mit YouTube (15 Minuten, technisch notwendig).</li>
+  <li><code>kt_oauth</code>: schützt die Anmeldung beim Planungstool bzw. die Verbindung mit YouTube (15 Minuten, technisch notwendig).</li>
 </ul>
 <p>Weitere Daten werden nicht im Browser gespeichert, und es werden keine Cookies von Drittanbietern gesetzt.</p>
 
 <h2 id="empfaenger">7. Dienstleister und Speicherort</h2>
 <ul>
   <li><b>Infomaniak Network SA</b>, Genf, Schweiz: Hosting der Anwendung und der Datenbank, Rechenserver für die Podcast-Verarbeitung, Versand der E-Mails. Die Daten liegen in Rechenzentren in der Schweiz.</li>
-  <li><b>Planning Center Online, Inc.</b>, USA: Anmeldung und Planungsdaten (siehe <a href="#pco">Abschnitt 4</a>).</li>
+  <li><b>Planning Center Online, Inc.</b>, USA (Gemeinden mit Planning Center): Anmeldung und Planungsdaten (siehe <a href="#pco">Abschnitt 4</a>).</li>
+  <li><b>ChurchTools der Gemeinde</b> (Gemeinden mit ChurchTools): Anmeldung und Planungsdaten (siehe <a href="#pco">Abschnitt 4</a>).</li>
   <li><b>Google LLC / Google Ireland Ltd.</b>: YouTube-Livestreams und -Statistiken (siehe <a href="#google">Abschnitt 3</a>).</li>
   <li><b>Speicherplatz der Gemeinde</b> (FTP-Server, von der Gemeinde gewählt): Ablage der Podcast-Audiodateien und des Feeds.</li>
 </ul>

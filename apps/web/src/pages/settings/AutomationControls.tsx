@@ -108,7 +108,7 @@ export function AutomationControls<T extends { auto: { enabled: boolean; userId:
           Speichern
         </Button>
         {auto.enabled && auto.userId && info?.user && info.user.id !== me.user.id && can(tool, 'create') && (
-          <Button icon={UserCheck} onClick={() => void doSave(true)} title="Die Automatik läuft danach mit deinem Planning-Center-Zugang">
+          <Button icon={UserCheck} onClick={() => void doSave(true)} title="Die Automatik läuft danach mit deinem Zugang zum Planungstool">
             In meinem Namen ausführen
           </Button>
         )}

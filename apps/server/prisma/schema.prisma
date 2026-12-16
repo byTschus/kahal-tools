@@ -15,9 +15,9 @@ model Tenant {
   id               String   @id @default(cuid())
   slug             String   @unique
   name             String
-  /// Schlüssel des Planungstools, z.B. "pco"
+  /// Schlüssel des Planungstools: pco | churchtools
   planningProvider String
-  /// ID der Organisation im Planungstool
+  /// ID der Organisation im Planungstool (ChurchTools: Rechnername, z.B. gemeinde.church.tools)
   externalOrgId    String
   timeZone         String   @default("Europe/Zurich")
   avatarUrl        String?  @db.Text
@@ -49,12 +49,12 @@ model Tenant {
   @@unique([planningProvider, externalOrgId])
 }
 
-/// Eigene OAuth-App-Zugangsdaten einer Gemeinde (z.B. Planning Center, Google/YouTube).
-/// Ohne Eintrag werden die globalen Werte aus der .env verwendet (falls gesetzt).
+/// Eigene OAuth-App-Zugangsdaten einer Gemeinde. Nötig für ChurchTools (jede Gemeinde hat dort ihren eigenen
+/// OAuth-Client); für Planning Center und Google nur noch Altbestand, sonst gelten die Werte aus der .env.
 model OAuthApp {
   tenantId     String
   tenant       Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  /// pco | youtube | ...
+  /// churchtools | pco | youtube | ...
   provider     String
   clientId     String   @db.VarChar(512)
   /// Verschlüsselt

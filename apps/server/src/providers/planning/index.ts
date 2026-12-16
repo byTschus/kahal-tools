@@ -1,6 +1,7 @@
 import { config } from '../../config.js';
 import { globalApp } from '../../services/oauthApps.js';
 import { HttpError } from '../../lib/http.js';
+import { churchtoolsProvider } from './churchtools.js';
 import { mockProvider } from './mock.js';
 import { pcoProvider } from './pco.js';
 import type { PlanningProvider } from './types.js';
@@ -8,14 +9,23 @@ import type { PlanningProvider } from './types.js';
 export * from './types.js';
 
 /** Registrierte Planungstools. Neues Tool: Provider implementieren und hier ergänzen. */
-const providers: PlanningProvider[] = [pcoProvider, ...(config.enableMockPlanning ? [mockProvider] : [])];
+const providers: PlanningProvider[] = [pcoProvider, churchtoolsProvider, ...(config.enableMockPlanning ? [mockProvider] : [])];
 
 export function listPlanningProviders() {
-  return providers.map((p) => ({ key: p.key, label: p.label, requiresApp: p.requiresApp, globalApp: !p.requiresApp || Boolean(globalApp(p.key)) }));
+  return providers.map((p) => ({
+    key: p.key,
+    label: p.label,
+    requiresApp: p.requiresApp,
+    /** Jede Gemeinde hat eigene Zugangsdaten: zuerst Adresse angeben bzw. einrichten */
+    appPerTenant: Boolean(p.appPerTenant),
+    globalApp: !p.requiresApp || Boolean(globalApp(p.key)),
+  }));
 }
 
+export const findPlanningProvider = (key: string) => providers.find((p) => p.key === key);
+
 export function getPlanningProvider(key: string): PlanningProvider {
-  const provider = providers.find((p) => p.key === key);
+  const provider = findPlanningProvider(key);
   if (!provider) throw new HttpError(400, `Planungstool "${key}" ist nicht verfügbar`);
   return provider;
 }
