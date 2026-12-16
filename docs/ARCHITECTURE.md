@@ -34,6 +34,7 @@ Löschen ist unumkehrbar, deshalb liegt alles an einer Stelle: `services/tenantL
 * Der Router ist vor `loadUser` eingehängt, damit die Verwaltung nicht als Benutzung der eigenen Gemeinde zählt.
 * `OperatorSetting` (ohne `tenantId`): `lifecycle` (Fristen, `services/operatorSettings.ts`) und `mail.<key>` (angepasste Vorlagen).
 * E-Mails: `services/mailTemplates.ts` enthält Standardtexte, Platzhalter und den gemeinsamen Rahmen. Vorlagen sind reiner Text, alles wird erst nach dem Einsetzen für HTML entschärft; der Link wird immer angehängt. Neue E-Mail → Eintrag in `DEFINITIONS`, verschicken mit `composeMail()`.
+* Libraries: `lib/installedPackages.ts` liest `node_modules/.package-lock.json` (was wirklich installiert ist, samt Herkunft indirekter Pakete), `services/libraries.ts` vergleicht mit npm (Versionen, Advisories) und nodejs.org. Ergebnis und bereits gemeldete Lücken in `OperatorSetting` `libraries`. Scheitert die Prüfung, bleibt das letzte Ergebnis samt Fehler stehen. Der Worker ist nicht enthalten. Aktualisiert wird nie aus der App heraus.
 
 ## Login & Benutzer
 

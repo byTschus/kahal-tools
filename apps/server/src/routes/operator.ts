@@ -16,6 +16,7 @@ import {
 } from '../lib/operatorSession.js';
 import { createLimiter, rateLimit } from '../lib/rateLimit.js';
 import { findPlanningProvider } from '../providers/planning/index.js';
+import { checkLibraries, libraryState } from '../services/libraries.js';
 import { mailEnabled, sendMail } from '../services/mail.js';
 import { isMailKey, layoutMail, listMailTemplates, previewMail, resetMailTemplate, saveMailTemplate, type MailKey } from '../services/mailTemplates.js';
 import { getLifecycleSettings, LIFECYCLE_DEFAULTS, saveLifecycleSettings } from '../services/operatorSettings.js';
@@ -221,6 +222,16 @@ operatorRouter.get(`${BASE}/lifecycle`, async (_req, res) => {
 
 operatorRouter.put(`${BASE}/lifecycle`, async (req, res) => {
   res.json(await saveLifecycleSettings(req.body));
+});
+
+// ----- Libraries -----
+
+operatorRouter.get(`${BASE}/libraries`, async (_req, res) => {
+  res.json(await libraryState());
+});
+
+operatorRouter.post(`${BASE}/libraries/check`, async (_req, res) => {
+  res.json(await checkLibraries());
 });
 
 // ----- E-Mail-Vorlagen -----

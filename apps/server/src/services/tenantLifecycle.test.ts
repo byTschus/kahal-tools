@@ -405,7 +405,7 @@ describe('Lebenszyklus einer Gemeinde', { skip: skipDb }, () => {
     it('Betreiber: nur mit eigenem, einmal gültigem Link; ein Administrator einer Gemeinde kommt nicht hinein', async () => {
       const tenant = await simpleTenant();
       const admin = await loginAs(tenant);
-      for (const path of ['/tenants', `/tenants/${tenant.id}`, '/users', '/lifecycle', '/mails']) {
+      for (const path of ['/tenants', `/tenants/${tenant.id}`, '/users', '/lifecycle', '/mails', '/libraries']) {
         assert.equal((await call(`/api/operator${path}`)).status, 401, path);
         assert.equal((await call(`/api/operator${path}`, admin)).status, 401, path);
       }

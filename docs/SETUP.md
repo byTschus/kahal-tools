@@ -313,6 +313,7 @@ Wer das Postfach von `OPERATOR_EMAIL` lesen kann, kommt in die Verwaltung. Dafü
 * **Benutzer:** freischalten, sperren, entfernen, zum Administrator machen (z.B. wenn eine Gemeinde keinen mehr hat). Ein aktiver Administrator bleibt immer übrig.
 * **Fristen:** siehe Tabelle. Änderungen gelten ab jetzt; bereits gelöschte oder gewarnte Gemeinden behalten das Datum aus ihrer E-Mail.
 * **E-Mail-Vorlagen:** Texte aller E-Mails mit Platzhaltern, Vorschau und Testversand an dich. Nur der Anmelde-Link des Betreibers ist fest, damit du dich nicht aussperrst.
+* **Libraries:** Installierte und neuste Version der verwendeten Libraries und von Node.js, dazu bekannte Sicherheitslücken. Geprüft wird täglich und nach jeder Installation; für eine neue Lücke bekommst du einmal eine E-Mail. An npm gehen dabei nur Paketnamen und Versionen. Wie du aktualisierst, steht in [Abschnitt 9](#9-updates-einspielen).
 
 | Frist | Standard | Ablauf |
 | --- | --- | --- |
@@ -526,6 +527,22 @@ cd apps/worker && docker compose up -d --build
 ```
 
 Server und Worker immer zusammen aktualisieren: Neue Auftragsarten (z.B. feed.xml-Upload) bearbeitet nur ein aktueller Worker; bis dahin bleiben sie in der Warteschlange.
+
+### Libraries aktualisieren
+
+Infomaniak aktualisiert die Libraries von kahal.tools nicht, das ist Sache des Betreibers. Auf dem eigenen Computer (laufenden Entwicklungsserver vorher stoppen):
+
+```bash
+npm update          # nur kleine Updates innerhalb der erlaubten Versionen
+npm test
+npm run build
+```
+
+Danach `package-lock.json` committen, pushen und den Server wie oben aktualisieren. Eine **neue Hauptversion** kann Anpassungen am Code brauchen: einzeln angehen, nie mehrere zusammen. `npm audit fix --force` nicht verwenden, es wechselt ungefragt Hauptversionen, teilweise auch zurück auf uralte.
+
+* **Node.js** wird in den Einstellungen der Site bei Infomaniak gewählt.
+* **Worker-Server:** `docker compose build --pull --no-cache && docker compose up -d` holt Node.js, ffmpeg und die Libraries neu (yt-dlp aktualisiert sich selbst). Das Betriebssystem der Instanz mit `sudo apt update && sudo apt upgrade` aktuell halten.
+* **GitHub:** Unter **Settings → Advanced Security** zusätzlich **Dependabot alerts** und **Dependabot security updates** einschalten. GitHub schlägt sichere Versionen dann als Pull Request vor.
 
 ---
 

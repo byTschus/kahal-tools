@@ -157,6 +157,26 @@ Beim automatischen Erstellen der {{was}} ist ein Fehler aufgetreten:
       button: 'Details ansehen',
     },
   },
+  libraryAlert: {
+    label: 'Sicherheitslücke in einer Library',
+    description: 'An den Betreiber, wenn in einer installierten Library oder in Node.js eine neue Sicherheitslücke bekannt wird. Jede Lücke wird einmal gemeldet.',
+    variables: {
+      anzahl: { label: 'Anzahl neuer Meldungen', sample: '2' },
+      details: { label: 'Liste der Meldungen', sample: '- beispiel 1.2.3 (hoch): Beschreibung der Lücke\n- paket 4.5.6 (mittel, über beispiel): Beschreibung der Lücke' },
+    },
+    required: ['details'],
+    sampleLink: '/operator/libraries',
+    defaults: {
+      subject: 'kahal.tools: neue Sicherheitslücken in Libraries ({{anzahl}})',
+      heading: 'Neue Sicherheitslücken in Libraries',
+      body: `In Libraries, die auf deinem kahal.tools-Server installiert sind, wurden Sicherheitslücken bekannt:
+
+{{details}}
+
+Nicht jede Lücke betrifft kahal.tools. Die verlinkten Meldungen auf der Seite „Libraries“ zeigen, worum es geht.`,
+      button: 'Libraries ansehen',
+    },
+  },
 } satisfies Record<string, MailDefinition>;
 
 export type MailKey = keyof typeof DEFINITIONS;

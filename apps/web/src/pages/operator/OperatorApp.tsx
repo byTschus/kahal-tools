@@ -1,10 +1,11 @@
-import { Building2, Clock, LogOut, Mail, Menu, Users, X } from 'lucide-react';
+import { Building2, Clock, LogOut, Mail, Menu, Package, Users, X } from 'lucide-react';
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { Brand } from '../../components/Brand';
 import { NavItem } from '../../components/Layout';
 import { Alert, Button, Card, Field, Spinner } from '../../components/ui';
 import { api, useAction, useApi } from '../../lib/api';
+import { LibrariesPage } from './LibrariesPage';
 import { LifecyclePage } from './LifecyclePage';
 import { MailsPage } from './MailsPage';
 import { TenantPage } from './TenantPage';
@@ -29,6 +30,7 @@ export function OperatorApp() {
         <Route path="/operator" element={<TenantsPage />} />
         <Route path="/operator/tenants/:id" element={<TenantPage />} />
         <Route path="/operator/users" element={<OperatorUsersPage />} />
+        <Route path="/operator/libraries" element={<LibrariesPage />} />
         <Route path="/operator/lifecycle" element={<LifecyclePage />} />
         <Route path="/operator/mails/:key?" element={<MailsPage email={session.email} />} />
         <Route path="*" element={<Navigate to="/operator" replace />} />
@@ -65,6 +67,9 @@ function OperatorLayout({ email, onLogout, children }: { email: string; onLogout
         </NavItem>
         <NavItem to="/operator/users" icon={Users}>
           Benutzer
+        </NavItem>
+        <NavItem to="/operator/libraries" icon={Package}>
+          Libraries
         </NavItem>
         <div className="nav-section">Einstellungen</div>
         <NavItem to="/operator/lifecycle" icon={Clock}>
