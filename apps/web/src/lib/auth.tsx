@@ -1,4 +1,5 @@
 import { createContext, useContext, type ReactNode } from 'react';
+import { api } from './api';
 import type { ActionKey, Me, ToolKey } from './types';
 
 const MeContext = createContext<{ me: Me; reload: () => void } | null>(null);
@@ -11,6 +12,12 @@ export function useMe() {
   const ctx = useContext(MeContext);
   if (!ctx) throw new Error('useMe außerhalb von MeProvider');
   return ctx;
+}
+
+/** Abmelden. Die Anmeldeseite danach bietet die bisherige und eine andere Gemeinde an. */
+export async function logoutFrom(slug: string) {
+  await api.post('/auth/logout');
+  window.location.href = `/login/${slug}?logout=1`;
 }
 
 /** Prüft ein Recht des angemeldeten Benutzers */

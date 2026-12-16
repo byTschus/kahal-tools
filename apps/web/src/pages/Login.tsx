@@ -5,6 +5,7 @@ import { Brand } from '../components/Brand';
 import { CopyField } from '../components/CopyField';
 import { Alert, Avatar, Button, Field, Spinner } from '../components/ui';
 import { api, useAction, useApi } from '../lib/api';
+import { logoutFrom } from '../lib/auth';
 import { fmtDate } from '../lib/format';
 import type { Me, TenantBlocked } from '../lib/types';
 
@@ -78,6 +79,7 @@ export function LoginPage() {
 
 function TenantLogin({ slug }: { slug: string }) {
   const [params] = useSearchParams();
+  const loggedOut = params.has('logout');
   const { data: tenant, loading, error } = useApi<{ name: string; slug: string; avatarUrl: string | null; provider: { key: string; label: string }; ready: boolean; address?: string }>(
     `/auth/tenant/${encodeURIComponent(slug)}`,
   );
@@ -103,6 +105,7 @@ function TenantLogin({ slug }: { slug: string }) {
             </div>
           </div>
           <Alert>{params.get('error')}</Alert>
+          {loggedOut && <Alert kind="success">Du bist abgemeldet.</Alert>}
           {tenant.ready ? (
             <a
               className="btn primary large block"
@@ -122,9 +125,18 @@ function TenantLogin({ slug }: { slug: string }) {
               Auf dem Server sind noch keine {tenant.provider.label}-Zugangsdaten hinterlegt. Bitte den Betreiber von kahal.tools kontaktieren.
             </Alert>
           )}
-          <small>
-            Nicht deine Gemeinde? <Link to="/login">Andere Gemeinde wählen</Link>
-          </small>
+          <Link to="/login" className="btn large block">
+            Bei einer anderen Gemeinde anmelden
+          </Link>
+          {loggedOut && tenant.ready && tenant.address && (
+            <small>
+              In {tenant.provider.label} bist du im Browser weiterhin angemeldet. Für ein anderes Konto von {tenant.name} melde dich zuerst{' '}
+              <a href={`https://${tenant.address}`} target="_blank" rel="noopener noreferrer">
+                dort
+              </a>{' '}
+              ab.
+            </small>
+          )}
           {tenant.ready && tenant.address && params.get('error') && (
             <small>
               Wurde der OAuth-Client in {tenant.provider.label} geändert oder gelöscht?{' '}
@@ -297,11 +309,6 @@ function GenericLogin() {
   );
 }
 
-const logoutFrom = (me: Me) => async () => {
-  await api.post('/auth/logout');
-  window.location.href = `/login/${me.tenant.slug}`;
-};
-
 /** Gemeinde gelöscht (ein Administrator kann sie wiederherstellen) oder vom Betreiber gesperrt */
 export function BlockedPage({ me, blocked, reload }: { me: Me; blocked: TenantBlocked; reload: () => Promise<void> }) {
   const action = useAction();
@@ -347,7 +354,7 @@ export function BlockedPage({ me, blocked, reload }: { me: Me; blocked: TenantBl
             Gemeinde wiederherstellen
           </Button>
         )}
-        <Button variant="ghost" onClick={logoutFrom(me)}>
+        <Button variant="ghost" onClick={() => logoutFrom(me.tenant.slug)}>
           Abmelden
         </Button>
       </div>
@@ -356,7 +363,7 @@ export function BlockedPage({ me, blocked, reload }: { me: Me; blocked: TenantBl
 }
 
 export function PendingPage({ me }: { me: Me }) {
-  const logout = logoutFrom(me);
+  const logout = () => logoutFrom(me.tenant.slug);
   return (
     <AuthShell>
       <h1>Hallo {me.user.name.split(' ')[0]}</h1>

@@ -553,6 +553,7 @@ Danach `package-lock.json` committen, pushen und den Server wie oben aktualisier
 | Login: „Für Planning Center sind auf dem Server noch keine Zugangsdaten hinterlegt“ | `PCO_CLIENT_ID` / `PCO_CLIENT_SECRET` in der Server-`.env` setzen und den Server neu starten (Abschnitt 3). |
 | Login: „redirect_uri mismatch“ / „invalid_client“ | Die Callback-URL in der PCO-/Google-App muss **exakt** der im Tool angezeigten Adresse entsprechen (https, ohne `/` am Ende). Client ID/Secret auf Tippfehler prüfen. |
 | Login: „Dieses Konto gehört zu …, nicht zu …“ | Das PCO-Konto gehört zu einer anderen Organisation. Mit dem richtigen Konto anmelden oder den Login-Link der eigenen Gemeinde verwenden. |
+| Wechsel zu einer anderen Gemeinde | Abmelden → **Bei einer anderen Gemeinde anmelden**. Abmelden bei kahal.tools meldet nicht bei Planning Center oder ChurchTools ab. Für ein anderes Konto im selben ChurchTools dort zuerst abmelden. |
 | „… ist bereits eingerichtet“ beim Einrichten | Die Gemeinde existiert schon. Über ihren Login-Link anmelden; Zugangsdaten ändert ein Admin unter Einstellungen → Planungstool. |
 | Nach Änderung der PCO-Zugangsdaten: „Bitte neu anmelden“ | Erwartet – Tokens gehören zur alten App. Einmal ab- und wieder anmelden. |
 | ChurchTools: „wurde kein ChurchTools gefunden“ / „hat Version …“ | Adresse prüfen (die Adresse aus der Browserzeile). Nötig ist ChurchTools 3.135 oder neuer. |

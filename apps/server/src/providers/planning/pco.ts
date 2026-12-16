@@ -56,6 +56,8 @@ export const pcoProvider: PlanningProvider = {
       response_type: 'code',
       scope: SCOPES,
       state,
+      // Konto zeigen und wechseln lassen, statt still das im Browser angemeldete zu nehmen
+      prompt: 'select_account',
     });
     return `${API}/oauth/authorize?${params}`;
   },

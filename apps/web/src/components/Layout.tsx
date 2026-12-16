@@ -1,8 +1,7 @@
 import { BookOpen, KeyRound, LayoutGrid, LogOut, Menu, Mic, Package, Radio, Settings, Users, X, type LucideIcon } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
-import { api } from '../lib/api';
-import { useMe } from '../lib/auth';
+import { logoutFrom, useMe } from '../lib/auth';
 import type { ToolKey } from '../lib/types';
 import { Brand } from './Brand';
 import { Avatar, Button } from './ui';
@@ -32,10 +31,7 @@ export function Layout({ children }: { children: ReactNode }) {
   const visibleTools = me.tools.filter((t) => me.permissions[t.key]?.includes('view'));
   const canSettings = me.user.isAdmin || Object.values(me.permissions).some((a) => a?.includes('settings'));
 
-  const logout = async () => {
-    await api.post('/auth/logout');
-    window.location.href = `/login/${me.tenant.slug}`;
-  };
+  const logout = () => logoutFrom(me.tenant.slug);
 
   return (
     <div className="app">
