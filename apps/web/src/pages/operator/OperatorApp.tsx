@@ -87,7 +87,7 @@ function OperatorLayout({ email, onLogout, children }: { email: string; onLogout
           <Button variant="ghost" size="small" icon={LogOut} onClick={logout} title="Abmelden" aria-label="Abmelden" />
         </div>
       </aside>
-      <main className="main">{children}</main>
+      <main className="main narrow">{children}</main>
     </div>
   );
 }

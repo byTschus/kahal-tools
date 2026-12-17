@@ -1,6 +1,8 @@
 import { FileText, Plus, Wand2, X } from 'lucide-react';
 import { useRef, useState } from 'react';
-import { Alert, Button, Field, Modal } from '../../components/ui';
+import { Alert, Button, Field } from '../../components/ui';
+import { Panel } from '../../components/Workspace';
+import { confirmLeave } from '../../lib/unsaved';
 import { api, useAction } from '../../lib/api';
 import { useCan } from '../../lib/auth';
 import { linkReceipt, ReceiptButtons, uploadReceipt } from './ArticleFiles';
@@ -123,9 +125,9 @@ export function ArticleForm({
 
   const snapshot = snapshotOf(form, purchases);
   const [saved, setSaved] = useState(snapshot);
-  const discard = () => (snapshot === saved && !image) || window.confirm('Änderungen verwerfen?');
+  const dirty = snapshot !== saved || Boolean(image);
   const close = () => {
-    if (discard()) onClose();
+    if (!dirty || window.confirm('Änderungen verwerfen?')) onClose();
   };
 
   const set = <K extends keyof FormState>(key: K, value: FormState[K]) => setForm((f) => ({ ...f, [key]: value }));
@@ -218,9 +220,10 @@ export function ArticleForm({
   };
 
   return (
-    <Modal
+    <Panel
       title={article ? `${article.name} bearbeiten` : 'Neuer Artikel'}
-      onClose={close}
+      dirty={dirty}
+      onClose={onClose}
       wide
       footer={
         <>
@@ -275,7 +278,7 @@ export function ArticleForm({
             <div style={{ gridColumn: '1 / -1' }}>
               <Alert kind="warning">
                 „{duplicate.name}“ gibt es schon. Wurde das Gerät nochmals gekauft,{' '}
-                <button type="button" className="link-button accent-text" onClick={() => discard() && onOpen(duplicate.id)}>
+                <button type="button" className="link-button accent-text" onClick={() => confirmLeave() && onOpen(duplicate.id)}>
                   den vorhandenen Artikel öffnen
                 </button>{' '}
                 und dort einen Kauf hinzufügen.
@@ -382,7 +385,7 @@ export function ArticleForm({
           </Field>
         </Disclosure>
       </div>
-    </Modal>
+    </Panel>
   );
 }
 

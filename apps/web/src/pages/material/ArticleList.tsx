@@ -1,6 +1,7 @@
 import { ArrowDown, ArrowUp, Boxes, Check, CheckSquare, ChevronRight, Columns3, FileText, Package, Pencil, Search } from 'lucide-react';
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Alert, Button, Card, Checkbox, Empty, Spinner } from '../../components/ui';
+import { Rail, type RailItem } from '../../components/Workspace';
 import { useCan } from '../../lib/auth';
 import { usePref } from '../../lib/usePref';
 import { BulkModal } from './BulkModal';
@@ -91,8 +92,17 @@ interface Sort {
   desc: boolean;
 }
 
-/** Auf dem Handy reicht der Status; weitere Spalten lassen sich einblenden */
-const defaultColumns = (): ColumnKey[] => (window.innerWidth < 700 ? ['status'] : ['model', 'category', 'quantity', 'status']);
+/** Je nach Platz; auf dem Handy reicht der Status */
+const defaultColumns = (): ColumnKey[] => {
+  if (window.innerWidth < 700) return ['status'];
+  if (window.innerWidth < 1600) return ['model', 'category', 'quantity', 'status'];
+  return ['model', 'category', 'quantity', 'purchased', 'value', 'warranty', 'files', 'status'];
+};
+/** Steht rechts ein Artikel offen, dient die Liste nur noch der Auswahl */
+const COMPACT: ColumnKey[] = ['quantity', 'status'];
+
+/** Filterwert für Artikel ohne Kategorie ('' bedeutet alle) */
+const NO_CATEGORY = '\u0000';
 
 const toEntry = (a: Article): Entry => ({ id: a.id, name: a.name, category: a.category, subcategory: a.subcategory, status: a.status, group: null, articles: [a] });
 
@@ -101,6 +111,8 @@ export function ArticleList({
   groups,
   loading,
   error,
+  selected: openId,
+  compact,
   onOpen,
   onChanged,
 }: {
@@ -108,6 +120,9 @@ export function ArticleList({
   groups?: ArticleGroup[];
   loading: boolean;
   error?: string;
+  /** Geöffneter Artikel (ID) oder Baugruppe ("group:ID") */
+  selected: string | null;
+  compact: boolean;
   onOpen: (id: string) => void;
   onChanged: () => void;
 }) {
@@ -156,7 +171,9 @@ export function ArticleList({
 
   const list: (Entry & { shown: Article[]; auto: boolean; open: boolean })[] = [];
   for (const e of entries) {
-    if (category) {
+    if (category === NO_CATEGORY) {
+      if (e.category) continue;
+    } else if (category) {
       // Filterwert: Kategorie oder "Kategorie\u0000Unterkategorie"
       const [cat, sub] = category.split('\u0000');
       if ((e.category ?? '') !== cat || (sub !== undefined && (e.subcategory ?? '') !== sub)) continue;
@@ -174,7 +191,8 @@ export function ArticleList({
     list.push({ ...e, shown: auto ? hits : e.articles, auto, open: auto !== toggled.has(`${auto}:${e.id}`) });
   }
 
-  const columns = COLUMNS.filter((c) => columnKeys.includes(c.key));
+  const visibleKeys = compact ? columnKeys.filter((k) => COMPACT.includes(k)) : columnKeys;
+  const columns = COLUMNS.filter((c) => visibleKeys.includes(c.key));
   const sortValue = sort.key === 'name' ? (e: Entry) => e.name : COLUMNS.find((c) => c.key === sort.key)!.sort;
   const compare = (x: Entry, y: Entry) => {
     const [a, b] = [sortValue(x), sortValue(y)];
@@ -216,7 +234,7 @@ export function ArticleList({
   const articleRow = (a: Article, member = false) => {
     const e = toEntry(a);
     return (
-      <tr key={a.id} className={`clickable ${member ? 'member-row' : ''}`} onClick={() => (selected ? select([a.id]) : onOpen(a.id))}>
+      <tr key={a.id} className={`clickable ${member ? 'member-row' : ''} ${a.id === openId ? 'selected' : ''}`} onClick={() => (selected ? select([a.id]) : onOpen(a.id))}>
         <td>
           <div className="name-cell">
             {selected ? check([a.id], a.name) : <span className="chevron-space" />}
@@ -224,7 +242,7 @@ export function ArticleList({
             <button type="button" className="link-button cell-title">
               {a.name}
             </button>
-            {!columnKeys.includes('quantity') && a.quantity !== 1 && <span className="muted">× {a.quantity}</span>}
+            {!visibleKeys.includes('quantity') && a.quantity !== 1 && <span className="muted">× {a.quantity}</span>}
           </div>
         </td>
         {columns.map((c) => (
@@ -236,170 +254,183 @@ export function ArticleList({
     );
   };
 
+  const active = articles.filter((a) => a.status !== 'retired');
+  const inCategory = (cat: string, sub?: string) => active.filter((a) => (a.category ?? '') === cat && (sub === undefined || a.subcategory === sub)).length;
+  const rail: RailItem[] = [
+    { key: '', label: 'Alles', count: active.length },
+    ...categories.flatMap(([c, subs]) => [
+      { key: c || NO_CATEGORY, label: c || 'Ohne Kategorie', count: inCategory(c) },
+      ...subs.map((sub) => ({ key: `${c}\u0000${sub}`, label: sub, count: inCategory(c, sub), nested: true })),
+    ]),
+  ];
+
   return (
-    <Card>
-      <div className="list-toolbar">
-        <div className="search-field">
-          <Search size={16} />
-          <input type="search" placeholder="Suchen" aria-label="Material suchen" value={query} onChange={(e) => setQuery(e.target.value)} />
-        </div>
-        <select aria-label="Kategorie" value={category} onChange={(e) => setCategory(e.target.value)}>
-          <option value="">Alle Kategorien</option>
-          {categories.map(([c, subs]) => [
-            <option key={c} value={c}>
-              {c || 'Ohne Kategorie'}
-            </option>,
-            ...subs.map((sub) => (
-              <option key={`${c}\u0000${sub}`} value={`${c}\u0000${sub}`}>
-                {c} › {sub}
-              </option>
-            )),
-          ])}
-        </select>
-        <ColumnMenu columns={columnKeys} onColumns={setColumnKeys} sections={sections} onSections={setSections} />
-        {can('material', 'edit') && (
-          <Button icon={CheckSquare} aria-pressed={Boolean(selected)} aria-label={selected ? 'Auswahl beenden' : 'Auswählen'} onClick={() => setSelected(selected ? null : new Set())}>
-            <span className="label-wide">{selected ? 'Auswahl beenden' : 'Auswählen'}</span>
-          </Button>
-        )}
-      </div>
-      <div className="chips">
-        {FILTERS.map((f) => {
-          const count = articles.filter(f.test).length;
-          if (!count && f.key !== 'active' && f.key !== filter) return null;
-          return (
-            <button key={f.key} type="button" className={`chip ${filter === f.key ? 'active' : ''}`} aria-pressed={filter === f.key} onClick={() => setFilter(f.key)}>
-              {f.label} <span>{count}</span>
-            </button>
-          );
-        })}
-        {showSections && blocks.length > 1 && (
-          <button type="button" className="link-button chips-end" onClick={() => setClosed(allClosed ? [] : categories.map(([c]) => c))}>
-            {allClosed ? 'Alle aufklappen' : 'Alle zuklappen'}
-          </button>
-        )}
-      </div>
-      {selected && (
-        <div className="selection-bar">
-          <span>{selected.size ? `${selected.size} Artikel ausgewählt` : 'Artikel anklicken, um sie auszuwählen'}</span>
-          <div className="row">
-            <Button size="small" onClick={() => select(shownArticles.map((a) => a.id))}>
-              Alle {shownArticles.length} an/ab
-            </Button>
-            <Button size="small" variant="primary" icon={Pencil} disabled={!selected.size} onClick={() => setBulk(true)}>
-              Gemeinsam ändern
-            </Button>
+    <div className={categories.length > 1 ? 'with-rail' : undefined}>
+      {categories.length > 1 && <Rail label="Kategorien" items={rail} value={category} onChange={setCategory} />}
+      <Card>
+        <div className="list-toolbar">
+          <div className="search-field">
+            <Search size={16} />
+            <input type="search" placeholder="Suchen" aria-label="Material suchen" value={query} onChange={(e) => setQuery(e.target.value)} />
           </div>
+          <select className={categories.length > 1 ? 'rail-alternative' : undefined} aria-label="Kategorie" value={category} onChange={(e) => setCategory(e.target.value)}>
+            <option value="">Alle Kategorien</option>
+            {categories.map(([c, subs]) => [
+              <option key={c} value={c || NO_CATEGORY}>
+                {c || 'Ohne Kategorie'}
+              </option>,
+              ...subs.map((sub) => (
+                <option key={`${c}\u0000${sub}`} value={`${c}\u0000${sub}`}>
+                  {c} › {sub}
+                </option>
+              )),
+            ])}
+          </select>
+          {!compact && <ColumnMenu columns={columnKeys} onColumns={setColumnKeys} sections={sections} onSections={setSections} />}
+          {can('material', 'edit') && (
+            <Button icon={CheckSquare} aria-pressed={Boolean(selected)} aria-label={selected ? 'Auswahl beenden' : 'Auswählen'} onClick={() => setSelected(selected ? null : new Set())}>
+              <span className="label-wide">{selected ? 'Auswahl beenden' : 'Auswählen'}</span>
+            </Button>
+          )}
         </div>
-      )}
-      <div className="table-wrap">
-        <table className="material-table">
-          <thead>
-            <tr>
-              <SortHeader label="Artikel" active={sort.key === 'name'} desc={sort.desc} onClick={() => setSort({ key: 'name', desc: sort.key === 'name' && !sort.desc })} />
-              {columns.map((c) => (
-                <SortHeader
-                  key={c.key}
-                  label={c.key === 'category' && showSections ? 'Unterkategorie' : c.label}
-                  num={c.num}
-                  active={sort.key === c.key}
-                  desc={sort.desc}
-                  onClick={() => setSort({ key: c.key, desc: sort.key === c.key && !sort.desc })}
-                />
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {blocks.map((b) => {
-              // Während der Suche sind alle Kategorien offen
-              const open = b.category == null || narrowed || !closed.includes(b.category);
-              return (
-                <Fragment key={b.category ?? ''}>
-                  {b.category != null && (
-                    <tr className="section-row">
-                      <td colSpan={width}>
-                        <button type="button" aria-expanded={open} disabled={narrowed} onClick={() => setClosed(open ? [...closed, b.category!] : closed.filter((c) => c !== b.category))}>
-                          <ChevronRight size={15} className={`chevron ${open ? 'open' : ''}`} />
-                          {b.category || 'Ohne Kategorie'}
-                          <span className="muted">{b.entries.length}</span>
-                        </button>
-                      </td>
-                    </tr>
-                  )}
-                  {open &&
-                    b.entries.map((e) =>
-                      e.group ? (
-                        <Fragment key={e.id}>
-                          <tr className="clickable" onClick={() => toggleGroup(e)}>
-                            <td>
-                              <div className="name-cell">
-                                {selected && check(e.shown.map((a) => a.id), e.name)}
-                                {!selected && <ChevronRight size={15} className={`chevron ${e.open ? 'open' : ''}`} />}
-                                <Thumb url={e.group.imageUrl ?? e.articles.find((a) => a.imageUrl)?.imageUrl} icon={Boxes} small />
-                                <span className="name-text">
-                                  <button type="button" className="link-button cell-title" aria-expanded={e.open}>
-                                    {e.name}
-                                  </button>
-                                  <span className="muted nowrap">{e.articles.length} Artikel</span>
-                                </span>
-                                <Button
-                                  size="small"
-                                  variant="ghost"
-                                  icon={Pencil}
-                                  title="Baugruppe öffnen"
-                                  aria-label={`Baugruppe ${e.name} öffnen`}
-                                  onClick={(ev) => {
-                                    ev.stopPropagation();
-                                    onOpen(e.id);
-                                  }}
-                                />
-                              </div>
-                            </td>
-                            {columns.map((c) => (
-                              <td key={c.key} className={c.num ? 'num' : undefined}>
-                                {c.key === 'category' && showSections ? e.subcategory : c.cell(e)}
-                              </td>
-                            ))}
-                          </tr>
-                          {e.open && e.shown.map((a) => articleRow(a, true))}
-                          {e.open && !e.shown.length && (
-                            <tr className="member-row">
-                              <td colSpan={width} className="muted">
-                                Noch keine Artikel in dieser Baugruppe.
-                              </td>
-                            </tr>
-                          )}
-                        </Fragment>
-                      ) : (
-                        articleRow(e.articles[0]!)
-                      ),
+        <div className="chips">
+          {FILTERS.map((f) => {
+            const count = articles.filter(f.test).length;
+            if (!count && f.key !== 'active' && f.key !== filter) return null;
+            return (
+              <button key={f.key} type="button" className={`chip ${filter === f.key ? 'active' : ''}`} aria-pressed={filter === f.key} onClick={() => setFilter(f.key)}>
+                {f.label} <span>{count}</span>
+              </button>
+            );
+          })}
+          {showSections && blocks.length > 1 && (
+            <button type="button" className="link-button chips-end" onClick={() => setClosed(allClosed ? [] : categories.map(([c]) => c))}>
+              {allClosed ? 'Alle aufklappen' : 'Alle zuklappen'}
+            </button>
+          )}
+        </div>
+        {selected && (
+          <div className="selection-bar">
+            <span>{selected.size ? `${selected.size} Artikel ausgewählt` : 'Artikel anklicken, um sie auszuwählen'}</span>
+            <div className="row">
+              <Button size="small" onClick={() => select(shownArticles.map((a) => a.id))}>
+                Alle {shownArticles.length} an/ab
+              </Button>
+              <Button size="small" variant="primary" icon={Pencil} disabled={!selected.size} onClick={() => setBulk(true)}>
+                Gemeinsam ändern
+              </Button>
+            </div>
+          </div>
+        )}
+        <div className="table-wrap">
+          <table className="material-table">
+            <thead>
+              <tr>
+                <SortHeader label="Artikel" active={sort.key === 'name'} desc={sort.desc} onClick={() => setSort({ key: 'name', desc: sort.key === 'name' && !sort.desc })} />
+                {columns.map((c) => (
+                  <SortHeader
+                    key={c.key}
+                    label={c.key === 'category' && showSections ? 'Unterkategorie' : c.label}
+                    num={c.num}
+                    active={sort.key === c.key}
+                    desc={sort.desc}
+                    onClick={() => setSort({ key: c.key, desc: sort.key === c.key && !sort.desc })}
+                  />
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {blocks.map((b) => {
+                // Während der Suche sind alle Kategorien offen
+                const open = b.category == null || narrowed || !closed.includes(b.category);
+                return (
+                  <Fragment key={b.category ?? ''}>
+                    {b.category != null && (
+                      <tr className="section-row">
+                        <td colSpan={width}>
+                          <button type="button" aria-expanded={open} disabled={narrowed} onClick={() => setClosed(open ? [...closed, b.category!] : closed.filter((c) => c !== b.category))}>
+                            <ChevronRight size={15} className={`chevron ${open ? 'open' : ''}`} />
+                            {b.category || 'Ohne Kategorie'}
+                            <span className="muted">{b.entries.length}</span>
+                          </button>
+                        </td>
+                      </tr>
                     )}
-                </Fragment>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
-      {!list.length && <p className="muted list-foot">Nichts gefunden.</p>}
-      {list.length > 0 && (
-        <p className="muted list-foot">
-          {shownArticles.length} Artikel{value ? ` · Kaufwert ${value}` : ''}
-        </p>
-      )}
-      {bulk && selected && (
-        <BulkModal
-          articles={articles.filter((a) => selected.has(a.id))}
-          allArticles={articles}
-          groups={groups}
-          onClose={() => setBulk(false)}
-          onChanged={onChanged}
-          onDone={() => {
-            setBulk(false);
-            setSelected(null);
-          }}
-        />
-      )}
-    </Card>
+                    {open &&
+                      b.entries.map((e) =>
+                        e.group ? (
+                          <Fragment key={e.id}>
+                            <tr className={`clickable ${e.id === openId ? 'selected' : ''}`} onClick={() => toggleGroup(e)}>
+                              <td>
+                                <div className="name-cell">
+                                  {selected && check(e.shown.map((a) => a.id), e.name)}
+                                  {!selected && <ChevronRight size={15} className={`chevron ${e.open ? 'open' : ''}`} />}
+                                  <Thumb url={e.group.imageUrl ?? e.articles.find((a) => a.imageUrl)?.imageUrl} icon={Boxes} small />
+                                  <span className="name-text">
+                                    <button type="button" className="link-button cell-title" aria-expanded={e.open}>
+                                      {e.name}
+                                    </button>
+                                    <span className="muted nowrap">{e.articles.length} Artikel</span>
+                                  </span>
+                                  <Button
+                                    size="small"
+                                    variant="ghost"
+                                    icon={Pencil}
+                                    title="Baugruppe öffnen"
+                                    aria-label={`Baugruppe ${e.name} öffnen`}
+                                    onClick={(ev) => {
+                                      ev.stopPropagation();
+                                      onOpen(e.id);
+                                    }}
+                                  />
+                                </div>
+                              </td>
+                              {columns.map((c) => (
+                                <td key={c.key} className={c.num ? 'num' : undefined}>
+                                  {c.key === 'category' && showSections ? e.subcategory : c.cell(e)}
+                                </td>
+                              ))}
+                            </tr>
+                            {e.open && e.shown.map((a) => articleRow(a, true))}
+                            {e.open && !e.shown.length && (
+                              <tr className="member-row">
+                                <td colSpan={width} className="muted">
+                                  Noch keine Artikel in dieser Baugruppe.
+                                </td>
+                              </tr>
+                            )}
+                          </Fragment>
+                        ) : (
+                          articleRow(e.articles[0]!)
+                        ),
+                      )}
+                  </Fragment>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+        {!list.length && <p className="muted list-foot">Nichts gefunden.</p>}
+        {list.length > 0 && (
+          <p className="muted list-foot">
+            {shownArticles.length} Artikel{value ? ` · Kaufwert ${value}` : ''}
+          </p>
+        )}
+        {bulk && selected && (
+          <BulkModal
+            articles={articles.filter((a) => selected.has(a.id))}
+            allArticles={articles}
+            groups={groups}
+            onClose={() => setBulk(false)}
+            onChanged={onChanged}
+            onDone={() => {
+              setBulk(false);
+              setSelected(null);
+            }}
+          />
+        )}
+      </Card>
+    </div>
   );
 }
 

@@ -107,7 +107,7 @@ export function ReportList({
       {list.length === 0 ? (
         <Empty icon={AlertTriangle} title={filter === 'open' ? 'Keine offenen Meldungen' : 'Noch keine Meldungen'} />
       ) : (
-        <div className="stack" style={{ gap: 10 }}>
+        <div className="card-list">
           {list.map((r) => (
             <ReportCard key={r.id} report={r} articles={articles} groups={groups} highlight={r.id === highlight} onChanged={onChanged} onOpenArticle={onOpenArticle} />
           ))}

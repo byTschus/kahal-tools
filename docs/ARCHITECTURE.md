@@ -112,6 +112,13 @@ Ressourcen sparen: Der Worker lädt **nur die Audiospur** und **nur den gewählt
 
 `npm test`. Die Tests zum Lebenszyklus brauchen den Datenbank-Container (`docker compose up -d db`) und legen darin selbst die Datenbank `kahal_test` an; die Entwicklungs-Datenbank bleibt unberührt. Läuft die Datenbank nicht, werden sie übersprungen. Mit `TEST_DATABASE_URL` (Name muss auf `_test` enden) laufen sie gegen eine andere Datenbank und werden nie übersprungen.
 
+## Aufbau der Oberfläche
+
+* `components/Workspace.tsx`: `Workspace` teilt die Seite in Liste und Detailspalte, `Panel` zeichnet das geöffnete Element in diese Spalte. Unter 1360 px Fensterbreite (`DOCK_WIDTH` in `lib/useWide.ts`) wird ein `Panel` von selbst zum Fenster (`Modal`). Einträge öffnen und bearbeiten also mit `Panel`; `Modal` bleibt für kurze Zwischenschritte (Plan wählen, verschieben, importieren).
+* `Rail`: Spalte mit Kategorien links neben einer Liste; bei wenig Platz übernimmt ein Auswahlfeld (Klasse `rail-alternative`).
+* Das Layout richtet sich nach der Breite der Arbeitsfläche, nicht des Fensters (Container-Abfragen `main`, `pane`, `wiki` in `styles.css`), weil die Detailspalte und das eingeklappte Menü den Platz verändern. Ist rechts etwas offen, zeigen Listen weniger Spalten.
+* Nicht gespeicherte Änderungen: `Panel dirty` bzw. `useUnsaved()` melden sie an, `confirmLeave()` (`lib/unsaved.ts`) fragt vor jedem Wechsel nach.
+
 ## Erweiterungspunkte
 
 | Was | Wo |

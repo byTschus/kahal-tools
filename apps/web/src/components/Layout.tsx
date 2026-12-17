@@ -1,7 +1,9 @@
-import { BookOpen, KeyRound, LayoutGrid, LogOut, Menu, Mic, Package, Radio, Settings, Users, X, type LucideIcon } from 'lucide-react';
+import { BookOpen, KeyRound, LayoutGrid, LogOut, Menu, Mic, Package, PanelLeftClose, PanelLeftOpen, Radio, Settings, Users, X, type LucideIcon } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
 import { logoutFrom, useMe } from '../lib/auth';
+import { confirmLeave } from '../lib/unsaved';
+import { usePref } from '../lib/usePref';
 import type { ToolKey } from '../lib/types';
 import { Brand } from './Brand';
 import { Avatar, Button } from './ui';
@@ -17,9 +19,9 @@ export const TOOL_META: Record<ToolKey, { icon: LucideIcon; path: string; descri
 
 export function NavItem({ to, icon: Icon, children, end, active }: { to: string; icon: LucideIcon; children: ReactNode; end?: boolean; active?: boolean }) {
   return (
-    <NavLink to={to} end={end} className={({ isActive }) => `nav-link ${isActive || active ? 'active' : ''}`}>
+    <NavLink to={to} end={end} className={({ isActive }) => `nav-link ${isActive || active ? 'active' : ''}`} title={typeof children === 'string' ? children : undefined} onClick={(e) => !confirmLeave() && e.preventDefault()}>
       <Icon size={18} strokeWidth={1.8} />
-      {children}
+      <span className="nav-text">{children}</span>
     </NavLink>
   );
 }
@@ -27,6 +29,7 @@ export function NavItem({ to, icon: Icon, children, end, active }: { to: string;
 export function Layout({ children }: { children: ReactNode }) {
   const { me } = useMe();
   const [open, setOpen] = useState(false);
+  const [collapsed, setCollapsed] = usePref('nav.collapsed', false);
   const location = useLocation();
   const visibleTools = me.tools.filter((t) => me.permissions[t.key]?.includes('view'));
   const canSettings = me.user.isAdmin || Object.values(me.permissions).some((a) => a?.includes('settings'));
@@ -34,7 +37,7 @@ export function Layout({ children }: { children: ReactNode }) {
   const logout = () => logoutFrom(me.tenant.slug);
 
   return (
-    <div className="app">
+    <div className={`app ${collapsed ? 'nav-collapsed' : ''}`}>
       <div className="mobile-bar">
         <Brand />
         <Button variant="ghost" icon={Menu} onClick={() => setOpen(true)} aria-label="Menü öffnen" />
@@ -62,9 +65,13 @@ export function Layout({ children }: { children: ReactNode }) {
           </>
         )}
         <div className="nav-spacer" />
+        <button type="button" className="nav-link nav-toggle" title={collapsed ? 'Menü ausklappen' : 'Menü einklappen'} aria-expanded={!collapsed} onClick={() => setCollapsed(!collapsed)}>
+          {collapsed ? <PanelLeftOpen size={18} strokeWidth={1.8} /> : <PanelLeftClose size={18} strokeWidth={1.8} />}
+          <span className="nav-text">Menü einklappen</span>
+        </button>
         <div className="user-box">
           <Avatar name={me.user.name} url={me.user.avatarUrl} />
-          <div style={{ flex: 1, minWidth: 0 }}>
+          <div className="nav-text" style={{ flex: 1, minWidth: 0 }}>
             <div className="name">{me.user.name}</div>
             <small>{me.user.isAdmin ? 'Administrator' : 'Mitarbeitende'}</small>
           </div>

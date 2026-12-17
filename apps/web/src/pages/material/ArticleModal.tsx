@@ -1,7 +1,8 @@
 import { BookOpen, Boxes, ExternalLink, Pencil, Plus } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Alert, Button, ConfirmButton, Modal, Spinner, Tabs } from '../../components/ui';
+import { Alert, Button, ConfirmButton, Spinner, Tabs } from '../../components/ui';
+import { Panel } from '../../components/Workspace';
 import { api, useAction, useApi } from '../../lib/api';
 import { useCan } from '../../lib/auth';
 import { PurchaseReceipts } from './ArticleFiles';
@@ -38,9 +39,9 @@ export function ArticleModal({
   if (!id) return <ArticleForm {...shared} article={null} initialGroupId={initialGroupId} onClose={onClose} onSaved={onOpen} />;
   if (!detail)
     return (
-      <Modal title="Artikel" onClose={onClose} wide>
+      <Panel title="Artikel" onClose={onClose} wide>
         {error ? <Alert>{error.message}</Alert> : <Spinner />}
-      </Modal>
+      </Panel>
     );
   if (mode !== 'view')
     return (
@@ -113,7 +114,7 @@ function ArticleView({
   ].filter((f): f is [string, string] => Boolean(f[1]));
 
   return (
-    <Modal
+    <Panel
       title={a.name}
       onClose={onClose}
       wide
@@ -235,7 +236,7 @@ function ArticleView({
           {tab === 'reports' && <ReportsSection article={a} onChanged={onChanged} />}
         </div>
       </div>
-    </Modal>
+    </Panel>
   );
 }
 

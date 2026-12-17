@@ -1,6 +1,8 @@
 import { Pencil, Plus, Trash2, UsersRound } from 'lucide-react';
 import { useState } from 'react';
-import { Alert, Badge, Button, Card, Checkbox, ConfirmButton, Empty, Field, Modal, Spinner } from '../../components/ui';
+import { Alert, Badge, Button, Card, Checkbox, ConfirmButton, Empty, Field, Spinner } from '../../components/ui';
+import { Panel } from '../../components/Workspace';
+import { confirmLeave } from '../../lib/unsaved';
 import { api, useAction, useApi } from '../../lib/api';
 import { useMe } from '../../lib/auth';
 import type { PermissionMap } from '../../lib/types';
@@ -13,6 +15,8 @@ export function GroupsSettings() {
   const { data: users } = useApi<UserRow[]>('/api/users');
   const [editing, setEditing] = useState<GroupRow | 'new' | null>(null);
 
+  const open = (next: GroupRow | 'new') => confirmLeave() && setEditing(next);
+
   const summary = (p: PermissionMap) =>
     me.tools
       .filter((t) => p[t.key]?.length)
@@ -23,7 +27,7 @@ export function GroupsSettings() {
     <Card
       title="Gruppen"
       actions={
-        <Button variant="primary" icon={Plus} onClick={() => setEditing('new')}>
+        <Button variant="primary" icon={Plus} onClick={() => open('new')}>
           Neue Gruppe
         </Button>
       }
@@ -45,9 +49,11 @@ export function GroupsSettings() {
           </thead>
           <tbody>
             {groups.map((g) => (
-              <tr key={g.id}>
+              <tr key={g.id} className={`clickable ${editing !== 'new' && editing?.id === g.id ? 'selected' : ''}`} onClick={() => open(g)}>
                 <td>
-                  <b>{g.name}</b>
+                  <button type="button" className="link-button cell-title">
+                    {g.name}
+                  </button>
                 </td>
                 <td>
                   <small>{summary(g.permissions)}</small>
@@ -57,9 +63,9 @@ export function GroupsSettings() {
                     <UsersRound size={14} /> {g.memberIds.length}
                   </span>
                 </td>
-                <td>
+                <td onClick={(e) => e.stopPropagation()}>
                   <div className="actions">
-                    <Button size="small" icon={Pencil} onClick={() => setEditing(g)}>
+                    <Button size="small" className="wide-only" icon={Pencil} onClick={() => open(g)}>
                       Bearbeiten
                     </Button>
                     <ConfirmButton
@@ -82,7 +88,8 @@ export function GroupsSettings() {
         </table>
       )}
       {editing && users && (
-        <GroupModal
+        <GroupPanel
+          key={editing === 'new' ? 'new' : editing.id}
           group={editing === 'new' ? null : editing}
           users={users.filter((u) => !u.isAdmin && u.status !== 'pending')}
           onClose={() => setEditing(null)}
@@ -96,11 +103,16 @@ export function GroupsSettings() {
   );
 }
 
-function GroupModal({ group, users, onClose, onSaved }: { group: GroupRow | null; users: UserRow[]; onClose: () => void; onSaved: () => void }) {
+function GroupPanel({ group, users, onClose, onSaved }: { group: GroupRow | null; users: UserRow[]; onClose: () => void; onSaved: () => void }) {
   const [name, setName] = useState(group?.name ?? '');
   const [perms, setPerms] = useState<PermissionMap>(group?.permissions ?? {});
   const [memberIds, setMemberIds] = useState<string[]>(group?.memberIds ?? []);
   const save = useAction();
+
+  const dirty =
+    name !== (group?.name ?? '') ||
+    JSON.stringify(perms) !== JSON.stringify(group?.permissions ?? {}) ||
+    JSON.stringify([...memberIds].sort()) !== JSON.stringify([...(group?.memberIds ?? [])].sort());
 
   const submit = async () => {
     const body = { name, permissions: perms, memberIds };
@@ -109,7 +121,8 @@ function GroupModal({ group, users, onClose, onSaved }: { group: GroupRow | null
   };
 
   return (
-    <Modal
+    <Panel
+      dirty={dirty && !save.busy}
       title={group ? `Gruppe: ${group.name}` : 'Neue Gruppe'}
       onClose={onClose}
       wide
@@ -133,6 +146,6 @@ function GroupModal({ group, users, onClose, onSaved }: { group: GroupRow | null
           ))}
         </div>
       </Field>
-    </Modal>
+    </Panel>
   );
 }

@@ -1,14 +1,17 @@
-import { Download, Pencil, Plus, RefreshCw, Trash2, Users } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Download, Plus, RefreshCw, Trash2, Users } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import { BarChart } from '../components/BarChart';
 import { EventPicker } from '../components/EventPicker';
 import { PlanLink } from '../components/PlanLink';
-import { Alert, Badge, Button, Card, Checkbox, ConfirmButton, Empty, Field, Modal, PageHeader, Spinner, Tabs } from '../components/ui';
+import { Alert, Badge, Button, Card, Checkbox, ConfirmButton, Empty, Field, PageHeader, Spinner, Tabs } from '../components/ui';
+import { Panel, Workspace } from '../components/Workspace';
 import { api, useAction, useApi } from '../lib/api';
 import { useCan } from '../lib/auth';
 import { fmtDate, fmtNumber, fromLocalInput, isoDate, toLocalInput } from '../lib/format';
 import type { PlanningEvent, VisitorCount, VisitorLocation } from '../lib/types';
+import { confirmLeave } from '../lib/unsaved';
+import { useWide } from '../lib/useWide';
 
 interface Stats {
   summary: {
@@ -29,18 +32,158 @@ interface Stats {
 const COLORS = ['var(--chart-1)', 'var(--chart-2)', 'var(--chart-3)', 'var(--chart-4)', 'var(--chart-6)'];
 const LIVESTREAM_COLOR = 'var(--chart-5)';
 
+const DAY = 86_400_000;
+const RANGES = [
+  { key: '3m', label: '3 Monate', from: () => isoDate(new Date(Date.now() - 91 * DAY)) },
+  { key: '12m', label: '12 Monate', from: () => isoDate(new Date(Date.now() - 365 * DAY)) },
+  { key: 'year', label: 'Dieses Jahr', from: () => `${new Date().getFullYear()}-01-01` },
+  { key: 'all', label: 'Alles', from: () => '2000-01-01' },
+];
+
+type Open = { kind: 'edit'; count: VisitorCount } | { kind: 'new'; plan: PlanningEvent | null };
+
 export function VisitorsPage() {
   const can = useCan();
+  const wide = useWide(1100);
+  const mayCreate = can('visitors', 'create');
+  const [params, setParams] = useSearchParams();
   const [tab, setTab] = useState<'list' | 'stats'>('list');
-  const [from, setFrom] = useState(isoDate(new Date(Date.now() - 365 * 86400_000)));
+  const [from, setFrom] = useState(RANGES[1]!.from());
   const [to, setTo] = useState(isoDate(new Date()));
   const query = `from=${from}T00:00:00Z&to=${to}T23:59:59Z`;
   const { data: locations } = useApi<VisitorLocation[]>('/api/visitors/locations');
   const { data: counts, loading, error, reload } = useApi<VisitorCount[]>(`/api/visitors/counts?${query}`);
-  const [editing, setEditing] = useState<VisitorCount | 'new' | null>(null);
+  const stats = useApi<Stats>(`/api/visitors/stats?${query}`);
+  const plans = useApi<PlanningEvent[]>(mayCreate ? '/api/planning/events?range=past&tool=visitors' : null);
+  const [open, setOpen] = useState<Open | null>(() => (params.get('new') && mayCreate ? { kind: 'new', plan: null } : null));
+  const show = (next: Open) => confirmLeave() && setOpen(next);
+  const close = () => {
+    setOpen(null);
+    if (params.size) setParams({}, { replace: true });
+  };
 
   const usedLocationIds = new Set(counts?.flatMap((c) => c.values.map((v) => v.locationId)));
-  const columns = (locations ?? []).filter((l) => l.active || usedLocationIds.has(l.id));
+  // Steht rechts eine Erfassung offen, stehen die Zahlen pro Ort dort
+  const compact = useWide() && Boolean(open);
+  const columns = compact ? [] : (locations ?? []).filter((l) => l.active || usedLocationIds.has(l.id));
+  const openId = open?.kind === 'edit' ? open.count.id : null;
+  const editable = can('visitors', 'edit');
+  /** Vergangene Pläne der letzten Wochen, die noch niemand erfasst hat */
+  const missing = (plans.data ?? []).filter((p) => !p.linked && p.startsAt && Date.now() - new Date(p.startsAt).getTime() < 35 * DAY).slice(0, 5);
+  const refresh = () => {
+    void reload();
+    void stats.reload();
+    void plans.reload();
+  };
+  const remove = async (c: VisitorCount) => {
+    await api.del(`/api/visitors/counts/${c.id}`);
+    if (openId === c.id) close();
+    refresh();
+  };
+
+  const table = error ? (
+    <Alert>{error.message}</Alert>
+  ) : loading && !counts ? (
+    <Spinner />
+  ) : !counts?.length ? (
+    <Empty icon={Users} title="Keine Erfassungen">
+      Im gewählten Zeitraum wurden keine Besucher erfasst.
+    </Empty>
+  ) : (
+    <div className="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Datum</th>
+            <th>Event</th>
+            {columns.map((l) => (
+              <th key={l.id} className="num">
+                {l.name}
+              </th>
+            ))}
+            <th className="num">Livestream</th>
+            <th className="num">Total</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody>
+          {counts.map((c) => {
+            const onSite = c.values.reduce((s, v) => s + v.value, 0);
+            const ls = c.livestreamEnabled ? (c.livestreamCount ?? 0) : 0;
+            return (
+              <tr key={c.id} className={`${editable ? 'clickable' : ''} ${c.id === openId ? 'selected' : ''}`} onClick={() => editable && c.id !== openId && show({ kind: 'edit', count: c })}>
+                <td className="nowrap">{fmtDate(c.eventDate)}</td>
+                <td>
+                  {editable ? (
+                    <button type="button" className="link-button cell-title">
+                      {c.eventTitle}
+                    </button>
+                  ) : (
+                    <div className="cell-title">{c.eventTitle}</div>
+                  )}
+                  {c.notes && <div className="cell-sub">{c.notes}</div>}
+                  {c.imported && !c.planId && <Badge plain>Importiert</Badge>}
+                </td>
+                {columns.map((l) => (
+                  <td key={l.id} className="num">
+                    {fmtNumber(c.values.find((v) => v.locationId === l.id)?.value)}
+                  </td>
+                ))}
+                <td className="num" title={c.livestreamMode === 'views' ? 'Aufrufe' : 'Gleichzeitige Zuschauer'}>
+                  {c.livestreamEnabled ? fmtNumber(c.livestreamCount) : '–'}
+                </td>
+                <td className="num">
+                  <b>{fmtNumber(onSite + ls)}</b>
+                </td>
+                <td onClick={(e) => e.stopPropagation()}>
+                  <div className="actions">
+                    {can('visitors', 'delete') && (
+                      <ConfirmButton icon={Trash2} title="Löschen" aria-label={`Erfassung ${c.eventTitle} löschen`} question={`Erfassung „${c.eventTitle}“ löschen?`} onConfirm={() => remove(c)}>
+                        {null}
+                      </ConfirmButton>
+                    )}
+                  </div>
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+  const todo = missing.length > 0 && (
+    <Card title="Noch nicht erfasst">
+      <div className="stack" style={{ gap: 6 }}>
+        {missing.map((p) => (
+          <div key={p.id} className={`todo-row ${open?.kind === 'new' && open.plan?.id === p.id ? 'selected' : ''}`}>
+            <span>
+              <span className="cell-title">{p.title}</span>
+              <small className="muted">{fmtDate(p.startsAt)}</small>
+            </span>
+            <Button size="small" icon={Plus} onClick={() => show({ kind: 'new', plan: p })}>
+              Erfassen
+            </Button>
+          </div>
+        ))}
+      </div>
+    </Card>
+  );
+  const selectEvent = (id: string) => {
+    const count = counts?.find((c) => c.id === id);
+    if (count && editable && id !== openId) show({ kind: 'edit', count });
+  };
+  const overview = stats.error ? (
+    <Alert>{stats.error.message}</Alert>
+  ) : !stats.data ? (
+    <Spinner />
+  ) : (
+    <>
+      <KeyFigures stats={stats.data} />
+      <Card title="Besucher pro Event">
+        <EventChart stats={stats.data} selected={openId} onSelect={selectEvent} />
+      </Card>
+    </>
+  );
 
   return (
     <>
@@ -48,8 +191,8 @@ export function VisitorsPage() {
         <a className="btn" href={`/api/visitors/export.xlsx?${query}`}>
           <Download size={16} /> Excel
         </a>
-        {can('visitors', 'create') && (
-          <Button variant="primary" icon={Plus} onClick={() => setEditing('new')}>
+        {mayCreate && (
+          <Button variant="primary" icon={Plus} onClick={() => show({ kind: 'new', plan: null })}>
             Besucher erfassen
           </Button>
         )}
@@ -59,199 +202,169 @@ export function VisitorsPage() {
           Es sind noch keine Orte definiert. <Link to="/settings/visitors">In den Einstellungen Orte anlegen</Link>
         </Alert>
       )}
-      <Card>
-        <div className="row between">
-          <Tabs
-            tabs={[
-              { key: 'list', label: 'Erfassungen' },
-              { key: 'stats', label: 'Statistik' },
-            ]}
-            value={tab}
-            onChange={setTab}
-          />
-          <div className="row">
-            <input type="date" value={from} onChange={(e) => setFrom(e.target.value)} style={{ width: 150 }} />
-            <span>–</span>
-            <input type="date" value={to} onChange={(e) => setTo(e.target.value)} style={{ width: 150 }} />
-          </div>
-        </div>
-        {tab === 'list' ? (
-          error ? (
-            <Alert>{error.message}</Alert>
-          ) : loading && !counts ? (
-            <Spinner />
-          ) : !counts?.length ? (
-            <Empty icon={Users} title="Keine Erfassungen">Im gewählten Zeitraum wurden keine Besucher erfasst.</Empty>
-          ) : (
-            <div className="table-wrap">
-              <table>
-                <thead>
-                  <tr>
-                    <th>Datum</th>
-                    <th>Event</th>
-                    {columns.map((l) => (
-                      <th key={l.id} className="num">
-                        {l.name}
-                      </th>
-                    ))}
-                    <th className="num">Livestream</th>
-                    <th className="num">Total</th>
-                    <th></th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {counts.map((c) => {
-                    const onSite = c.values.reduce((s, v) => s + v.value, 0);
-                    const ls = c.livestreamEnabled ? (c.livestreamCount ?? 0) : 0;
-                    return (
-                      <tr key={c.id}>
-                        <td>{fmtDate(c.eventDate)}</td>
-                        <td>
-                          <div className="cell-title">{c.eventTitle}</div>
-                          {c.notes && <div className="cell-sub">{c.notes}</div>}
-                          {c.imported && !c.planId && <Badge plain>Importiert</Badge>}
-                        </td>
-                        {columns.map((l) => (
-                          <td key={l.id} className="num">
-                            {fmtNumber(c.values.find((v) => v.locationId === l.id)?.value)}
-                          </td>
-                        ))}
-                        <td className="num" title={c.livestreamMode === 'views' ? 'Aufrufe' : 'Gleichzeitige Zuschauer'}>
-                          {c.livestreamEnabled ? fmtNumber(c.livestreamCount) : '–'}
-                        </td>
-                        <td className="num">
-                          <b>{fmtNumber(onSite + ls)}</b>
-                        </td>
-                        <td>
-                          <div className="actions">
-                            {can('visitors', 'edit') && (
-                              <Button size="small" icon={Pencil} title="Bearbeiten" aria-label="Bearbeiten" onClick={() => setEditing(c)} />
-                            )}
-                            {can('visitors', 'delete') && (
-                              <ConfirmButton
-                                icon={Trash2}
-                                title="Löschen"
-                                aria-label="Löschen"
-                                question={`Erfassung „${c.eventTitle}“ löschen?`}
-                                onConfirm={async () => {
-                                  await api.del(`/api/visitors/counts/${c.id}`);
-                                  void reload();
-                                }}
-                              >
-                                {null}
-                              </ConfirmButton>
-                            )}
-                          </div>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
+      <Workspace>
+        <div className="split-col">
+          <div className="row between">
+            <div className="chips" style={{ margin: 0 }}>
+              {RANGES.map((x) => {
+                const active = from === x.from() && to === isoDate(new Date());
+                return (
+                  <button
+                    key={x.key}
+                    type="button"
+                    className={`chip ${active ? 'active' : ''}`}
+                    aria-pressed={active}
+                    onClick={() => {
+                      setFrom(x.from());
+                      setTo(isoDate(new Date()));
+                    }}
+                  >
+                    {x.label}
+                  </button>
+                );
+              })}
             </div>
-          )
-        ) : (
-          <StatsView query={query} />
+            <div className="row" style={{ flexWrap: 'nowrap' }}>
+              <input type="date" aria-label="Von" value={from} onChange={(e) => e.target.value && setFrom(e.target.value)} style={{ width: 150 }} />
+              <span>–</span>
+              <input type="date" aria-label="Bis" value={to} onChange={(e) => e.target.value && setTo(e.target.value)} style={{ width: 150 }} />
+            </div>
+          </div>
+          {wide ? (
+            <>
+              {overview}
+              <div className="split wide-left">
+                <Card title="Erfassungen">{table}</Card>
+                <div className="split-col">
+                  {todo}
+                  {stats.data && <Breakdown stats={stats.data} />}
+                </div>
+              </div>
+            </>
+          ) : (
+            <>
+              <Tabs
+                tabs={[
+                  { key: 'list', label: 'Erfassungen' },
+                  { key: 'stats', label: 'Statistik' },
+                ]}
+                value={tab}
+                onChange={setTab}
+              />
+              {tab === 'list' ? (
+                <>
+                  {todo}
+                  <Card>{table}</Card>
+                </>
+              ) : (
+                <>
+                  {overview}
+                  {stats.data && <Breakdown stats={stats.data} />}
+                </>
+              )}
+            </>
+          )}
+        </div>
+        {open && locations && (
+          <CountPanel
+            key={open.kind === 'edit' ? open.count.id : `new-${open.plan?.id ?? ''}`}
+            count={open.kind === 'edit' ? open.count : null}
+            plan={open.kind === 'new' ? open.plan : null}
+            locations={locations}
+            onClose={close}
+            onSaved={() => {
+              close();
+              refresh();
+            }}
+          />
         )}
-      </Card>
-      {editing && locations && (
-        <CountModal
-          count={editing === 'new' ? null : editing}
-          locations={locations}
-          onClose={() => setEditing(null)}
-          onSaved={() => {
-            setEditing(null);
-            void reload();
-          }}
-        />
-      )}
+      </Workspace>
     </>
   );
 }
 
-function StatsView({ query }: { query: string }) {
-  const { data, loading, error } = useApi<Stats>(`/api/visitors/stats?${query}`);
-  const series = useMemo(
-    () => [
-      ...(data?.perLocation ?? []).filter((l) => l.entries > 0).map((l, i) => ({ key: l.id, label: l.name, color: COLORS[i % COLORS.length] })),
-      { key: 'livestream', label: 'Livestream', color: LIVESTREAM_COLOR },
-    ],
-    [data],
-  );
-  if (error) return <Alert>{error.message}</Alert>;
-  if (loading || !data) return <Spinner />;
-  const s = data.summary;
+function KeyFigures({ stats: { summary: s } }: { stats: Stats }) {
   return (
-    <div className="stack" style={{ gap: 20 }}>
-      <div className="grid grid-4">
-        <Stat label="Events" value={fmtNumber(s.events)} />
-        <Stat label="Ø vor Ort" value={fmtNumber(s.avgOnSite)} />
-        <Stat label="Ø Livestream" value={fmtNumber(s.avgLivestream)} />
-        <Stat label="Ø Total" value={fmtNumber(s.avgTotal)} />
-        <Stat label="Total Besuche" value={fmtNumber(s.total)} />
-        {s.maxEvent && <Stat label={`Höchstwert (${fmtDate(s.maxEvent.date, false)})`} value={fmtNumber(s.maxEvent.total)} />}
-      </div>
-      <div>
-        <h3>Besucher pro Event</h3>
-        <BarChart
-          series={series}
-          data={data.events.map((e) => ({
-            label: new Date(e.date).toLocaleDateString('de-CH', { day: '2-digit', month: '2-digit', year: '2-digit' }),
-            values: { ...e.values, livestream: e.livestream },
-          }))}
-        />
-      </div>
-      <div className="grid grid-2">
-        <div>
-          <h3>Pro Ort</h3>
-          <table>
-            <thead>
-              <tr>
-                <th>Ort</th>
-                <th className="num">Ø</th>
-                <th className="num">Max.</th>
-                <th className="num">Summe</th>
-              </tr>
-            </thead>
-            <tbody>
-              {data.perLocation.map((l) => (
-                <tr key={l.id}>
-                  <td>
-                    {l.name} {!l.active && <small>(inaktiv)</small>}
-                  </td>
-                  <td className="num">{fmtNumber(l.avg)}</td>
-                  <td className="num">{fmtNumber(l.max)}</td>
-                  <td className="num">{fmtNumber(l.sum)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-        <div>
-          <h3>Pro Monat</h3>
-          <table>
-            <thead>
-              <tr>
-                <th>Monat</th>
-                <th className="num">Events</th>
-                <th className="num">Ø vor Ort</th>
-                <th className="num">Ø Total</th>
-              </tr>
-            </thead>
-            <tbody>
-              {data.perMonth.map((m) => (
-                <tr key={m.month}>
-                  <td>{m.month}</td>
-                  <td className="num">{m.events}</td>
-                  <td className="num">{fmtNumber(m.avgOnSite)}</td>
-                  <td className="num">{fmtNumber(m.avgTotal)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </div>
+    <div className="key-figures">
+      <Stat label="Events" value={fmtNumber(s.events)} />
+      <Stat label="Ø vor Ort" value={fmtNumber(s.avgOnSite)} />
+      <Stat label="Ø Livestream" value={fmtNumber(s.avgLivestream)} />
+      <Stat label="Ø Total" value={fmtNumber(s.avgTotal)} />
+      <Stat label="Total Besuche" value={fmtNumber(s.total)} />
+      {s.maxEvent && <Stat label={`Höchstwert (${fmtDate(s.maxEvent.date, false)})`} value={fmtNumber(s.maxEvent.total)} />}
     </div>
+  );
+}
+
+function EventChart({ stats, selected, onSelect }: { stats: Stats; selected: string | null; onSelect: (id: string) => void }) {
+  const series = [
+    ...stats.perLocation.filter((l) => l.entries > 0).map((l, i) => ({ key: l.id, label: l.name, color: COLORS[i % COLORS.length]! })),
+    { key: 'livestream', label: 'Livestream', color: LIVESTREAM_COLOR },
+  ];
+  return (
+    <BarChart
+      series={series}
+      selected={stats.events.findIndex((e) => e.id === selected)}
+      onSelect={(i) => onSelect(stats.events[i]!.id)}
+      data={stats.events.map((e) => ({
+        label: new Date(e.date).toLocaleDateString('de-CH', { day: '2-digit', month: '2-digit', year: '2-digit' }),
+        title: e.title,
+        values: { ...e.values, livestream: e.livestream },
+      }))}
+    />
+  );
+}
+
+function Breakdown({ stats }: { stats: Stats }) {
+  return (
+    <>
+      <Card title="Pro Ort">
+        <table>
+          <thead>
+            <tr>
+              <th>Ort</th>
+              <th className="num">Ø</th>
+              <th className="num">Max.</th>
+              <th className="num">Summe</th>
+            </tr>
+          </thead>
+          <tbody>
+            {stats.perLocation.map((l) => (
+              <tr key={l.id}>
+                <td>
+                  {l.name} {!l.active && <small>(inaktiv)</small>}
+                </td>
+                <td className="num">{fmtNumber(l.avg)}</td>
+                <td className="num">{fmtNumber(l.max)}</td>
+                <td className="num">{fmtNumber(l.sum)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </Card>
+      <Card title="Pro Monat">
+        <table>
+          <thead>
+            <tr>
+              <th>Monat</th>
+              <th className="num">Events</th>
+              <th className="num">Ø vor Ort</th>
+              <th className="num">Ø Total</th>
+            </tr>
+          </thead>
+          <tbody>
+            {[...stats.perMonth].reverse().map((m) => (
+              <tr key={m.month}>
+                <td>{m.month}</td>
+                <td className="num">{m.events}</td>
+                <td className="num">{fmtNumber(m.avgOnSite)}</td>
+                <td className="num">{fmtNumber(m.avgTotal)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </Card>
+    </>
   );
 }
 
@@ -264,7 +377,20 @@ function Stat({ label, value }: { label: string; value: string }) {
   );
 }
 
-function CountModal({ count, locations, onClose, onSaved }: { count: VisitorCount | null; locations: VisitorLocation[]; onClose: () => void; onSaved: () => void }) {
+function CountPanel({
+  count,
+  plan,
+  locations,
+  onClose,
+  onSaved,
+}: {
+  count: VisitorCount | null;
+  /** Neue Erfassung direkt zu diesem Plan */
+  plan: PlanningEvent | null;
+  locations: VisitorLocation[];
+  onClose: () => void;
+  onSaved: () => void;
+}) {
   const { data: settings } = useApi<{ livestreamEnabled: boolean; livestreamMode: 'concurrent' | 'views' }>('/api/settings/visitors');
   const [step, setStep] = useState<'event' | 'form'>(count ? 'form' : 'event');
   const [eventId, setEventId] = useState<string | null>(count?.planId ?? null);
@@ -322,11 +448,32 @@ function CountModal({ count, locations, onClose, onSaved }: { count: VisitorCoun
     if (ok) onSaved();
   };
 
+  // Plan steht schon fest: direkt zum Formular, sobald die Einstellungen geladen sind
+  const ready = Boolean(settings);
+  useEffect(() => {
+    if (plan && ready) chooseEvent(plan);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready]);
+
+  /** Vergleich mit dem geladenen Stand; bei einer neuen Erfassung zählt, ob schon etwas eingetragen ist */
+  const entered = (list: [string, string][]) => JSON.stringify(list.filter(([, v]) => v !== '').sort());
+  const filled = entered(Object.entries(values));
+  const dirty = count
+    ? title !== count.eventTitle ||
+      date !== toLocalInput(count.eventDate) ||
+      eventId !== count.planId ||
+      notes !== (count.notes ?? '') ||
+      lsEnabled !== count.livestreamEnabled ||
+      lsCount !== (count.livestreamCount != null ? String(count.livestreamCount) : '') ||
+      filled !== entered(count.values.map((v) => [v.locationId, String(v.value)]))
+    : filled !== '[]' || Boolean(notes);
+
   const onSiteTotal = Object.values(values).reduce((s, v) => s + (Number(v) || 0), 0);
 
   return (
-    <Modal
+    <Panel
       title={count ? 'Erfassung bearbeiten' : 'Besucher erfassen'}
+      dirty={dirty && !save.busy}
       onClose={onClose}
       wide={step === 'event'}
       footer={
@@ -372,7 +519,7 @@ function CountModal({ count, locations, onClose, onSaved }: { count: VisitorCoun
           <div className="grid grid-3">
             {visible.map((l) => (
               <Field key={l.id} label={l.name}>
-                <input type="number" min={0} inputMode="numeric" value={values[l.id] ?? ''} onChange={(e) => setValues({ ...values, [l.id]: e.target.value })} />
+                <input type="number" min={0} inputMode="numeric" aria-label={l.name} autoFocus={!count && l.id === visible[0]?.id} value={values[l.id] ?? ''} onChange={(e) => setValues({ ...values, [l.id]: e.target.value })} />
               </Field>
             ))}
           </div>
@@ -415,7 +562,7 @@ function CountModal({ count, locations, onClose, onSaved }: { count: VisitorCoun
           </Field>
         </>
       )}
-    </Modal>
+    </Panel>
   );
 }
 

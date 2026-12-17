@@ -1,5 +1,6 @@
 import { AlertCircle, CheckCircle2, Info, TriangleAlert, X, type LucideIcon } from 'lucide-react';
 import { useEffect, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 
 type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
   variant?: 'primary' | 'danger' | 'ghost';
@@ -76,14 +77,7 @@ export function Checkbox({ checked, onChange, label, disabled }: { checked: bool
   );
 }
 
-export function Modal({
-  title,
-  onClose,
-  children,
-  footer,
-  wide,
-  full,
-}: {
+export interface ModalProps {
   title: ReactNode;
   onClose: () => void;
   children: ReactNode;
@@ -91,7 +85,9 @@ export function Modal({
   wide?: boolean;
   /** So breit wie das Fenster */
   full?: boolean;
-}) {
+}
+
+export function Modal({ title, onClose, children, footer, wide, full }: ModalProps) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     // Bei verschachtelten Dialogen schliesst Escape nur den obersten
@@ -103,7 +99,8 @@ export function Modal({
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose]);
-  return (
+  // Ausserhalb der Seite, damit kein umgebendes Element das Fenster einschränkt
+  return createPortal(
     <div ref={ref} className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className={`modal ${full ? 'full' : wide ? 'wide' : ''}`} role="dialog" aria-modal="true">
         <div className="modal-header">
@@ -113,7 +110,8 @@ export function Modal({
         <div className="modal-body">{children}</div>
         {footer && <div className="modal-footer">{footer}</div>}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 

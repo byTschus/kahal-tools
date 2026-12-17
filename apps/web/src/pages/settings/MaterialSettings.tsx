@@ -22,7 +22,7 @@ export function MaterialSettings() {
   const { data: link, reload } = useApi<ReportLink>('/api/material/report-link');
 
   return (
-    <>
+    <div className="split halves">
       <Card title="Öffentliche Meldeseite für Defekte">
         {!s.form || !link ? (
           <Spinner />
@@ -84,6 +84,6 @@ export function MaterialSettings() {
           </div>
         )}
       </Card>
-    </>
+    </div>
   );
 }

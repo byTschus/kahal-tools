@@ -1,6 +1,8 @@
 import { Boxes, Plus, Search, X } from 'lucide-react';
 import { useState } from 'react';
-import { Alert, Badge, Button, ConfirmButton, Field, Modal, Spinner } from '../../components/ui';
+import { Alert, Badge, Button, ConfirmButton, Field, Spinner } from '../../components/ui';
+import { Panel } from '../../components/Workspace';
+import { confirmLeave } from '../../lib/unsaved';
 import { api, useAction } from '../../lib/api';
 import { useCan } from '../../lib/auth';
 import { ImagePicker } from './ImagePicker';
@@ -26,7 +28,8 @@ export function GroupModal({
 }) {
   const can = useCan();
   const group = groups.find((g) => g.id === id);
-  const [form, setForm] = useState({ name: group?.name ?? '', category: group?.category ?? '', subcategory: group?.subcategory ?? '', description: group?.description ?? '' });
+  const [initial] = useState({ name: group?.name ?? '', category: group?.category ?? '', subcategory: group?.subcategory ?? '', description: group?.description ?? '' });
+  const [form, setForm] = useState(initial);
   const [memberIds, setMemberIds] = useState<string[]>(() => articles.filter((a) => id && a.groupId === id).map((a) => a.id));
   /** Anzahl je Artikel in der Baugruppe (Eingabe, gespeichert mit der Baugruppe) */
   const [quantities, setQuantities] = useState<Record<string, string>>(() => Object.fromEntries(articles.map((a) => [a.id, String(a.quantity)])));
@@ -44,6 +47,11 @@ export function GroupModal({
     memberIds.length !== articles.filter((a) => id && a.groupId === id).length ||
     memberIds.some((m) => articles.find((a) => a.id === m)?.groupId !== id) ||
     members.some((m) => !m.purchases.length && quantities[m.id] !== String(m.quantity));
+
+  const dirty = editable && (changed || JSON.stringify(form) !== JSON.stringify(initial));
+  const close = () => {
+    if (!dirty || window.confirm('Änderungen verwerfen?')) onClose();
+  };
 
   const add = (a: Article) => {
     setMemberIds((ids) => [...ids, a.id]);
@@ -78,14 +86,15 @@ export function GroupModal({
 
   if (id && !group)
     return (
-      <Modal title="Baugruppe" onClose={onClose}>
+      <Panel title="Baugruppe" onClose={onClose}>
         {groups.length ? <Alert>Diese Baugruppe gibt es nicht mehr.</Alert> : <Spinner />}
-      </Modal>
+      </Panel>
     );
 
   return (
-    <Modal
+    <Panel
       title={id ? form.name || 'Baugruppe' : 'Neue Baugruppe'}
+      dirty={dirty}
       onClose={onClose}
       wide
       footer={
@@ -98,7 +107,7 @@ export function GroupModal({
             )}
           </div>
           <div className="row">
-            <Button onClick={onClose}>{editable ? 'Abbrechen' : 'Schliessen'}</Button>
+            <Button onClick={close}>{editable ? 'Abbrechen' : 'Schliessen'}</Button>
             {editable && (
               <Button variant="primary" busy={save.busy} disabled={save.busy || imageBusy || !form.name.trim()} onClick={() => void submit()}>
                 {id ? 'Speichern' : 'Erstellen'}
@@ -161,7 +170,7 @@ export function GroupModal({
             <div className="stack" style={{ gap: 6 }}>
               {members.map((p) => (
                 <div key={p.id} className="row between file-row" style={{ flexWrap: 'nowrap' }}>
-                  <button className="link-button row" style={{ gap: 10, textAlign: 'left' }} onClick={() => onOpen(p.id)}>
+                  <button className="link-button row" style={{ gap: 10, textAlign: 'left' }} onClick={() => confirmLeave() && onOpen(p.id)}>
                     <Thumb url={p.imageUrl} small />
                     <span>
                       <span className="cell-title">{p.name}</span>
@@ -204,7 +213,7 @@ export function GroupModal({
           <textarea className="prose" aria-label="Beschreibung" rows={3} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} disabled={!editable} />
         </Disclosure>
       </div>
-    </Modal>
+    </Panel>
   );
 }
 

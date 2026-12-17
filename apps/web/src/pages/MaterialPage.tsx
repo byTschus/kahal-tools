@@ -2,8 +2,11 @@ import { ArrowUpDown, Boxes, Plus } from 'lucide-react';
 import { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Button, PageHeader, Tabs } from '../components/ui';
+import { Workspace } from '../components/Workspace';
 import { useApi } from '../lib/api';
 import { useCan } from '../lib/auth';
+import { confirmLeave } from '../lib/unsaved';
+import { useWide } from '../lib/useWide';
 import { ArticleList } from './material/ArticleList';
 import { ArticleModal } from './material/ArticleModal';
 import { GroupModal } from './material/GroupModal';
@@ -26,6 +29,9 @@ export function MaterialPage() {
   const { data: reports, reload: reloadReports } = useApi<DefectReport[]>('/api/material/reports');
   const [editing, setEditing] = useState<Editing | null>(params.get('article'));
   const [transfer, setTransfer] = useState(false);
+  const docked = useWide();
+  /** Aus Liste und Kopfzeile: zuerst nach nicht gespeicherten Änderungen fragen */
+  const open = (next: Editing) => next !== editing && confirmLeave() && setEditing(next);
   const openCount = reports?.filter((r) => r.status !== 'resolved').length ?? 0;
   const articleCount = articles?.filter((a) => a.status !== 'retired').length;
 
@@ -48,10 +54,10 @@ export function MaterialPage() {
         </Button>
         {can('material', 'create') && (
           <>
-            <Button icon={Boxes} onClick={() => setEditing('group:new')}>
+            <Button icon={Boxes} onClick={() => open('group:new')}>
               Neue Baugruppe
             </Button>
-            <Button variant="primary" icon={Plus} onClick={() => setEditing('new')}>
+            <Button variant="primary" icon={Plus} onClick={() => open('new')}>
               Neuer Artikel
             </Button>
           </>
@@ -64,49 +70,51 @@ export function MaterialPage() {
           { key: 'reports', label: openCount ? `Meldungen (${openCount} offen)` : 'Meldungen' },
         ]}
         value={tab}
-        onChange={setTab}
+        onChange={(t) => confirmLeave() && (close(), setTab(t))}
       />
-      {tab === 'articles' ? (
-        <ArticleList articles={articles} groups={groups} loading={loading} error={error?.message} onOpen={setEditing} onChanged={refresh} />
-      ) : (
-        <ReportList reports={reports} articles={articles ?? []} groups={groups ?? []} highlight={params.get('report')} onChanged={refresh} onOpenArticle={setEditing} />
-      )}
-      {transfer && <MaterialTransferModal onClose={() => setTransfer(false)} onImported={refresh} />}
-      {/* Erst anzeigen, wenn Baugruppen und Artikel geladen sind (Startwerte der Dialoge) */}
-      {editing && groups && articles &&
-        (editing.startsWith('group:') ? (
-          <GroupModal
-            key={editing}
-            id={editing === 'group:new' ? null : editing.slice(6)}
-            groups={groups}
-            articles={articles}
-            onOpen={setEditing}
-            onClose={close}
-            onSaved={(id) => {
-              refresh();
-              setEditing(`group:${id}`);
-            }}
-            onDeleted={() => {
-              refresh();
-              close();
-            }}
-          />
+      <Workspace>
+        {tab === 'articles' ? (
+          <ArticleList articles={articles} groups={groups} loading={loading} error={error?.message} selected={editing} compact={docked && Boolean(editing)} onOpen={open} onChanged={refresh} />
         ) : (
-          <ArticleModal
-            key={editing}
-            id={editing.startsWith('new') ? null : editing}
-            initialGroupId={editing.startsWith('new:') ? editing.slice(4) : null}
-            articles={articles}
-            groups={groups}
-            onOpen={setEditing}
-            onClose={close}
-            onChanged={refresh}
-            onDeleted={() => {
-              refresh();
-              close();
-            }}
-          />
-        ))}
+          <ReportList reports={reports} articles={articles ?? []} groups={groups ?? []} highlight={params.get('report')} onChanged={refresh} onOpenArticle={open} />
+        )}
+        {transfer && <MaterialTransferModal onClose={() => setTransfer(false)} onImported={refresh} />}
+        {/* Erst anzeigen, wenn Baugruppen und Artikel geladen sind (Startwerte der Dialoge) */}
+        {editing && groups && articles &&
+          (editing.startsWith('group:') ? (
+            <GroupModal
+              key={editing}
+              id={editing === 'group:new' ? null : editing.slice(6)}
+              groups={groups}
+              articles={articles}
+              onOpen={setEditing}
+              onClose={close}
+              onSaved={(id) => {
+                refresh();
+                setEditing(`group:${id}`);
+              }}
+              onDeleted={() => {
+                refresh();
+                close();
+              }}
+            />
+          ) : (
+            <ArticleModal
+              key={editing}
+              id={editing.startsWith('new') ? null : editing}
+              initialGroupId={editing.startsWith('new:') ? editing.slice(4) : null}
+              articles={articles}
+              groups={groups}
+              onOpen={setEditing}
+              onClose={close}
+              onChanged={refresh}
+              onDeleted={() => {
+                refresh();
+                close();
+              }}
+            />
+          ))}
+      </Workspace>
     </>
   );
 }

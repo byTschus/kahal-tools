@@ -12,7 +12,7 @@ export function TenantSettings() {
   if (error) return <Alert>{error.message}</Alert>;
   if (!info) return <Spinner />;
   return (
-    <Card title="Gemeinde löschen">
+    <Card title="Gemeinde löschen" className="narrow-card">
       <p className="muted" style={{ marginTop: 0 }}>
         Löscht {me.tenant.name} mit allen Benutzern und Daten. Danach könnt ihr die Gemeinde noch {info.restoreDays === 1 ? '1 Tag' : `${info.restoreDays} Tage`} wiederherstellen.
       </p>

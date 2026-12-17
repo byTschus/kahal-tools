@@ -1,13 +1,15 @@
 import { BookOpen, ChevronRight, Download, FileText, History, Lock, MoreHorizontal, MoveRight, Package, Pencil, Plus, Search, Settings2, Trash2 } from 'lucide-react';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { Alert, Button, Card, Empty, PageHeader, Spinner } from '../components/ui';
 import { ApiError, api, useApi } from '../lib/api';
 import { useCan } from '../lib/auth';
 import { fmtBytes, fmtDate } from '../lib/format';
 import { shrinkImage } from '../lib/image';
+import { confirmLeave, useUnsaved } from '../lib/unsaved';
 import { usePref } from '../lib/usePref';
 import { ancestorsOf, childrenOf, type WikiFile, type WikiOverview, type WikiPageDetail, type WikiPageInfo, type WikiSpace } from './wiki/types';
+import { parseMarkdown } from './wiki/markdown';
 import { WikiContent } from './wiki/WikiContent';
 import { fileUrl, isDrawing, WikiEditor } from './wiki/WikiEditor';
 import { ArticlesModal, HistoryModal, MoveModal, NewPageModal, SpaceModal } from './wiki/WikiModals';
@@ -22,16 +24,20 @@ export function WikiPage() {
   const [dialog, setDialog] = useState<Dialog>(null);
   /** Seite, die gerade bearbeitet wird */
   const [editing, setEditing] = useState<string | null>(null);
-  const dirty = useRef(false);
+  const [params] = useSearchParams();
 
-  const leave = () => !dirty.current || window.confirm('Die Änderungen an dieser Seite sind noch nicht gespeichert. Trotzdem verlassen?');
-  const open = (pageId: string, edit = false) => {
-    if (!leave()) return;
-    dirty.current = false;
+  const go = (pageId: string, edit = false) => {
     setEditing(edit ? pageId : null);
     navigate(`/wiki/${pageId}`);
   };
-  const newPage = (spaceId: string, parentId: string | null) => leave() && setDialog({ kind: 'page', spaceId, parentId });
+  const open = (pageId: string) => confirmLeave() && go(pageId);
+  const newPage = (spaceId: string, parentId: string | null) => confirmLeave() && setDialog({ kind: 'page', spaceId, parentId });
+  // Direkt von der Übersicht: neue Seite
+  const firstSpace = data?.spaces[0]?.id;
+  useEffect(() => {
+    if (params.get('new') && firstSpace) setDialog({ kind: 'page', spaceId: firstSpace, parentId: null });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [Boolean(firstSpace)]);
 
   if (error) return <Alert>{error.message}</Alert>;
   if (!data) return <Spinner />;
@@ -62,7 +68,7 @@ export function WikiPage() {
       ) : (
         <div className="wiki-layout">
           <Sidebar data={data} currentId={id} onOpen={open} onNewPage={can('wiki', 'create') ? newPage : undefined} onSpace={manage ? (space) => setDialog({ kind: 'space', space }) : undefined} />
-          <div style={{ minWidth: 0 }}>
+          <div className="wiki-main">
             {id ? (
               <PageView
                 key={id}
@@ -70,7 +76,6 @@ export function WikiPage() {
                 data={data}
                 editing={editing === id}
                 onEdit={(on) => setEditing(on ? id : null)}
-                onDirty={(v) => void (dirty.current = v)}
                 onOpen={open}
                 onNewPage={newPage}
                 onChanged={() => void reload()}
@@ -89,9 +94,8 @@ export function WikiPage() {
           onClose={() => setDialog(null)}
           onCreated={(pageId) => {
             setDialog(null);
-            dirty.current = false;
             void reload();
-            open(pageId, true);
+            go(pageId, true);
           }}
         />
       )}
@@ -265,7 +269,6 @@ function PageView({
   data,
   editing,
   onEdit,
-  onDirty,
   onOpen,
   onNewPage,
   onChanged,
@@ -274,7 +277,6 @@ function PageView({
   data: WikiOverview;
   editing: boolean;
   onEdit: (on: boolean) => void;
-  onDirty: (dirty: boolean) => void;
   onOpen: (id: string) => void;
   onNewPage: (spaceId: string, parentId: string | null) => void;
   onChanged: () => void;
@@ -305,9 +307,7 @@ function PageView({
         // Nach dem Neuladen (z.B. wegen eines Konflikts) bleibt der Text im Formular
         page={page}
         pages={data.pages.filter((p) => p.id !== id)}
-        onDirty={onDirty}
         onDone={() => {
-          onDirty(false);
           onEdit(false);
           refresh();
         }}
@@ -335,83 +335,112 @@ function PageView({
   };
 
   return (
-    <Card className="wiki-page">
-      <div className="breadcrumb">
-        <span>{data.spaces.find((s) => s.id === page.spaceId)?.name}</span>
-        {path.map((p) => (
-          <span key={p.id}>
-            {' › '}
-            <button type="button" className="link-button" onClick={() => onOpen(p.id)}>
-              {p.title}
-            </button>
-          </span>
-        ))}
-      </div>
-      <div className="wiki-head">
-        <h1>{page.title}</h1>
-        <div className="row" style={{ flexWrap: 'nowrap' }}>
-          {editable && (
-            <Button icon={Pencil} onClick={() => onEdit(true)}>
-              Bearbeiten
-            </Button>
-          )}
-          <Menu>
-            {can('wiki', 'create') && <MenuItem icon={Plus} label="Neue Unterseite" onClick={() => onNewPage(page.spaceId, page.id)} />}
-            {editable && <MenuItem icon={MoveRight} label="Verschieben" onClick={() => setDialog('move')} />}
-            {editable && can('material', 'view') && <MenuItem icon={Package} label="Material verknüpfen" onClick={() => setDialog('articles')} />}
-            <MenuItem icon={History} label="Verlauf" onClick={() => setDialog('history')} />
-            <MenuItem icon={Download} label="Als Markdown herunterladen" onClick={download} />
-            {can('wiki', 'delete') && <MenuItem icon={Trash2} label="Löschen" danger onClick={() => void remove()} />}
-          </Menu>
-        </div>
-      </div>
-      <Alert>{actionError}</Alert>
-      {drafts.load(id) && editable && (
-        <Alert kind="warning">
-          Auf diesem Gerät liegt ein nicht gespeicherter Entwurf dieser Seite.{' '}
-          <button type="button" className="link-button accent-text" onClick={() => onEdit(true)}>
-            Weiterschreiben
-          </button>
-        </Alert>
-      )}
-      {page.content.trim() ? <WikiContent content={page.content} /> : <p className="muted">Diese Seite ist noch leer.</p>}
-      {attachments.length > 0 && (
-        <div className="section">
-          <h3>Anhänge</h3>
-          <FileList files={attachments} />
-        </div>
-      )}
-      {page.articles.length > 0 && (
-        <div className="section">
-          <h3>Material</h3>
-          <div className="row">
-            {page.articles.map((a) => (
-              <Link key={a.id} className="file-chip saved" to={`/material?article=${a.id}`}>
-                <Package size={14} /> <span>{a.name}</span>
-              </Link>
-            ))}
-          </div>
-        </div>
-      )}
-      {children.length > 0 && (
-        <div className="section">
-          <h3>Unterseiten</h3>
-          <div className="row">
-            {children.map((c) => (
-              <button key={c.id} type="button" className="file-chip saved child-chip" onClick={() => onOpen(c.id)}>
-                <FileText size={14} /> <span>{c.title}</span>
+    <div className="wiki-view">
+      <Card className="wiki-page">
+        <div className="breadcrumb">
+          <span>{data.spaces.find((s) => s.id === page.spaceId)?.name}</span>
+          {path.map((p) => (
+            <span key={p.id}>
+              {' › '}
+              <button type="button" className="link-button" onClick={() => onOpen(p.id)}>
+                {p.title}
               </button>
-            ))}
+            </span>
+          ))}
+        </div>
+        <div className="wiki-head">
+          <h1>{page.title}</h1>
+          <div className="row" style={{ flexWrap: 'nowrap' }}>
+            {editable && (
+              <Button icon={Pencil} onClick={() => onEdit(true)}>
+                Bearbeiten
+              </Button>
+            )}
+            <Menu>
+              {can('wiki', 'create') && <MenuItem icon={Plus} label="Neue Unterseite" onClick={() => onNewPage(page.spaceId, page.id)} />}
+              {editable && <MenuItem icon={MoveRight} label="Verschieben" onClick={() => setDialog('move')} />}
+              {editable && can('material', 'view') && <MenuItem icon={Package} label="Material verknüpfen" onClick={() => setDialog('articles')} />}
+              <MenuItem icon={History} label="Verlauf" onClick={() => setDialog('history')} />
+              <MenuItem icon={Download} label="Als Markdown herunterladen" onClick={download} />
+              {can('wiki', 'delete') && <MenuItem icon={Trash2} label="Löschen" danger onClick={() => void remove()} />}
+            </Menu>
           </div>
         </div>
-      )}
-      <small className="muted wiki-foot">
-        Zuletzt geändert am {fmtDate(page.editedAt)} von {page.updatedBy}
-      </small>
-      {dialog === 'move' && <MoveModal data={data} page={page} onClose={() => setDialog(null)} onMoved={refresh} />}
-      {dialog === 'history' && <HistoryModal page={page} canRestore={editable} onClose={() => setDialog(null)} onRestored={refresh} />}
-      {dialog === 'articles' && <ArticlesModal page={page} onClose={() => setDialog(null)} onSaved={refresh} />}
-    </Card>
+        <Alert>{actionError}</Alert>
+        {drafts.load(id) && editable && (
+          <Alert kind="warning">
+            Auf diesem Gerät liegt ein nicht gespeicherter Entwurf dieser Seite.{' '}
+            <button type="button" className="link-button accent-text" onClick={() => onEdit(true)}>
+              Weiterschreiben
+            </button>
+          </Alert>
+        )}
+        {page.content.trim() ? <WikiContent content={page.content} /> : <p className="muted">Diese Seite ist noch leer.</p>}
+        {dialog === 'move' && <MoveModal data={data} page={page} onClose={() => setDialog(null)} onMoved={refresh} />}
+        {dialog === 'history' && <HistoryModal page={page} canRestore={editable} onClose={() => setDialog(null)} onRestored={refresh} />}
+        {dialog === 'articles' && <ArticlesModal page={page} onClose={() => setDialog(null)} onSaved={refresh} />}
+      </Card>
+      <aside className="wiki-side">
+        <Contents content={page.content} />
+        {attachments.length > 0 && (
+          <div className="wiki-side-block">
+            <h3>Anhänge</h3>
+            <FileList files={attachments} />
+          </div>
+        )}
+        {page.articles.length > 0 && (
+          <div className="wiki-side-block">
+            <h3>Material</h3>
+            <div className="stack" style={{ gap: 6 }}>
+              {page.articles.map((a) => (
+                <Link key={a.id} className="file-chip saved" to={`/material?article=${a.id}`}>
+                  <Package size={14} /> <span>{a.name}</span>
+                </Link>
+              ))}
+            </div>
+          </div>
+        )}
+        {children.length > 0 && (
+          <div className="wiki-side-block">
+            <h3>Unterseiten</h3>
+            <div className="stack" style={{ gap: 6 }}>
+              {children.map((c) => (
+                <button key={c.id} type="button" className="file-chip saved child-chip" onClick={() => onOpen(c.id)}>
+                  <FileText size={14} /> <span>{c.title}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+        <small className="muted">
+          Zuletzt geändert am {fmtDate(page.editedAt)} von {page.updatedBy}
+        </small>
+      </aside>
+    </div>
+  );
+}
+
+/** Inhaltsverzeichnis aus den Titeln der Seite */
+function Contents({ content }: { content: string }) {
+  const headings = useMemo(() => {
+    try {
+      return (parseMarkdown(content).content ?? []).filter((n) => n.type === 'heading').map((n) => ({ level: Number(n.attrs?.level ?? 1), text: (n.content ?? []).map((c) => c.text ?? '').join('') }));
+    } catch {
+      return [];
+    }
+  }, [content]);
+  if (headings.length < 2) return null;
+  const top = Math.min(...headings.map((h) => h.level));
+  const jump = (index: number) => document.querySelectorAll('.wiki-page .tiptap > :is(h1, h2, h3, h4, h5, h6)')[index]?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  return (
+    <nav className="wiki-side-block wiki-contents" aria-label="Auf dieser Seite">
+      <h3>Auf dieser Seite</h3>
+      {headings.map((h, i) => (
+        <button key={i} type="button" style={{ paddingLeft: 10 + (h.level - top) * 12 }} onClick={() => jump(i)}>
+          {h.text}
+        </button>
+      ))}
+    </nav>
   );
 }
 
@@ -437,7 +466,7 @@ function FileList({ files, onDelete }: { files: WikiFile[]; onDelete?: (f: WikiF
   );
 }
 
-function PageForm({ page, pages, onDirty, onDone }: { page: WikiPageDetail; pages: WikiPageInfo[]; onDirty: (dirty: boolean) => void; onDone: () => void }) {
+function PageForm({ page, pages, onDone }: { page: WikiPageDetail; pages: WikiPageInfo[]; onDone: () => void }) {
   const [draft] = useState(() => drafts.load(page.id));
   const [title, setTitle] = useState(draft?.title ?? page.title);
   const [content, setContent] = useState(draft?.content ?? page.content);
@@ -451,18 +480,11 @@ function PageForm({ page, pages, onDirty, onDone }: { page: WikiPageDetail; page
   const shownFiles = files.filter((f) => !isDrawing(f) || content.includes(fileUrl(f)));
   const changed = title !== page.title || content !== page.content;
 
+  useUnsaved(changed);
   useEffect(() => {
-    onDirty(changed);
     const timer = setTimeout(() => drafts.save(page.id, changed ? { title, content, version: baseVersion } : null), 400);
     return () => clearTimeout(timer);
   }, [changed, title, content, baseVersion]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  useEffect(() => {
-    if (!changed) return;
-    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
-    window.addEventListener('beforeunload', warn);
-    return () => window.removeEventListener('beforeunload', warn);
-  }, [changed]);
 
   const finish = () => {
     drafts.save(page.id, null);

@@ -1,6 +1,8 @@
 import { ArrowLeft, Check, Copy, Mail, Search, ShieldCheck, UserPlus } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { Alert, Avatar, Badge, Button, Card, Checkbox, ConfirmButton, Field, Modal, Spinner } from '../../components/ui';
+import { Alert, Avatar, Badge, Button, Card, Checkbox, ConfirmButton, Field, Spinner } from '../../components/ui';
+import { Panel } from '../../components/Workspace';
+import { confirmLeave } from '../../lib/unsaved';
 import { api, useAction, useApi } from '../../lib/api';
 import { useMe } from '../../lib/auth';
 import { fmtDate } from '../../lib/format';
@@ -92,6 +94,12 @@ export function UsersSettings() {
   const [message, setMessage] = useState<Message | null>(null);
   const [sending, setSending] = useState<string | null>(null);
 
+  const open = (u: UserRow) => {
+    if (editing?.id === u.id || !confirmLeave()) return;
+    setInviting(false);
+    setEditing(u);
+  };
+
   const approve = async (u: UserRow) => {
     await api.patch(`/api/users/${u.id}`, { status: 'active' });
     setMessage({ kind: 'success', text: `${u.name} wurde freigeschaltet. Vergib jetzt noch die passenden Rechte.` });
@@ -148,7 +156,11 @@ export function UsersSettings() {
       <Card
         title="Benutzer"
         actions={
-          <Button variant="primary" icon={UserPlus} onClick={() => setInviting(true)}>
+          <Button variant="primary" icon={UserPlus} onClick={() => {
+              if (!confirmLeave()) return;
+              setEditing(null);
+              setInviting(true);
+            }}>
             Person einladen
           </Button>
         }
@@ -168,19 +180,21 @@ export function UsersSettings() {
                   <th>Name</th>
                   <th>Status</th>
                   <th>Gruppen</th>
-                  <th>Letzter Login</th>
+                  <th className="wide-only">Letzter Login</th>
                   <th></th>
                 </tr>
               </thead>
               <tbody>
                 {users?.map((u) => (
-                  <tr key={u.id}>
+                  <tr key={u.id} className={`clickable ${editing?.id === u.id ? 'selected' : ''}`} onClick={() => open(u)}>
                     <td>
                       <div className="row" style={{ flexWrap: 'nowrap' }}>
                         <Avatar name={u.name} url={u.avatarUrl} />
                         <div>
                           <div className="row" style={{ gap: 8 }}>
-                            <span className="cell-title">{u.name}</span>
+                            <button type="button" className="link-button cell-title">
+                              {u.name}
+                            </button>
                             {u.isAdmin && (
                               <Badge plain color="green">
                                 Admin
@@ -197,10 +211,10 @@ export function UsersSettings() {
                     <td>
                       <small>{groups?.filter((g) => u.groupIds.includes(g.id)).map((g) => g.name).join(', ') || '–'}</small>
                     </td>
-                    <td>
+                    <td className="wide-only">
                       <small>{u.lastLoginAt ? fmtDate(u.lastLoginAt) : 'nie'}</small>
                     </td>
-                    <td>
+                    <td onClick={(e) => e.stopPropagation()}>
                       <div className="actions">
                         {u.status === 'invited' &&
                           (inviteInfo?.mailEnabled && u.email ? (
@@ -218,7 +232,7 @@ export function UsersSettings() {
                               </Button>
                             )
                           ))}
-                        <Button size="small" icon={ShieldCheck} onClick={() => setEditing(u)}>
+                        <Button size="small" className="wide-only" icon={ShieldCheck} onClick={() => open(u)}>
                           Rechte
                         </Button>
                         {u.id !== me.user.id && (
@@ -246,7 +260,8 @@ export function UsersSettings() {
         )}
       </Card>
       {editing && groups && (
-        <UserModal
+        <UserPanel
+          key={editing.id}
           user={editing}
           groups={groups}
           isSelf={editing.id === me.user.id}
@@ -259,7 +274,7 @@ export function UsersSettings() {
         />
       )}
       {inviting && groups && (
-        <InviteModal
+        <InvitePanel
           groups={groups}
           onClose={() => setInviting(false)}
           mailEnabled={inviteInfo?.mailEnabled ?? false}
@@ -274,13 +289,18 @@ export function UsersSettings() {
   );
 }
 
-function UserModal({ user, groups, isSelf, onClose, onSaved }: { user: UserRow; groups: GroupRow[]; isSelf: boolean; onClose: () => void; onSaved: () => void }) {
+function UserPanel({ user, groups, isSelf, onClose, onSaved }: { user: UserRow; groups: GroupRow[]; isSelf: boolean; onClose: () => void; onSaved: () => void }) {
   const [isAdmin, setIsAdmin] = useState(user.isAdmin);
   const [active, setActive] = useState(user.status !== 'disabled');
   const [groupIds, setGroupIds] = useState(user.groupIds);
   const [perms, setPerms] = useState<PermissionMap>(user.permissions);
   const save = useAction();
   const inherited = mergePerms(...groups.filter((g) => groupIds.includes(g.id)).map((g) => g.permissions));
+  const dirty =
+    isAdmin !== user.isAdmin ||
+    active !== (user.status !== 'disabled') ||
+    JSON.stringify([...groupIds].sort()) !== JSON.stringify([...user.groupIds].sort()) ||
+    JSON.stringify(perms) !== JSON.stringify(user.permissions);
 
   const submit = async () => {
     const ok = await save.run(() =>
@@ -295,8 +315,9 @@ function UserModal({ user, groups, isSelf, onClose, onSaved }: { user: UserRow; 
   };
 
   return (
-    <Modal
+    <Panel
       title={`Rechte: ${user.name}`}
+      dirty={dirty && !save.busy}
       onClose={onClose}
       wide
       footer={
@@ -331,7 +352,7 @@ function UserModal({ user, groups, isSelf, onClose, onSaved }: { user: UserRow; 
           </Field>
         </>
       )}
-    </Modal>
+    </Panel>
   );
 }
 
@@ -343,7 +364,7 @@ interface Person {
   alreadyAdded: boolean;
 }
 
-function InviteModal({
+function InvitePanel({
   groups,
   mailEnabled,
   onClose,
@@ -387,8 +408,9 @@ function InviteModal({
   };
 
   return (
-    <Modal
+    <Panel
       title="Person aus dem Planungstool einladen"
+      dirty={Boolean(person) && !save.busy}
       onClose={onClose}
       wide
       footer={
@@ -462,6 +484,6 @@ function InviteModal({
           </Field>
         </>
       )}
-    </Modal>
+    </Panel>
   );
 }

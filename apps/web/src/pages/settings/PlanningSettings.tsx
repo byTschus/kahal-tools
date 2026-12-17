@@ -12,7 +12,7 @@ export function PlanningSettings() {
   const { data: apps } = useApi<{ loginUrl: string; address: string | null }>('/api/oauth-apps');
 
   return (
-    <>
+    <div className="split halves">
       <Card title="Verknüpftes Planungstool">
         <p>
           Gemeinde <b>{me.tenant.name}</b> ist mit <b>{me.tenant.providerLabel}</b> verknüpft{apps?.address ? ` (${apps.address})` : ''}. Alle Benutzer melden
@@ -56,6 +56,6 @@ export function PlanningSettings() {
           </div>
         )}
       </Card>
-    </>
+    </div>
   );
 }

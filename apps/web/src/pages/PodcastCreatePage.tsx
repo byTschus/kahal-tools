@@ -62,24 +62,24 @@ function SourcePicker({ onSelect }: { onSelect: (b: Broadcast) => void }) {
       ) : error ? (
         <Alert>{error.message}</Alert>
       ) : (
-        <div className="stack" style={{ gap: 6 }}>
-          {items.map((b) => (
-            <button key={b.id} className="list-item" onClick={() => onSelect(b)}>
-              {b.thumbnailUrl && <img className="thumb" src={b.thumbnailUrl} alt="" />}
-              <div style={{ flex: 1 }}>
-                <div className="cell-title">{b.title}</div>
-                <div className="cell-sub">
+        <div className="stack">
+          <div className="source-grid">
+            {items.map((b) => (
+              <button key={b.id} type="button" className="source-tile" onClick={() => onSelect(b)}>
+                {b.thumbnailUrl ? <img src={b.thumbnailUrl} alt="" loading="lazy" /> : <span className="stream-noimage"><Mic size={22} /></span>}
+                <span className="cell-title">{b.title}</span>
+                <span className="cell-sub">
                   {fmtDate(b.actualStart ?? b.scheduledStart)}
                   {b.planTitle ? ` · ${b.planTitle}` : ''}
-                </div>
-              </div>
-              {b.hasPodcast && (
-                <Badge color="green" plain>
-                  <Check size={12} /> Podcast vorhanden
-                </Badge>
-              )}
-            </button>
-          ))}
+                </span>
+                {b.hasPodcast && (
+                  <Badge color="green" plain>
+                    <Check size={12} /> Podcast vorhanden
+                  </Badge>
+                )}
+              </button>
+            ))}
+          </div>
           {loading && <Spinner />}
           {!loading && items.length === 0 && <Empty>Keine vergangenen Livestreams gefunden.</Empty>}
           {data?.nextPageToken && !loading && (

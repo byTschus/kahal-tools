@@ -36,7 +36,7 @@ export function VisitorSettings() {
   };
 
   return (
-    <>
+    <div className="split halves">
       <Card title="Orte">
         <p className="muted">Für jeden Ort (z.B. „Saal EG“, „Saal OG“, „Kinderprogramm“) wird bei der Erfassung eine eigene Zahl eingetragen.</p>
         <Alert>{add.error}</Alert>
@@ -92,32 +92,34 @@ export function VisitorSettings() {
         </div>
       </Card>
 
-      <Card title="Livestream-Zuschauer">
-        {!integrations?.streaming && <Alert kind="info">Verbinde zuerst YouTube unter Einstellungen → Livestream, um Zuschauerzahlen automatisch zu übernehmen.</Alert>}
-        {s.form && (
-          <div className="stack">
-            <Checkbox checked={s.form.livestreamEnabled} onChange={(v) => s.set('livestreamEnabled', v)} label="Livestream standardmässig mitzählen" />
-            <Field
-              label="Welcher Wert soll übernommen werden?"
-              hint="Der Spitzenwert der gleichzeitigen Zuschauer wird von kahal.tools während des Streams aufgezeichnet (nur für Streams, die mit kahal.tools erstellt wurden). Aufrufe können auch später noch gelesen werden."
-            >
-              <select value={s.form.livestreamMode} onChange={(e) => s.set('livestreamMode', e.target.value as 'concurrent' | 'views')}>
-                <option value="concurrent">Gleichzeitige Zuschauer (Spitzenwert)</option>
-                <option value="views">Aufrufe</option>
-              </select>
-            </Field>
-            <Alert>{s.error}</Alert>
-            <div className="row">
-              <Button variant="primary" busy={s.busy} onClick={s.save}>
-                Speichern
-              </Button>
-              <Saved show={s.saved} />
+      <div className="split-col">
+        <Card title="Livestream-Zuschauer">
+          {!integrations?.streaming && <Alert kind="info">Verbinde zuerst YouTube unter Einstellungen → Livestream, um Zuschauerzahlen automatisch zu übernehmen.</Alert>}
+          {s.form && (
+            <div className="stack">
+              <Checkbox checked={s.form.livestreamEnabled} onChange={(v) => s.set('livestreamEnabled', v)} label="Livestream standardmässig mitzählen" />
+              <Field
+                label="Welcher Wert soll übernommen werden?"
+                hint="Der Spitzenwert der gleichzeitigen Zuschauer wird von kahal.tools während des Streams aufgezeichnet (nur für Streams, die mit kahal.tools erstellt wurden). Aufrufe können auch später noch gelesen werden."
+              >
+                <select value={s.form.livestreamMode} onChange={(e) => s.set('livestreamMode', e.target.value as 'concurrent' | 'views')}>
+                  <option value="concurrent">Gleichzeitige Zuschauer (Spitzenwert)</option>
+                  <option value="views">Aufrufe</option>
+                </select>
+              </Field>
+              <Alert>{s.error}</Alert>
+              <div className="row">
+                <Button variant="primary" busy={s.busy} onClick={s.save}>
+                  Speichern
+                </Button>
+                <Saved show={s.saved} />
+              </div>
             </div>
-          </div>
-        )}
-      </Card>
-      {can('visitors', 'create') && <VisitorImportCard />}
-    </>
+          )}
+        </Card>
+        {can('visitors', 'create') && <VisitorImportCard />}
+      </div>
+    </div>
   );
 }
 

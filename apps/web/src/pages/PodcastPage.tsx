@@ -1,12 +1,15 @@
-import { Check, Code, Copy, Mic, Pencil, Play, Plus, RotateCcw, Rss, Trash2 } from 'lucide-react';
+import { Check, Code, Copy, Mic, Plus, RotateCcw, Search, Trash2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { PlanLink, type PlanRef } from '../components/PlanLink';
 import { Alert, Badge, Button, Card, ConfirmButton, Empty, Field, Modal, PageHeader, Progress, Spinner, Tabs } from '../components/ui';
+import { Panel, Workspace } from '../components/Workspace';
 import { api, useAction, useApi } from '../lib/api';
 import { useCan, useMe } from '../lib/auth';
 import { fmtBytes, fmtDate, fmtDuration, fromLocalInput, toLocalInput } from '../lib/format';
 import type { Integrations, Podcast } from '../lib/types';
+import { confirmLeave } from '../lib/unsaved';
+import { useWide } from '../lib/useWide';
 
 const STATUS: Record<Podcast['status'], { label: string; color?: 'green' | 'red' | 'blue' | 'yellow' }> = {
   queued: { label: 'In Warteschlange', color: 'yellow' },
@@ -21,11 +24,13 @@ export function PodcastPage() {
   const can = useCan();
   const { data, loading, error, reload } = useApi<Podcast[]>('/api/podcasts');
   const { data: integrations } = useApi<Integrations>('/api/integrations');
-  const [editing, setEditing] = useState<Podcast | null>(null);
+  const [params] = useSearchParams();
+  const [openId, setOpenId] = useState<string | null>(params.get('open'));
   const [embedding, setEmbedding] = useState(false);
-  // Nur die gewählte Episode bekommt einen Player: Hunderte <audio>-Elemente machen Safari sehr langsam
-  const [playing, setPlaying] = useState<string | null>(null);
+  const [query, setQuery] = useState('');
+  const [filter, setFilter] = useState<'all' | 'working' | 'failed' | 'noplan'>('all');
   const [message, setMessage] = useState<{ kind: 'success' | 'warning'; text: string } | null>(null);
+  const compact = useWide() && Boolean(openId);
 
   // Solange Podcasts verarbeitet werden, regelmässig aktualisieren
   const pending = data?.some((p) => p.status === 'queued' || p.status === 'processing');
@@ -38,6 +43,7 @@ export function PodcastPage() {
   const remove = async (p: Podcast) => {
     const res = await api.del<{ warning?: string }>(`/api/podcasts/${p.id}`);
     setMessage(res.warning ? { kind: 'warning', text: res.warning } : { kind: 'success', text: `„${p.title}“ wurde gelöscht.` });
+    setOpenId(null);
     void reload();
   };
 
@@ -46,9 +52,20 @@ export function PodcastPage() {
     void reload();
   };
 
+  const FILTERS: { key: typeof filter; label: string; test: (p: Podcast) => boolean }[] = [
+    { key: 'all', label: 'Alle', test: () => true },
+    { key: 'working', label: 'In Arbeit', test: (p) => p.status === 'queued' || p.status === 'processing' },
+    { key: 'failed', label: 'Fehlgeschlagen', test: (p) => p.status === 'failed' },
+    { key: 'noplan', label: 'Ohne Plan', test: (p) => !p.planId },
+  ];
+  const q = query.trim().toLowerCase();
+  const list = (data ?? []).filter((p) => FILTERS.find((f) => f.key === filter)!.test(p) && (!q || [p.title, p.speaker, p.scripture, p.planTitle].some((v) => v?.toLowerCase().includes(q))));
+  const opened = data?.find((p) => p.id === openId);
+
   return (
     <>
       <PageHeader title="Podcast" description="Predigten aus vergangenen Streams schneiden und veröffentlichen.">
+        {integrations && <CopyButton text={integrations.feedUrl} label="RSS-Feed kopieren" size={undefined} title={`Adresse für Apple Podcasts, Spotify & Co.: ${integrations.feedUrl}`} />}
         <Button icon={Code} onClick={() => setEmbedding(true)}>
           Einbetten
         </Button>
@@ -64,123 +81,106 @@ export function PodcastPage() {
           Es ist noch kein Podcast-Hosting (FTP) eingerichtet. <Link to="/settings/podcast">Einstellungen öffnen</Link>
         </Alert>
       )}
-      {integrations && (
+      <Workspace>
         <Card>
-          <div className="row between" style={{ flexWrap: 'nowrap' }}>
-            <div className="row" style={{ flexWrap: 'nowrap', minWidth: 0 }}>
-              <span className="icon-tile">
-                <Rss size={18} />
-              </span>
-              <div style={{ minWidth: 0 }}>
-                <div className="label">RSS-Feed für Apple Podcasts, Spotify & Co.</div>
-                <div className="cell-sub" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{integrations.feedUrl}</div>
+          {error ? (
+            <Alert>{error.message}</Alert>
+          ) : loading && !data ? (
+            <Spinner />
+          ) : !data?.length ? (
+            <Empty icon={Mic} title="Noch keine Podcasts">Erstelle den ersten Podcast aus einem vergangenen Livestream oder importiere einen bestehenden Feed.</Empty>
+          ) : (
+            <>
+              <div className="list-toolbar">
+                <div className="search-field">
+                  <Search size={16} />
+                  <input type="search" placeholder="Suchen (Titel, Sprecher, Bibelstelle)" aria-label="Podcasts suchen" value={query} onChange={(e) => setQuery(e.target.value)} />
+                </div>
+                <div className="chips" style={{ margin: 0 }}>
+                  {FILTERS.map((f) => {
+                    const count = data.filter(f.test).length;
+                    if (!count && f.key !== 'all' && f.key !== filter) return null;
+                    return (
+                      <button key={f.key} type="button" className={`chip ${filter === f.key ? 'active' : ''}`} aria-pressed={filter === f.key} onClick={() => setFilter(f.key)}>
+                        {f.label} <span>{count}</span>
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
-            </div>
-            <CopyButton text={integrations.feedUrl} />
-          </div>
+              <div className="table-wrap" style={{ marginTop: 10 }}>
+                <table>
+                  <thead>
+                    <tr>
+                      <th></th>
+                      <th>Titel</th>
+                      {!compact && <th>Sprecher</th>}
+                      {!compact && <th>Bibelstelle</th>}
+                      <th>Veröffentlicht</th>
+                      {!compact && <th>Plan</th>}
+                      <th className="num">Dauer</th>
+                      {!compact && <th className="num">Grösse</th>}
+                      <th>Status</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {list.map((p) => (
+                      <tr key={p.id} className={`clickable ${p.id === openId ? 'selected' : ''}`} onClick={() => p.id !== openId && confirmLeave() && setOpenId(p.id)}>
+                        <td style={{ width: 56 }}>
+                          {p.imageUrl ? <img src={p.imageUrl} alt="" loading="lazy" decoding="async" width={44} height={44} className="episode-image" /> : <span className="episode-image placeholder"><Mic size={16} /></span>}
+                        </td>
+                        <td>
+                          <button type="button" className="link-button cell-title">
+                            {p.title}
+                          </button>
+                          {compact && <div className="cell-sub">{[p.speaker, p.scripture].filter(Boolean).join(' · ')}</div>}
+                          {p.error && <div className="cell-sub danger-text">{p.error.split('\n')[0]}</div>}
+                        </td>
+                        {!compact && <td>{p.speaker}</td>}
+                        {!compact && <td>{p.scripture}</td>}
+                        <td className="nowrap">{fmtDate(p.publishedAt ?? p.createdAt, false)}</td>
+                        {!compact && <td>{p.planTitle ?? <span className="muted">{p.imported ? 'Importiert' : '–'}</span>}</td>}
+                        <td className="num">{fmtDuration(durationOf(p))}</td>
+                        {!compact && <td className="num nowrap">{fmtBytes(p.fileSize)}</td>}
+                        <td>
+                          <Badge color={STATUS[p.status].color}>{STATUS[p.status].label}</Badge>
+                          {p.status === 'processing' && <Progress value={p.progress} />}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+                {!list.length && <p className="muted">Nichts gefunden.</p>}
+              </div>
+            </>
+          )}
         </Card>
-      )}
-      <Card>
-        {error ? (
-          <Alert>{error.message}</Alert>
-        ) : loading && !data ? (
-          <Spinner />
-        ) : !data?.length ? (
-          <Empty icon={Mic} title="Noch keine Podcasts">Erstelle den ersten Podcast aus einem vergangenen Livestream oder importiere einen bestehenden Feed.</Empty>
-        ) : (
-          <div className="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th></th>
-                  <th>Titel</th>
-                  <th>Status</th>
-                  <th className="num">Dauer</th>
-                  <th></th>
-                </tr>
-              </thead>
-              <tbody>
-                {data.map((p) => (
-                  <tr key={p.id}>
-                    <td style={{ width: 64 }}>{p.imageUrl && <img src={p.imageUrl} alt="" loading="lazy" decoding="async" width={52} height={52} style={{ objectFit: 'cover', borderRadius: 6 }} />}</td>
-                    <td>
-                      <div className="cell-title">{p.title}</div>
-                      <div className="cell-sub">
-                        {[p.speaker, p.scripture, fmtDate(p.publishedAt ?? p.createdAt), p.fileSize ? fmtBytes(p.fileSize) : null].filter(Boolean).join(' · ')}
-                      </div>
-                      <div className="cell-sub">{p.planTitle ? `Plan: ${p.planTitle}` : p.imported ? 'Importiert, kein Plan verknüpft' : 'Kein Plan verknüpft'}</div>
-                      {p.status === 'published' &&
-                        p.audioUrl &&
-                        (playing === p.id ? (
-                          <audio controls autoPlay src={p.audioUrl} style={{ display: 'block', marginTop: 6, height: 32, maxWidth: 320 }} />
-                        ) : (
-                          <Button size="small" variant="ghost" icon={Play} onClick={() => setPlaying(p.id)} style={{ marginTop: 4 }}>
-                            Anhören
-                          </Button>
-                        ))}
-                      {p.error && <div style={{ color: 'var(--danger)', fontSize: '0.82rem', whiteSpace: 'pre-wrap' }}>{p.error}</div>}
-                    </td>
-                    <td>
-                      <div className="stack" style={{ gap: 4, alignItems: 'flex-start' }}>
-                        <Badge color={STATUS[p.status].color}>{STATUS[p.status].label}</Badge>
-                        {p.status === 'processing' && <Progress value={p.progress} />}
-                        {p.imported && <Badge plain>Importiert</Badge>}
-                      </div>
-                    </td>
-                    <td className="num">{fmtDuration(durationOf(p))}</td>
-                    <td>
-                      <div className="actions">
-                        {p.status === 'failed' && can('podcast', 'create') && (
-                          <Button size="small" icon={RotateCcw} onClick={() => retry(p)}>
-                            Neu versuchen
-                          </Button>
-                        )}
-                        {can('podcast', 'edit') && (
-                          <Button size="small" icon={Pencil} onClick={() => setEditing(p)}>
-                            Bearbeiten
-                          </Button>
-                        )}
-                        {can('podcast', 'delete') && p.status !== 'processing' && (
-                          <ConfirmButton
-                            icon={Trash2}
-                            title="Löschen"
-                            aria-label="Löschen"
-                            question={p.imported ? `Importierte Episode „${p.title}“ entfernen? Die Audiodatei beim bisherigen Anbieter bleibt bestehen.` : `Podcast „${p.title}“ inkl. Audiodatei löschen?`}
-                            onConfirm={() => remove(p)}
-                          >
-                            {null}
-                          </ConfirmButton>
-                        )}
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+        {opened && (
+          <PodcastPanel
+            key={opened.id}
+            podcast={opened}
+            onRetry={() => void retry(opened)}
+            onDelete={() => remove(opened)}
+            onClose={() => setOpenId(null)}
+            onSaved={() => {
+              setOpenId(null);
+              setMessage({ kind: 'success', text: 'Podcast wurde gespeichert.' });
+              void reload();
+            }}
+          />
         )}
-      </Card>
-      {editing && (
-        <PodcastEditModal
-          podcast={editing}
-          onClose={() => setEditing(null)}
-          onSaved={() => {
-            setEditing(null);
-            setMessage({ kind: 'success', text: 'Podcast wurde gespeichert.' });
-            void reload();
-          }}
-        />
-      )}
+      </Workspace>
       {embedding && <EmbedModal onClose={() => setEmbedding(false)} />}
     </>
   );
 }
 
-function CopyButton({ text, label = 'Kopieren' }: { text: string; label?: string }) {
+function CopyButton({ text, label = 'Kopieren', size = 'small', title }: { text: string; label?: string; size?: 'small' | undefined; title?: string }) {
   const [copied, setCopied] = useState(false);
   return (
     <Button
-      size="small"
+      size={size}
+      title={title}
       icon={copied ? Check : Copy}
       onClick={async () => {
         await navigator.clipboard.writeText(text);
@@ -193,8 +193,11 @@ function CopyButton({ text, label = 'Kopieren' }: { text: string; label?: string
   );
 }
 
-function PodcastEditModal({ podcast, onClose, onSaved }: { podcast: Podcast; onClose: () => void; onSaved: () => void }) {
-  const [form, setForm] = useState({
+/** Episode anhören und bearbeiten */
+function PodcastPanel({ podcast, onRetry, onDelete, onClose, onSaved }: { podcast: Podcast; onRetry: () => void; onDelete: () => Promise<void>; onClose: () => void; onSaved: () => void }) {
+  const can = useCan();
+  const editable = can('podcast', 'edit');
+  const [initial] = useState({
     title: podcast.title,
     speaker: podcast.speaker ?? '',
     scripture: podcast.scripture ?? '',
@@ -202,9 +205,11 @@ function PodcastEditModal({ podcast, onClose, onSaved }: { podcast: Podcast; onC
     imageUrl: podcast.imageUrl ?? '',
     publishedAt: toLocalInput(podcast.publishedAt),
   });
+  const [form, setForm] = useState(initial);
   const [plan, setPlan] = useState<PlanRef | null>(podcast.planId ? { id: podcast.planId, title: podcast.planTitle } : null);
   const save = useAction();
   const set = (key: keyof typeof form) => (e: { target: { value: string } }) => setForm({ ...form, [key]: e.target.value });
+  const dirty = editable && ((plan?.id ?? null) !== podcast.planId || JSON.stringify(form) !== JSON.stringify(initial));
 
   const submit = async () => {
     const ok = await save.run(() =>
@@ -218,43 +223,67 @@ function PodcastEditModal({ podcast, onClose, onSaved }: { podcast: Podcast; onC
   };
 
   return (
-    <Modal
-      title="Podcast bearbeiten"
+    <Panel
+      title={podcast.title}
+      dirty={dirty && !save.busy}
       onClose={onClose}
       footer={
-        <Button variant="primary" busy={save.busy} onClick={submit}>
-          Speichern
-        </Button>
+        <>
+          {can('podcast', 'delete') && podcast.status !== 'processing' && (
+            <ConfirmButton
+              icon={Trash2}
+              style={{ marginRight: 'auto' }}
+              question={podcast.imported ? `Importierte Episode „${podcast.title}“ entfernen? Die Audiodatei beim bisherigen Anbieter bleibt bestehen.` : `Podcast „${podcast.title}“ inkl. Audiodatei löschen?`}
+              onConfirm={onDelete}
+            />
+          )}
+          {podcast.status === 'failed' && can('podcast', 'create') && (
+            <Button icon={RotateCcw} onClick={onRetry}>
+              Neu versuchen
+            </Button>
+          )}
+          {editable && (
+            <Button variant="primary" busy={save.busy} disabled={save.busy || !dirty} onClick={submit}>
+              Speichern
+            </Button>
+          )}
+        </>
       }
     >
+      {podcast.status === 'published' && podcast.audioUrl && <audio controls preload="none" src={podcast.audioUrl} style={{ width: '100%' }} />}
+      {podcast.error && (
+        <Alert>
+          <span style={{ whiteSpace: 'pre-wrap' }}>{podcast.error}</span>
+        </Alert>
+      )}
       <Alert>{save.error}</Alert>
       <Field label="Plan">
-        <PlanLink tool="podcast" ownId={podcast.id} value={plan} onChange={setPlan} locked={podcast.planLocked ? 'vom Livestream' : undefined} />
+        <PlanLink tool="podcast" ownId={podcast.id} value={plan} onChange={setPlan} locked={podcast.planLocked ? 'vom Livestream' : editable ? undefined : 'nur ansehen'} />
       </Field>
       <Field label="Titel">
-        <input type="text" value={form.title} onChange={set('title')} />
+        <input type="text" value={form.title} readOnly={!editable} onChange={set('title')} />
       </Field>
       <div className="grid grid-2">
         <Field label="Sprecher">
-          <input type="text" value={form.speaker} onChange={set('speaker')} />
+          <input type="text" value={form.speaker} readOnly={!editable} onChange={set('speaker')} />
         </Field>
         <Field label="Bibelstelle">
-          <input type="text" value={form.scripture} onChange={set('scripture')} />
+          <input type="text" value={form.scripture} readOnly={!editable} onChange={set('scripture')} />
         </Field>
       </div>
       <Field label="Beschreibung">
-        <textarea className="prose" rows={6} value={form.description} onChange={set('description')} />
+        <textarea className="prose" rows={6} value={form.description} readOnly={!editable} onChange={set('description')} />
       </Field>
       <Field label="Bild-URL">
-        <input type="text" value={form.imageUrl} onChange={set('imageUrl')} />
+        <input type="text" value={form.imageUrl} readOnly={!editable} onChange={set('imageUrl')} />
       </Field>
       {podcast.status === 'published' && (
         <Field label="Veröffentlicht am" hint="Bestimmt die Reihenfolge im Feed">
-          <input type="datetime-local" value={form.publishedAt} onChange={set('publishedAt')} />
+          <input type="datetime-local" value={form.publishedAt} readOnly={!editable} onChange={set('publishedAt')} />
         </Field>
       )}
       <small>Hinweis: Änderungen wirken sich auf den Feed aus. Die ID3-Tags in der bereits hochgeladenen MP3-Datei bleiben unverändert.</small>
-    </Modal>
+    </Panel>
   );
 }
 

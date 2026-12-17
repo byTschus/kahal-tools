@@ -1,9 +1,13 @@
 import { Check, Copy, Dices, ExternalLink, Eye, EyeOff, KeyRound, Lock, Plus, Search, Settings2, Trash2 } from 'lucide-react';
 import { useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { Alert, Badge, Button, Card, Checkbox, ConfirmButton, Empty, Field, Modal, PageHeader, Spinner, Tabs } from '../components/ui';
+import { Panel, Rail, Workspace } from '../components/Workspace';
 import { api, useAction, useApi } from '../lib/api';
 import { useCan } from '../lib/auth';
 import { fmtDate } from '../lib/format';
+import { confirmLeave } from '../lib/unsaved';
+import { useWide } from '../lib/useWide';
 
 type Color = 'blue' | 'green' | 'yellow' | 'red' | 'gray';
 
@@ -147,7 +151,10 @@ export function PasswordsPage() {
   const can = useCan();
   const { data, error, loading, reload } = useApi<Overview>('/api/passwords');
   const [tab, setTab] = useState<'entries' | 'log'>('entries');
-  const [open, setOpen] = useState<Entry | 'new' | null>(null);
+  const [params] = useSearchParams();
+  const [open, setOpen] = useState<Entry | 'new' | null>(params.get('new') && can('passwords', 'create') ? 'new' : null);
+  const docked = useWide();
+  const show = (next: Entry | 'new') => confirmLeave() && setOpen(next);
   const [manage, setManage] = useState(false);
 
   return (
@@ -159,7 +166,7 @@ export function PasswordsPage() {
           </Button>
         )}
         {can('passwords', 'create') && (
-          <Button variant="primary" icon={Plus} onClick={() => setOpen('new')}>
+          <Button variant="primary" icon={Plus} onClick={() => show('new')}>
             Neuer Eintrag
           </Button>
         )}
@@ -169,7 +176,11 @@ export function PasswordsPage() {
           <Tabs
             variant="underline"
             value={tab}
-            onChange={setTab}
+            onChange={(t) => {
+              if (!confirmLeave()) return;
+              setOpen(null);
+              setTab(t);
+            }}
             tabs={[
               { key: 'entries', label: 'Einträge' },
               { key: 'log', label: 'Protokoll' },
@@ -177,26 +188,50 @@ export function PasswordsPage() {
           />
         </div>
       )}
-      {tab === 'entries' ? <EntryList data={data} loading={loading} error={error?.message} onOpen={setOpen} /> : <AuditLog />}
-      {open && data && (
-        <EntryModal
-          entry={open === 'new' ? null : open}
-          categories={data.categories}
-          onClose={() => setOpen(null)}
-          onSaved={() => {
-            setOpen(null);
-            void reload();
-          }}
-        />
-      )}
+      <Workspace>
+        {tab === 'entries' ? (
+          <EntryList data={data} loading={loading} error={error?.message} initialCategory={params.get('category') ?? ''} selected={open && open !== 'new' ? open.id : null} compact={docked && Boolean(open)} onOpen={show} />
+        ) : (
+          <AuditLog />
+        )}
+        {open && data && (
+          <EntryPanel
+            key={open === 'new' ? 'new' : open.id}
+            entry={open === 'new' ? null : open}
+            categories={data.categories}
+            onClose={() => setOpen(null)}
+            onSaved={() => {
+              setOpen(null);
+              void reload();
+            }}
+          />
+        )}
+      </Workspace>
       {manage && data && <CategoryModal data={data} onClose={() => setManage(false)} onChanged={() => void reload()} />}
     </>
   );
 }
 
-function EntryList({ data, loading, error, onOpen }: { data?: Overview; loading: boolean; error?: string; onOpen: (e: Entry) => void }) {
+function EntryList({
+  data,
+  loading,
+  error,
+  initialCategory,
+  selected,
+  compact,
+  onOpen,
+}: {
+  data?: Overview;
+  loading: boolean;
+  error?: string;
+  initialCategory: string;
+  selected: string | null;
+  /** Rechts ist ein Eintrag offen: nur das Nötigste zeigen */
+  compact: boolean;
+  onOpen: (e: Entry) => void;
+}) {
   const [query, setQuery] = useState('');
-  const [category, setCategory] = useState<string>('');
+  const [category, setCategory] = useState(initialCategory);
   const byId = useMemo(() => new Map((data?.categories ?? []).map((c) => [c.id, c])), [data]);
 
   if (error) return <Alert>{error}</Alert>;
@@ -219,90 +254,114 @@ function EntryList({ data, loading, error, onOpen }: { data?: Overview; loading:
     return !q || [e.title, e.username, e.url, byId.get(e.categoryId ?? '')?.name].some((v) => v?.toLowerCase().includes(q));
   });
 
+  const hasRail = data.categories.length > 0;
   return (
-    <Card>
-      <div className="row" style={{ marginBottom: 12 }}>
-        <div style={{ position: 'relative', flex: '1 1 220px' }}>
-          <Search size={16} style={{ position: 'absolute', left: 10, top: 10, opacity: 0.5 }} />
-          <input type="search" placeholder="Suchen (Titel, Benutzername, Adresse …)" value={query} onChange={(e) => setQuery(e.target.value)} style={{ paddingLeft: 32 }} autoFocus />
-        </div>
-        <select value={category} onChange={(e) => setCategory(e.target.value)} style={{ flex: '0 1 220px' }}>
-          <option value="">Alle Kategorien ({data.entries.length})</option>
-          {data.categories.map((c) => (
-            <option key={c.id} value={c.id}>
-              {c.name} ({c.count})
-            </option>
-          ))}
-          {uncategorized > 0 && <option value="-">Ohne Kategorie ({uncategorized})</option>}
-        </select>
-      </div>
-      {!list.length ? (
-        <p className="muted">Keine Treffer.</p>
-      ) : (
-        <div className="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>Titel</th>
-                <th>Benutzername</th>
-                <th>Passwort</th>
-                <th>Kategorie</th>
-                <th>Passwort geändert</th>
-              </tr>
-            </thead>
-            <tbody>
-              {list.map((e) => (
-                <tr key={e.id} className="clickable" onClick={() => onOpen(e)}>
-                  <td>
-                    <div className="cell-title">{e.title}</div>
-                    {e.url && (
-                      <div className="cell-sub">
-                        <a href={hrefOf(e.url)} target="_blank" rel="noreferrer noopener" onClick={(ev) => ev.stopPropagation()}>
-                          {hostOf(e.url)}
-                        </a>
-                      </div>
-                    )}
-                  </td>
-                  <td>
-                    {e.username ? (
-                      <span className="secret-cell">
-                        <span className="truncate">{e.username}</span>
-                        <CopyButton value={() => e.username!} title="Benutzername kopieren" />
-                      </span>
-                    ) : (
-                      <span className="muted">–</span>
-                    )}
-                  </td>
-                  <td>
-                    <span className="secret-cell">
-                      <span className="muted">••••••••</span>
-                      <CopyButton value={() => secretOf(e.id).then((s) => s.password)} title="Passwort kopieren" />
-                    </span>
-                  </td>
-                  <td>
-                    <CategoryBadge category={byId.get(e.categoryId ?? '')} />
-                  </td>
-                  <td style={{ whiteSpace: 'nowrap' }}>{fmtDate(e.passwordChangedAt, false)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+    <div className={hasRail ? 'with-rail' : undefined}>
+      {hasRail && (
+        <Rail
+          label="Kategorien"
+          value={category}
+          onChange={setCategory}
+          items={[
+            { key: '', label: 'Alle', count: data.entries.length },
+            ...data.categories.map((c) => ({ key: c.id, label: c.name, count: c.count, icon: c.groupIds.length ? Lock : undefined })),
+            ...(uncategorized ? [{ key: '-', label: 'Ohne Kategorie', count: uncategorized }] : []),
+          ]}
+        />
       )}
-    </Card>
+      <Card>
+        <div className="list-toolbar" style={{ marginBottom: 10 }}>
+          <div className="search-field">
+            <Search size={16} />
+            <input type="search" placeholder="Suchen (Titel, Benutzername, Adresse …)" aria-label="Passwörter suchen" value={query} onChange={(e) => setQuery(e.target.value)} autoFocus={!compact} />
+          </div>
+          <select className={hasRail ? 'rail-alternative' : undefined} aria-label="Kategorie" value={category} onChange={(e) => setCategory(e.target.value)}>
+            <option value="">Alle Kategorien ({data.entries.length})</option>
+            {data.categories.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name} ({c.count})
+              </option>
+            ))}
+            {uncategorized > 0 && <option value="-">Ohne Kategorie ({uncategorized})</option>}
+          </select>
+        </div>
+        {!list.length ? (
+          <p className="muted">Keine Treffer.</p>
+        ) : (
+          <div className="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Titel</th>
+                  <th>Benutzername</th>
+                  <th>Passwort</th>
+                  {!compact && <th>Adresse</th>}
+                  {!compact && <th>Kategorie</th>}
+                  {!compact && <th>Passwort geändert</th>}
+                </tr>
+              </thead>
+              <tbody>
+                {list.map((e) => (
+                  <tr key={e.id} className={`clickable ${e.id === selected ? 'selected' : ''}`} onClick={() => e.id !== selected && onOpen(e)}>
+                    <td>
+                      <button type="button" className="link-button cell-title">
+                        {e.title}
+                      </button>
+                      {compact && e.url && <div className="cell-sub">{hostOf(e.url)}</div>}
+                    </td>
+                    <td>
+                      {e.username ? (
+                        <span className="secret-cell">
+                          <span className="truncate">{e.username}</span>
+                          <CopyButton value={() => e.username!} title="Benutzername kopieren" />
+                        </span>
+                      ) : (
+                        <span className="muted">–</span>
+                      )}
+                    </td>
+                    <td>
+                      <span className="secret-cell">
+                        <span className="muted">••••••••</span>
+                        <CopyButton value={() => secretOf(e.id).then((s) => s.password)} title="Passwort kopieren" />
+                      </span>
+                    </td>
+                    {!compact && (
+                      <>
+                        <td>
+                          {e.url && (
+                            <a href={hrefOf(e.url)} target="_blank" rel="noreferrer noopener" onClick={(ev) => ev.stopPropagation()}>
+                              {hostOf(e.url)}
+                            </a>
+                          )}
+                        </td>
+                        <td>
+                          <CategoryBadge category={byId.get(e.categoryId ?? '')} />
+                        </td>
+                        <td className="nowrap">{fmtDate(e.passwordChangedAt, false)}</td>
+                      </>
+                    )}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Card>
+    </div>
   );
 }
 
-function EntryModal({ entry, categories, onClose, onSaved }: { entry: Entry | null; categories: Category[]; onClose: () => void; onSaved: () => void }) {
+function EntryPanel({ entry, categories, onClose, onSaved }: { entry: Entry | null; categories: Category[]; onClose: () => void; onSaved: () => void }) {
   const can = useCan();
   const isNew = !entry;
   const readOnly = !isNew && !can('passwords', 'edit');
-  const [form, setForm] = useState({
+  const [initial] = useState({
     title: entry?.title ?? '',
     username: entry?.username ?? '',
     url: entry?.url ?? '',
     categoryId: entry?.categoryId ?? (categories.length === 1 ? categories[0].id : ''),
   });
+  const [form, setForm] = useState(initial);
   /** Geheimnis: bei neuen Einträgen sofort bearbeitbar, sonst erst nach "Anzeigen" */
   const [secret, setSecret] = useState<Secret | null>(isNew ? { password: '', notes: '' } : null);
   const [show, setShow] = useState(isNew);
@@ -310,6 +369,11 @@ function EntryModal({ entry, categories, onClose, onSaved }: { entry: Entry | nu
   const load = useAction();
   const save = useAction();
   const { data: log } = useApi<LogEntry[]>(entry ? `/api/passwords/${entry.id}/log` : null);
+
+  const dirty = changed || JSON.stringify(form) !== JSON.stringify(initial);
+  const close = () => {
+    if (!dirty || window.confirm('Änderungen verwerfen?')) onClose();
+  };
 
   const reveal = () =>
     load.run(async () => {
@@ -334,8 +398,9 @@ function EntryModal({ entry, categories, onClose, onSaved }: { entry: Entry | nu
   const set = (key: keyof typeof form) => (e: { target: { value: string } }) => setForm((f) => ({ ...f, [key]: e.target.value }));
 
   return (
-    <Modal
+    <Panel
       title={isNew ? 'Neuer Eintrag' : entry.title}
+      dirty={dirty && !save.busy}
       onClose={onClose}
       footer={
         <>
@@ -350,7 +415,7 @@ function EntryModal({ entry, categories, onClose, onSaved }: { entry: Entry | nu
               style={{ marginRight: 'auto' }}
             />
           )}
-          <Button onClick={onClose}>{readOnly ? 'Schliessen' : 'Abbrechen'}</Button>
+          <Button onClick={close}>{readOnly ? 'Schliessen' : 'Abbrechen'}</Button>
           {!readOnly && (
             <Button variant="primary" busy={save.busy} onClick={submit} disabled={!form.title.trim()}>
               {isNew ? 'Erstellen' : 'Speichern'}
@@ -455,7 +520,7 @@ function EntryModal({ entry, categories, onClose, onSaved }: { entry: Entry | nu
           </div>
         )}
       </div>
-    </Modal>
+    </Panel>
   );
 }
 
