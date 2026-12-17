@@ -17,7 +17,7 @@ import {
 import { createLimiter, rateLimit } from '../lib/rateLimit.js';
 import { findPlanningProvider } from '../providers/planning/index.js';
 import { checkLibraries, libraryState } from '../services/libraries.js';
-import { workerServerStatus } from '../services/workerServer.js';
+import { startWorkerServer, stopWorkerServer, workerServerEnabled, workerServerStatus } from '../services/workerServer.js';
 import { mailEnabled, sendMail } from '../services/mail.js';
 import { isMailKey, layoutMail, listMailTemplates, previewMail, resetMailTemplate, saveMailTemplate, type MailKey } from '../services/mailTemplates.js';
 import { getLifecycleSettings, LIFECYCLE_DEFAULTS, saveLifecycleSettings } from '../services/operatorSettings.js';
@@ -231,10 +231,27 @@ operatorRouter.get(`${BASE}/libraries`, async (_req, res) => {
   res.json(await libraryState());
 });
 
-/** Läuft die Worker-Instanz gerade? Nur lesen, nie starten. */
+// ----- Worker-Server: Status, von Hand starten und stoppen (nur hier, nicht für Gemeinden) -----
+
 operatorRouter.get(`${BASE}/worker-server`, async (_req, res) => {
-  const s = await workerServerStatus();
-  res.json(s.enabled ? { enabled: true, server: s.server && { status: s.server.status, taskState: s.server.taskState }, error: s.error } : { enabled: false });
+  res.json(await workerServerStatus());
+});
+
+const requireWorkerServer = () => {
+  if (!workerServerEnabled()) throw new HttpError(400, 'Kein Worker-Server eingerichtet (OPENSTACK_* und WORKER_SERVER_ID in der .env)');
+};
+
+operatorRouter.post(`${BASE}/worker-server/start`, async (_req, res) => {
+  requireWorkerServer();
+  console.log('[operator] Worker-Server von Hand gestartet');
+  res.json({ changed: await startWorkerServer() });
+});
+
+operatorRouter.post(`${BASE}/worker-server/stop`, async (_req, res) => {
+  requireWorkerServer();
+  const result = await stopWorkerServer();
+  if (result.changed) console.log('[operator] Worker-Server von Hand gestoppt');
+  res.json(result);
 });
 
 operatorRouter.post(`${BASE}/libraries/check`, async (_req, res) => {

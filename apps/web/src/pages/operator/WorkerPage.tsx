@@ -1,15 +1,21 @@
-import { RefreshCw } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { Play, RefreshCw, Square } from 'lucide-react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Alert, Badge, Button, Card, Empty, PageHeader, Spinner } from '../../components/ui';
 import { api, useAction, useApi } from '../../lib/api';
 import { fmtDate } from '../../lib/format';
 import { FindingsTable, PackagesTable, VersionBadge, type IngressRule, type SecurityState, type WorkerState } from './security';
 
-interface ServerStatus {
-  enabled: boolean;
-  server?: { status: string; taskState: string | null } | null;
-  error?: string | null;
-}
+type ServerStatus =
+  | { enabled: false }
+  | {
+      enabled: true;
+      server: { name: string; status: string; taskState: string | null } | null;
+      error: string | null;
+      autoStart: boolean;
+      autoStop: boolean;
+      idleMinutes: number;
+      state: { lastStartAt: string; lastStopAt: string | null; lastError: string | null; lastErrorAt: string | null };
+    };
 
 const DAY = 86_400_000;
 const daysSince = (iso: string | null) => (iso ? Math.floor((Date.now() - Date.parse(iso)) / DAY) : null);
@@ -43,8 +49,8 @@ function Rows({ children }: { children: ReactNode }) {
 }
 
 function instanceBadge(s: ServerStatus | undefined) {
-  const server = s?.server;
   if (!s?.enabled) return null;
+  const server = s.server;
   if (!server) return <Badge>Status unbekannt</Badge>;
   if (server.taskState) return <Badge color="yellow">Startet oder stoppt …</Badge>;
   if (server.status === 'ACTIVE') return <Badge color="green">Läuft</Badge>;
@@ -54,7 +60,7 @@ function instanceBadge(s: ServerStatus | undefined) {
 
 export function WorkerPage() {
   const { data, error, loading, setData } = useApi<SecurityState | null>('/api/operator/libraries');
-  const { data: server } = useApi<ServerStatus>('/api/operator/worker-server');
+  const { data: server, reload: reloadServer } = useApi<ServerStatus>('/api/operator/worker-server');
   const action = useAction();
   const check = () => void action.run(async () => setData(await api.post<SecurityState>('/api/operator/libraries/check')));
 
@@ -77,6 +83,7 @@ export function WorkerPage() {
       <p className="muted" style={{ marginTop: 0 }}>
         Sicherheit des Podcast-Workers nach seinem letzten Bericht. Er berichtet beim Start und alle 6 Stunden. Ist die Instanz gestoppt, gilt der letzte Bericht; gestartet wird sie dafür nie.
       </p>
+      {server?.enabled && <InstanceCard status={server} reload={reloadServer} />}
       {data?.checkedAt && (
         <Card title="Meldungen">
           {findings.length ? (
@@ -212,9 +219,13 @@ function FirewallCard({ firewall, ports, enabled }: { firewall: SecurityState['f
         <p className="muted">Noch nicht geprüft.</p>
       ) : (
         <>
-          {firewall.error && <Alert kind="warning">Firewall-Regeln konnten nicht gelesen werden: {firewall.error}.{firewall.checkedAt && ` Stand ${fmtDate(firewall.checkedAt)}.`}</Alert>}
+          {firewall.error && (
+            <Alert kind="warning">
+              Firewall-Regeln konnten nicht gelesen werden: {firewall.error.replace(/\.$/, '')}. {firewall.checkedAt ? `Angezeigt wird der Stand vom ${fmtDate(firewall.checkedAt)}.` : 'Ob die Instanz von aussen erreichbar ist, ist nicht bekannt.'}
+            </Alert>
+          )}
           {sshWorld && <Alert kind="info">SSH ist aus dem ganzen Internet erreichbar. Sicherer: in der Security Group nur deine IP-Adresse erlauben.</Alert>}
-          <RulesTable rules={firewall.rules} />
+          {firewall.checkedAt && <RulesTable rules={firewall.rules} />}
         </>
       )}
       {ports && (
@@ -257,5 +268,55 @@ function RulesTable({ rules }: { rules: IngressRule[] }) {
         </tbody>
       </table>
     </div>
+  );
+}
+
+/** Instanz von Hand starten und stoppen: nur hier, Gemeinden sehen nur den Status */
+function InstanceCard({ status, reload }: { status: Extract<ServerStatus, { enabled: true }>; reload: () => Promise<void> }) {
+  const power = useAction();
+  const [message, setMessage] = useState<string | null>(null);
+  const server = status.server;
+  const transitional = Boolean(server?.taskState) || server?.status === 'BUILD';
+  useEffect(() => {
+    if (!transitional) return;
+    const t = setInterval(() => void reload(), 8000);
+    return () => clearInterval(t);
+  }, [transitional, reload]);
+
+  const doPower = (action: 'start' | 'stop') =>
+    void power.run(async () => {
+      setMessage(null);
+      const res = await api.post<{ changed: boolean; reason?: string }>(`/api/operator/worker-server/${action}`);
+      if (!res.changed) setMessage(res.reason ?? (action === 'start' ? 'Die Instanz läuft bereits.' : 'Die Instanz ist bereits gestoppt.'));
+      await reload();
+    });
+
+  return (
+    <Card
+      title="Instanz"
+      actions={
+        <>
+          <Button size="small" variant="ghost" icon={RefreshCw} onClick={() => void reload()} title="Status aktualisieren" aria-label="Status aktualisieren" />
+          <Button size="small" icon={Play} busy={power.busy} disabled={!server || server.status === 'ACTIVE' || transitional} onClick={() => doPower('start')}>
+            Starten
+          </Button>
+          <Button size="small" icon={Square} busy={power.busy} disabled={server?.status !== 'ACTIVE' || transitional} onClick={() => doPower('stop')}>
+            Stoppen
+          </Button>
+        </>
+      }
+    >
+      <p className="muted" style={{ marginTop: 0 }}>
+        {server?.name ?? 'Worker-Server'}:{' '}
+        {status.autoStart ? 'startet automatisch, sobald ein Podcast wartet' : 'startet nicht automatisch'}
+        {status.autoStop ? `, und fährt nach ${status.idleMinutes} Minuten ohne Auftrag herunter` : ''}. Nach einem Start von Hand bleibt sie mindestens die Leerlaufzeit an; gestoppt wird nicht, solange ein Podcast verarbeitet wird. Gemeinden sehen nur, ob sie läuft.
+      </p>
+      <small className="muted">{status.state.lastStopAt ? `Zuletzt gestoppt ${fmtDate(status.state.lastStopAt)}` : `Zuletzt gestartet ${fmtDate(status.state.lastStartAt)}`}</small>
+      <div className="stack" style={{ marginTop: 8 }}>
+        <Alert>{status.error ?? power.error}</Alert>
+        {status.state.lastError && <Alert kind="warning">Letzter Fehler beim automatischen Starten oder Stoppen ({fmtDate(status.state.lastErrorAt)}): {status.state.lastError}</Alert>}
+        {message && <Alert kind="info">{message}</Alert>}
+      </div>
+    </Card>
   );
 }

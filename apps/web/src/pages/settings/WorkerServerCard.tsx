@@ -1,95 +1,60 @@
-import { Play, RefreshCw, Server, Square } from 'lucide-react';
-import { useEffect, useState } from 'react';
-import { Alert, Badge, Button, Card } from '../../components/ui';
-import { api, useAction, useApi } from '../../lib/api';
-import { fmtDate } from '../../lib/format';
+import { Server } from 'lucide-react';
+import { useEffect } from 'react';
+import { Badge, Card } from '../../components/ui';
+import { useApi } from '../../lib/api';
 
-interface ServerInfo {
-  id: string;
-  name: string;
-  status: string;
-  taskState: string | null;
-}
+type Phase = 'running' | 'starting' | 'stopping' | 'stopped' | 'unknown';
 
 type WorkerServerStatus =
   | { enabled: false }
-  | {
-      enabled: true;
-      server: ServerInfo | null;
-      error: string | null;
-      autoStart: boolean;
-      autoStop: boolean;
-      idleMinutes: number;
-      state: { lastStartAt: string; lastStopAt: string | null; lastError: string | null; lastErrorAt: string | null };
-    };
+  | { enabled: true; phase: Phase; autoStart: boolean; autoStop: boolean; idleMinutes: number; waiting: number };
 
-function statusBadge(s: ServerInfo) {
-  if (s.taskState === 'powering-on' || s.taskState === 'unshelving' || s.status === 'BUILD') return <Badge color="yellow">Startet …</Badge>;
-  if (s.taskState === 'powering-off' || s.taskState?.startsWith('shelving')) return <Badge color="yellow">Fährt herunter …</Badge>;
-  if (s.status === 'ACTIVE') return <Badge color="green">Läuft</Badge>;
-  if (s.status === 'SHUTOFF' || s.status.startsWith('SHELVED')) return <Badge>Gestoppt</Badge>;
-  return <Badge color="red">{s.status}</Badge>;
-}
+const PHASE: Record<Phase, { label: string; color?: 'green' | 'yellow' }> = {
+  running: { label: 'Läuft', color: 'green' },
+  starting: { label: 'Startet …', color: 'yellow' },
+  stopping: { label: 'Fährt herunter …', color: 'yellow' },
+  stopped: { label: 'Ruht' },
+  unknown: { label: 'Status unbekannt' },
+};
 
-/** Status des gemeinsamen Worker-Servers. Erscheint nur, wenn er in der .env des Servers konfiguriert ist. */
+/**
+ * Status des gemeinsamen Worker-Servers, nur zur Information. Er startet und stoppt automatisch; von Hand kann ihn
+ * nur der Betreiber von kahal.tools steuern. Erscheint nur, wenn er in der .env des Servers eingerichtet ist.
+ */
 export function WorkerServerCard() {
   const { data, reload } = useApi<WorkerServerStatus>('/api/worker-server');
-  const [message, setMessage] = useState<string | null>(null);
-  const power = useAction();
 
-  // Während der Server startet oder herunterfährt, Status regelmässig aktualisieren
-  const server = data?.enabled ? data.server : null;
-  const transitional = Boolean(server?.taskState) || server?.status === 'BUILD';
+  // Während der Server startet oder herunterfährt oder ein Podcast wartet, Status regelmässig aktualisieren
+  const busy = data?.enabled && (data.phase === 'starting' || data.phase === 'stopping' || data.waiting > 0);
   useEffect(() => {
-    if (!transitional) return;
-    const t = setInterval(() => void reload(), 8000);
+    if (!busy) return;
+    const t = setInterval(() => void reload(), 10_000);
     return () => clearInterval(t);
-  }, [transitional, reload]);
+  }, [busy, reload]);
 
   if (!data?.enabled) return null;
-
-  const doPower = async (action: 'start' | 'stop') => {
-    setMessage(null);
-    const res = await power.run(() => api.post<{ changed: boolean; reason?: string }>(`/api/worker-server/${action}`));
-    if (res) {
-      if (!res.changed) setMessage(res.reason ?? (action === 'start' ? 'Der Server läuft bereits.' : 'Der Server ist bereits gestoppt.'));
-      void reload();
-    }
-  };
+  const phase = PHASE[data.phase];
 
   return (
-    <Card title="Worker-Server">
-      <p className="muted">
-        Der Server für die Podcast-Verarbeitung startet automatisch, wenn Aufträge anstehen
-        {data.autoStop ? `, und fährt nach ${data.idleMinutes} Minuten ohne Auftrag wieder herunter` : ''}.
-      </p>
-      <div className="row between" style={{ paddingTop: 8 }}>
-        <div className="row">
-          <Server size={18} />
-          <div>
-            <div className="row" style={{ gap: 8 }}>
-              <b>{server?.name ?? 'Worker-Server'}</b>
-              {server && statusBadge(server)}
-            </div>
-            <small className="muted">
-              {data.state.lastStopAt ? <>Zuletzt gestoppt {fmtDate(data.state.lastStopAt)}</> : <>Zuletzt gestartet {fmtDate(data.state.lastStartAt)}</>}
-            </small>
+    <Card title="Podcast-Verarbeitung">
+      <div className="row" style={{ flexWrap: 'nowrap', alignItems: 'flex-start' }}>
+        <Server size={18} style={{ flex: 'none', marginTop: 2 }} />
+        <div className="stack" style={{ gap: 6 }}>
+          <div className="row" style={{ gap: 8 }}>
+            <b>Worker-Server</b>
+            <Badge color={phase.color}>{phase.label}</Badge>
           </div>
+          <small className="muted">
+            {data.autoStart
+              ? `Er startet automatisch, sobald ein Podcast wartet (dauert etwa eine Minute)${data.autoStop ? `, und ruht nach ${data.idleMinutes} Minuten ohne Auftrag wieder` : ''}.`
+              : 'Er wird vom Betreiber von kahal.tools gestartet.'}
+          </small>
+          {data.waiting > 0 && (
+            <small>
+              {data.waiting === 1 ? '1 Podcast wird' : `${data.waiting} Podcasts werden`} {data.phase === 'running' ? 'verarbeitet oder warten darauf' : 'verarbeitet, sobald der Server läuft'}.
+            </small>
+          )}
         </div>
-        <div className="row">
-          <Button size="small" variant="ghost" icon={RefreshCw} onClick={() => void reload()} title="Aktualisieren" aria-label="Aktualisieren" />
-          <Button size="small" icon={Play} busy={power.busy} onClick={() => doPower('start')} disabled={!server || server.status === 'ACTIVE'}>
-            Starten
-          </Button>
-          <Button size="small" icon={Square} busy={power.busy} onClick={() => doPower('stop')} disabled={server?.status !== 'ACTIVE'}>
-            Stoppen
-          </Button>
-        </div>
-      </div>
-      <div className="stack" style={{ marginTop: 8 }}>
-        <Alert>{data.error ?? power.error}</Alert>
-        {data.state.lastError && <Alert kind="warning">Letzter Fehler beim automatischen Starten/Stoppen ({fmtDate(data.state.lastErrorAt)}): {data.state.lastError}</Alert>}
-        {message && <Alert kind="info">{message}</Alert>}
       </div>
     </Card>
   );

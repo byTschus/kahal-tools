@@ -433,7 +433,7 @@ WORKER_SERVER_IDLE_MINUTES=15      # herunterfahren nach 15 Minuten ohne Auftrag
 
 `OPENSTACK_REGION` leer lassen (wird automatisch erkannt). Danach die Node.js-Site im Manager neu starten.
 
-Ab jetzt: Podcast erstellen → Instanz startet (ca. 1 Minute) → Docker startet den Worker automatisch → Auftrag wird verarbeitet → nach der Leerlaufzeit fährt die Instanz wieder herunter. Unter Einstellungen → Podcast → **Worker-Server** sieht man den Status und kann die Instanz von Hand starten oder stoppen; nach einem manuellen Start bleibt sie mindestens die Leerlaufzeit lang an.
+Ab jetzt: Podcast erstellen → Instanz startet (ca. 1 Minute) → Docker startet den Worker automatisch → Auftrag wird verarbeitet → nach der Leerlaufzeit fährt die Instanz wieder herunter. **Von Hand starten und stoppen** kann die Instanz nur der Betreiber, unter `/operator` → **Worker-Server**. Nach einem Start von Hand bleibt sie mindestens die Leerlaufzeit lang an; gestoppt wird nicht, solange ein Podcast verarbeitet wird. Die Gemeinden sehen unter Einstellungen → Podcast → **Podcast-Verarbeitung** nur, ob der Server läuft, startet oder ruht, und wie viele ihrer Podcasts warten. Name der Instanz und Fehlermeldungen von OpenStack sehen sie nicht.
 
 > Wichtig: Den Worker auf der Instanz nicht mit `docker compose stop` anhalten – sonst startet er nach dem Hochfahren nicht automatisch. Zum Aktualisieren `docker compose up -d --build` verwenden.
 

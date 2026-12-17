@@ -16,6 +16,7 @@ import { meRouter } from '../routes/me.js';
 import { operatorRouter } from '../routes/operator.js';
 import { tenantRouter } from '../routes/tenant.js';
 import { usersRouter } from '../routes/users.js';
+import { phaseOf, workerServerRouter } from '../routes/workerServer.js';
 import { claimJob, completeJob, registerJobHandler } from './jobs.js';
 import { saveLifecycleSettings } from './operatorSettings.js';
 import { addDays, deleteTenant, monthsBefore, processLifecycle, restoreTenant, suspendTenant, touchTenant, unsuspendTenant, type SendMail } from './tenantLifecycle.js';
@@ -332,7 +333,7 @@ describe('Lebenszyklus einer Gemeinde', { skip: skipDb }, () => {
         await setSession(res, { uid: req.params.uid, tid: req.params.tid });
         res.json({});
       });
-      app.use(feedsRouter, operatorRouter, loadUser, meRouter, tenantRouter, usersRouter, errorHandler);
+      app.use(feedsRouter, operatorRouter, loadUser, meRouter, tenantRouter, usersRouter, workerServerRouter, errorHandler);
       const server = app.listen(0);
       await new Promise((r) => server.once('listening', r));
       base = `http://localhost:${(server.address() as AddressInfo).port}`;
@@ -450,6 +451,26 @@ describe('Lebenszyklus einer Gemeinde', { skip: skipDb }, () => {
       assert.equal((await call(`${url}/delete`, cookie, { name: 'falsch' })).status, 400);
       assert.equal((await call(`${url}/delete`, cookie, { name: tenant.name })).status, 200);
       assert.equal((await call(`${url}/restore`, cookie, {})).status, 200);
+    });
+
+    it('Worker-Server: Gemeinden sehen nur den Status, starten und stoppen kann nur der Betreiber', async () => {
+      const tenant = await simpleTenant();
+      // Administrator, hat also auch das Recht Podcast → Einstellungen
+      const admin = await loginAs(tenant);
+      assert.deepEqual((await call('/api/worker-server', admin)).json, { enabled: false });
+      for (const action of ['start', 'stop']) {
+        assert.equal((await call(`/api/worker-server/${action}`, admin, {})).status, 404, action);
+        assert.equal((await call(`/api/operator/worker-server/${action}`, admin, {})).status, 401, action);
+      }
+      const { cookie } = await call('/api/operator/login', '', tokenOf(await createOperatorLink('betreiber@example.org')));
+      // Hier ist keiner eingerichtet: Der Betreiber kommt bis zur Prüfung, die Gemeinde nicht einmal dahin
+      assert.match((await call('/api/operator/worker-server/start', cookie, {})).json.error, /Kein Worker-Server eingerichtet/);
+      assert.deepEqual((await call('/api/operator/worker-server', cookie)).json, { enabled: false });
+
+      assert.equal(phaseOf({ status: 'SHUTOFF', taskState: 'powering-on' }), 'starting');
+      assert.equal(phaseOf({ status: 'ACTIVE', taskState: null }), 'running');
+      assert.equal(phaseOf({ status: 'SHELVED_OFFLOADED', taskState: null }), 'stopped');
+      assert.equal(phaseOf(null), 'unknown');
     });
 
     it('Betreiber: Fristen und Vorlagen werden geprüft und wirken', async () => {
