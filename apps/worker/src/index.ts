@@ -4,6 +4,7 @@ import { hostname, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { upload, type HostSpec } from './hosts.js';
 import { killAll, run } from './process.js';
+import { buildReport } from './report.js';
 
 /**
  * kahal.tools Podcast-Worker
@@ -257,13 +258,24 @@ async function updateYtDlp() {
   }
 }
 
+/** Sicherheitsbericht an den Server (Versionen, Ports, Betriebssystem). Fehler halten den Worker nicht auf. */
+async function sendReport() {
+  try {
+    await api('/report', await buildReport(WORKER_ID));
+  } catch (err) {
+    log('Sicherheitsbericht konnte nicht gesendet werden:', (err as Error).message);
+  }
+}
+
 async function main() {
   if (WORKER_TOKEN.length < 16) throw new Error('WORKER_TOKEN fehlt oder ist zu kurz (mind. 16 Zeichen)');
   log(`Worker ${WORKER_ID} startet – Server ${SERVER_URL}, ${CONCURRENCY} parallele Aufträge`);
   await updateYtDlp();
+  void sendReport();
   setInterval(() => {
     if (activeJobs.size === 0) void updateYtDlp();
   }, 24 * 3600_000);
+  setInterval(() => void sendReport(), 6 * 3600_000);
   await Promise.all(Array.from({ length: CONCURRENCY }, (_, i) => slot(i + 1)));
 }
 

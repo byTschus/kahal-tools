@@ -14,6 +14,9 @@ const creds: OpenStackCreds = { authUrl: cfg.authUrl, region: cfg.region, appCre
 
 export const workerServerEnabled = () => Boolean(cfg.appCredId && cfg.appCredSecret && cfg.serverId);
 
+/** Zugang zur Worker-Instanz für weitere Abfragen (Firewall-Regeln); null, wenn nicht eingerichtet */
+export const workerServerCreds = () => (workerServerEnabled() ? { ...creds, serverId: cfg.serverId } : null);
+
 /** Zustand nur im Speicher; nach einem Neustart zählt der Startzeitpunkt des Prozesses als letzte Aktivität. */
 const state: { lastStartAt: Date; lastStopAt: Date | null; lastError: string | null; lastErrorAt: Date | null } = {
   lastStartAt: new Date(),

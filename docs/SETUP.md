@@ -437,6 +437,33 @@ Ab jetzt: Podcast erstellen → Instanz startet (ca. 1 Minute) → Docker starte
 
 > Wichtig: Den Worker auf der Instanz nicht mit `docker compose stop` anhalten – sonst startet er nach dem Hochfahren nicht automatisch. Zum Aktualisieren `docker compose up -d --build` verwenden.
 
+### 6.5 Sicherheit überwachen
+
+Unter `/operator` → **Worker-Server** zeigt kahal.tools, wie sicher der Worker-Server ist. Der Worker schickt dafür beim Start und alle 6 Stunden einen Bericht. Ist die Instanz gestoppt, gilt der letzte Bericht mit seinem Datum; für die Prüfung wird sie nie gestartet. Neue Probleme kommen wie bei den Libraries einmal per E-Mail.
+
+| Was | Woher | Wann es eine Meldung gibt |
+| --- | --- | --- |
+| Libraries des Workers | Bericht | Bekannte Sicherheitslücke |
+| Node.js, Alpine, ffmpeg, Baudatum des Images | Bericht | Node.js-Sicherheitsupdate verpasst oder Alpine ohne Updates: Image neu bauen |
+| Updates des Betriebssystems, automatische Updates, Kernel | Bericht, nur mit Lesezugriff (unten) | Automatische Updates aus, oder Sicherheitsupdates offen ohne automatische Updates |
+| Offene Ports der Instanz | Bericht | (nur Anzeige) |
+| Firewall-Regeln (Security Groups) | OpenStack, auch bei gestoppter Instanz (braucht 6.4) | Mehr als SSH aus dem ganzen Internet offen |
+
+**Lesezugriff auf das Betriebssystem:** `apps/worker/docker-compose.yml` bindet einige Ordner der Instanz **nur lesend** in den Container ein (`/etc/os-release`, `/etc/apt/apt.conf.d`, `/var/lib/apt/periodic`, `/var/lib/update-notifier`, `/boot`). Darin stehen nur Versionen und Zeitstempel, keine Geheimnisse; ändern kann der Worker dort nichts. Wer das nicht will, löscht diese Zeilen: Dann fehlen nur die Angaben zum Betriebssystem.
+
+**Empfohlen auf der Instanz** (einmal per SSH):
+
+```bash
+# Automatische Sicherheitsupdates (bei Ubuntu meist schon eingeschaltet)
+sudo apt install -y unattended-upgrades update-notifier-common
+sudo dpkg-reconfigure -plow unattended-upgrades     # „Ja“ wählen
+cat /etc/apt/apt.conf.d/20auto-upgrades            # beide Werte "1"
+```
+
+* Ein neuer Kernel wird erst nach einem Neustart aktiv. Mit „Server nur bei Bedarf“ (6.4) passiert das beim nächsten Stoppen und Starten von selbst, sonst `sudo reboot`.
+* **Firewall:** In der Security Group nur SSH (Port 22) erlauben, am besten nur von der eigenen IP-Adresse. Der Worker braucht keine eingehenden Verbindungen.
+* **Bestehende Installationen:** `git pull` und `docker compose up -d --build` im Ordner `apps/worker`. Erst danach schickt der Worker Berichte.
+
 ---
 
 ## 7. Erste Schritte im Tool
@@ -544,7 +571,7 @@ Danach `package-lock.json` committen, pushen und den Server wie oben aktualisier
 
 * **`overrides` in `package.json`** erzwingen sichere Versionen von Unterpaketen, weil exceljs und Prisma 6 selbst noch verwundbare verlangen. Beim Wechsel auf Prisma 7 oder eine neue exceljs-Version den jeweiligen Eintrag entfernen und mit `npm audit` prüfen, ob er noch nötig ist. Dasselbe gilt für den Zeicheneditor Excalidraw. Der Eintrag für `react`/`react-dom` verhindert, dass ein Unterpaket eine zweite React-Version mitbringt: Mit zwei Versionen bleibt die ganze App weiss. Bei einem React-Update also auch dort anpassen.
 * **Node.js** wird in den Einstellungen der Site bei Infomaniak gewählt.
-* **Worker-Server:** `docker compose build --pull --no-cache && docker compose up -d` holt Node.js, ffmpeg und die Libraries neu (yt-dlp aktualisiert sich selbst). Das Betriebssystem der Instanz mit `sudo apt update && sudo apt upgrade` aktuell halten.
+* **Worker-Server:** `docker compose build --pull --no-cache && docker compose up -d` holt Node.js, Alpine, ffmpeg und die Libraries neu (yt-dlp aktualisiert sich selbst). Das ist nötig, wenn `/operator` → Worker-Server „Image neu bauen“ meldet. Das Betriebssystem der Instanz halten die automatischen Updates aktuell (6.5), sonst `sudo apt update && sudo apt upgrade`.
 * **GitHub:** Unter **Settings → Advanced Security** zusätzlich **Dependabot alerts** und **Dependabot security updates** einschalten. GitHub schlägt sichere Versionen dann als Pull Request vor.
 
 ---

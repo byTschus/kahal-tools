@@ -14,6 +14,13 @@ services:
       # optional: cookies.txt für YouTube (siehe docs/SETUP.md, Abschnitt "YouTube blockiert den Download")
       - ./data:/data
       - worker-tmp:/tmp/kahal
+      # Nur lesend: Stand der Betriebssystem-Updates für den Sicherheitsbericht unter /operator → Worker-Server.
+      # Ohne diese Zeilen fehlen dort nur die Angaben zum Betriebssystem.
+      - /etc/os-release:/host/etc/os-release:ro
+      - /etc/apt/apt.conf.d:/host/etc/apt/apt.conf.d:ro
+      - /var/lib/apt/periodic:/host/var/lib/apt/periodic:ro
+      - /var/lib/update-notifier:/host/var/lib/update-notifier:ro
+      - /boot:/host/boot:ro
     stop_grace_period: 20s
     # Begrenzt, damit auch die kleinste Instanz stabil bleibt
     mem_limit: 768m

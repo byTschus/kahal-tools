@@ -17,6 +17,7 @@ import {
 import { createLimiter, rateLimit } from '../lib/rateLimit.js';
 import { findPlanningProvider } from '../providers/planning/index.js';
 import { checkLibraries, libraryState } from '../services/libraries.js';
+import { workerServerStatus } from '../services/workerServer.js';
 import { mailEnabled, sendMail } from '../services/mail.js';
 import { isMailKey, layoutMail, listMailTemplates, previewMail, resetMailTemplate, saveMailTemplate, type MailKey } from '../services/mailTemplates.js';
 import { getLifecycleSettings, LIFECYCLE_DEFAULTS, saveLifecycleSettings } from '../services/operatorSettings.js';
@@ -228,6 +229,12 @@ operatorRouter.put(`${BASE}/lifecycle`, async (req, res) => {
 
 operatorRouter.get(`${BASE}/libraries`, async (_req, res) => {
   res.json(await libraryState());
+});
+
+/** Läuft die Worker-Instanz gerade? Nur lesen, nie starten. */
+operatorRouter.get(`${BASE}/worker-server`, async (_req, res) => {
+  const s = await workerServerStatus();
+  res.json(s.enabled ? { enabled: true, server: s.server && { status: s.server.status, taskState: s.server.taskState }, error: s.error } : { enabled: false });
 });
 
 operatorRouter.post(`${BASE}/libraries/check`, async (_req, res) => {

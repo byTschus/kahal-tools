@@ -3,6 +3,8 @@ import { timingSafeEqual } from 'node:crypto';
 import { z } from 'zod';
 import { config } from '../config.js';
 import { HttpError } from '../lib/http.js';
+import { checkLibraries } from '../services/libraries.js';
+import { saveWorkerReport } from '../services/workerSecurity.js';
 import { claimJob, completeJob, failJobByWorker, queueStats, reportProgress } from '../services/jobs.js';
 
 /** API für die Worker (Podcast-Verarbeitung auf dem Public-Cloud-Server). Authentifizierung per WORKER_TOKEN. */
@@ -22,6 +24,12 @@ const workerId = (req: Request) => String(req.headers['x-worker-id'] ?? 'worker'
 
 workerRouter.get('/api/worker/ping', async (_req, res) => {
   res.json({ ok: true, queue: await queueStats() });
+});
+
+/** Sicherheitsbericht des Workers. Andere Versionen als bisher lösen sofort eine Prüfung aus. */
+workerRouter.post('/api/worker/report', async (req, res) => {
+  if (await saveWorkerReport(req.body)) void checkLibraries().catch((err) => console.warn('[libraries]', err instanceof Error ? err.message : err));
+  res.json({ ok: true });
 });
 
 workerRouter.post('/api/worker/claim', async (req, res) => {

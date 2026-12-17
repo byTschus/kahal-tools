@@ -1,7 +1,8 @@
 import { HttpError } from '../../lib/http.js';
 
 /**
- * Minimaler OpenStack-Client (Keystone v3 + Nova) zum Starten und Stoppen des Worker-Servers.
+ * Minimaler OpenStack-Client (Keystone v3 + Nova, lesend Neutron) zum Starten und Stoppen des Worker-Servers
+ * und zum Prüfen seiner Firewall-Regeln.
  * Authentifizierung per Application Credential, damit kein Passwort gespeichert werden muss.
  * Getestet mit der Infomaniak Public Cloud, funktioniert mit jeder OpenStack-Cloud.
  */
@@ -27,6 +28,8 @@ export interface ServerInfo {
 interface Session {
   token: string;
   computeUrl: string;
+  /** Netzwerk-Dienst (Neutron), für die Firewall-Regeln */
+  networkUrl: string | null;
   expiresAt: number;
 }
 
@@ -75,29 +78,76 @@ async function session(creds: OpenStackCreds, fresh = false): Promise<Session> {
   const token = res.headers.get('x-subject-token');
   if (!token) throw new HttpError(502, 'OpenStack: Kein Token erhalten');
 
-  const compute = (body?.token?.catalog ?? []).find((s: any) => s.type === 'compute');
-  const endpoints: any[] = (compute?.endpoints ?? []).filter((e: any) => e.interface === 'public');
-  const endpoint = creds.region ? endpoints.find((e) => e.region_id === creds.region || e.region === creds.region) : endpoints[0];
+  const publicEndpoints = (type: string): any[] =>
+    ((body?.token?.catalog ?? []).find((s: any) => s.type === type)?.endpoints ?? []).filter((e: any) => e.interface === 'public');
+  const pick = (list: any[]) => (creds.region ? list.find((e) => e.region_id === creds.region || e.region === creds.region) : list[0]);
+  const endpoints = publicEndpoints('compute');
+  const endpoint = pick(endpoints);
   if (!endpoint) {
     const regions = [...new Set(endpoints.map((e) => e.region_id ?? e.region))].join(', ');
     throw new HttpError(400, creds.region ? `OpenStack: Region „${creds.region}“ nicht gefunden (verfügbar: ${regions || 'keine'})` : 'OpenStack: Kein Compute-Dienst gefunden');
   }
 
-  const s: Session = { token, computeUrl: String(endpoint.url).replace(/\/+$/, ''), expiresAt: Date.parse(body?.token?.expires_at) || Date.now() + 3600_000 };
+  const network = pick(publicEndpoints('network'));
+  const s: Session = {
+    token,
+    computeUrl: String(endpoint.url).replace(/\/+$/, ''),
+    networkUrl: network ? String(network.url).replace(/\/+$/, '') : null,
+    expiresAt: Date.parse(body?.token?.expires_at) || Date.now() + 3600_000 };
   sessions.set(key, s);
   return s;
 }
 
-/** Aufruf der Compute-API; bei abgelaufenem Token einmal neu anmelden. */
-async function compute(creds: OpenStackCreds, path: string, init: RequestInit = {}) {
-  let s = await session(creds);
+/** Aufruf einer OpenStack-API; bei abgelaufenem Token einmal neu anmelden. */
+async function call(creds: OpenStackCreds, base: (s: Session) => string | null, path: string, init: RequestInit = {}) {
+  const once = async (s: Session) => {
+    const url = base(s);
+    if (!url) throw new HttpError(502, 'OpenStack: Kein Netzwerk-Dienst gefunden');
+    return (await request(`${url}${path}`, { ...init, token: s.token })).body;
+  };
   try {
-    return (await request(`${s.computeUrl}${path}`, { ...init, token: s.token })).body;
+    return await once(await session(creds));
   } catch (err) {
     if ((err as any)?.upstreamStatus !== 401) throw err;
-    s = await session(creds, true);
-    return (await request(`${s.computeUrl}${path}`, { ...init, token: s.token })).body;
+    return once(await session(creds, true));
   }
+}
+
+const compute = (creds: OpenStackCreds, path: string, init: RequestInit = {}) => call(creds, (s) => s.computeUrl, path, init);
+const network = (creds: OpenStackCreds, path: string) => call(creds, (s) => s.networkUrl, path);
+
+export interface IngressRule {
+  group: string;
+  protocol: string | null;
+  /** z.B. "22" oder "80-443"; null = alle Ports */
+  ports: string | null;
+  /** Von wo: Adressbereich, andere Gruppe oder überall */
+  source: string;
+  /** Von überall im Internet erreichbar */
+  open: boolean;
+}
+
+/** Eingehende Firewall-Regeln (Security Groups) aller Netzwerkanschlüsse eines Servers. Ausgehende interessieren hier nicht. */
+export async function ingressRules(creds: OpenStackCreds, serverId: string): Promise<IngressRule[]> {
+  const { ports } = await network(creds, `/v2.0/ports?device_id=${encodeURIComponent(serverId)}`);
+  const ids = [...new Set<string>((ports ?? []).flatMap((p: any) => p.security_groups ?? []))];
+  if (!ids.length) return [];
+  const { security_groups: groups } = await network(creds, `/v2.0/security-groups?${ids.map((id) => `id=${encodeURIComponent(id)}`).join('&')}`);
+  return (groups ?? []).flatMap((g: any) =>
+    (g.security_group_rules ?? [])
+      .filter((r: any) => r.direction === 'ingress')
+      .map((r: any): IngressRule => {
+        const range = r.remote_ip_prefix as string | null;
+        const anywhere = !r.remote_group_id && (!range || range === '0.0.0.0/0' || range === '::/0');
+        return {
+          group: g.name,
+          protocol: r.protocol ?? null,
+          ports: r.port_range_min == null ? null : r.port_range_min === r.port_range_max ? String(r.port_range_min) : `${r.port_range_min}-${r.port_range_max}`,
+          source: r.remote_group_id ? `Gruppe ${groups.find((x: any) => x.id === r.remote_group_id)?.name ?? r.remote_group_id}` : anywhere ? 'überall' : range!,
+          open: anywhere,
+        };
+      }),
+  );
 }
 
 const toInfo = (s: any): ServerInfo => ({ id: s.id, name: s.name, status: s.status, taskState: s['OS-EXT-STS:task_state'] ?? null });

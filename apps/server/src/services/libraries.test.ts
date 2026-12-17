@@ -135,3 +135,107 @@ test('fällig: täglich, nach neuer Installation sofort, nach Fehler stündlich'
   assert.equal(isDue(state, 'neu', at + 1), true);
   assert.equal(isDue({ ...state, error: 'kaputt' }, 'x', at + 3600_000), true);
 });
+
+// ----- Podcast-Worker -----
+
+import { alpineSupport, riskyRules, workerReportSchema, type WorkerReport } from './workerSecurity.js';
+import type { IngressRule } from '../providers/cloud/openstack.js';
+
+const report = (patch: Partial<WorkerReport> = {}): WorkerReport => ({
+  workerId: 'worker-1',
+  receivedAt: '2026-12-01T10:00:00.000Z',
+  image: { builtAt: '2026-11-30T08:00:00Z', alpine: '3.23.8', node: 'v26.12.1', ffmpeg: '7.1', ytdlp: '2026.12.01' },
+  npm: { dependencies: { ftp: '^6.0.0' }, packages: { '': {}, 'node_modules/ftp': { version: '6.2.6' } } },
+  ports: ['IPv4 22'],
+  host: {
+    os: 'Ubuntu 24.04.3 LTS',
+    kernel: '6.8.0-51-generic',
+    newestKernel: '6.8.0-52-generic',
+    updates: { total: 4, security: 2 },
+    updatesCheckedAt: '2026-12-01T09:00:00Z',
+    autoUpgrades: false,
+    lastAptUpdateAt: null,
+    lastAutoUpgradeAt: null,
+  },
+  ...patch,
+});
+
+const alpine = [
+  { rel_branch: 'v3.23', eol_date: '2027-11-01', repos: [{ name: 'main' }, { name: 'community', eol_date: '2026-05-01' }], releases: [{ version: '3.23.9' }] },
+];
+
+function npmWithWorker(advisories: Record<string, unknown[]>) {
+  const base = npm(advisories);
+  return async (url: string, body?: unknown) => (url.includes('alpinelinux') ? { release_branches: alpine } : base(url));
+}
+
+const rule = (r: Partial<IngressRule>): IngressRule => ({ group: 'default', protocol: 'tcp', ports: '22', source: 'überall', open: true, ...r });
+
+test('Worker: Pakete, Node.js, Alpine und Betriebssystem werden gemeldet', async () => {
+  const state = await runCheck({
+    installed,
+    previous: null,
+    notify: inbox().notify,
+    get: npmWithWorker({ ftp: [advisory('ftp', '<6.3.0')] }),
+    workers: [report()],
+    now: new Date('2026-12-16T12:00:00Z'),
+  });
+  const worker = state.findings.filter((f) => f.scope === 'worker');
+  assert.deepEqual(worker.map((f) => f.name).sort(), ['Alpine Linux', 'Node.js', 'Ubuntu 24.04.3 LTS', 'Ubuntu 24.04.3 LTS', 'ftp']);
+  // Alpine: "community" (ffmpeg, Python) endet früher als "main"
+  assert.equal(state.workers?.[0].image.alpineUntil, '2026-05-01');
+  assert.equal(state.workers?.[0].packages[0].name, 'ftp');
+  // Auf dem Server gefundene Lücken in gleichnamigen Paketen sind etwas anderes als beim Worker
+  assert.ok(worker.every((f) => f.key.startsWith('worker:')));
+});
+
+test('Worker: mit automatischen Updates sind offene Sicherheitsupdates keine Meldung', async () => {
+  const host = { ...report().host!, autoUpgrades: true };
+  const state = await runCheck({ installed, previous: null, notify: inbox().notify, get: npmWithWorker({}), workers: [report({ host })], now: new Date('2026-01-01T00:00:00Z') });
+  assert.deepEqual(state.findings.filter((f) => f.scope === 'worker' && f.name.startsWith('Ubuntu')), []);
+});
+
+test('Worker ohne freigegebenes Betriebssystem: keine Meldung dazu, Rest wird geprüft', async () => {
+  const state = await runCheck({ installed, previous: null, notify: inbox().notify, get: npmWithWorker({}), workers: [report({ host: null })], now: new Date('2026-01-01T00:00:00Z') });
+  assert.equal(state.workers?.[0].host, null);
+  assert.deepEqual(state.findings.filter((f) => f.scope === 'worker').map((f) => f.name), ['Node.js']);
+});
+
+test('Firewall: alles ausser SSH offen ist eine Meldung; nicht lesbar heisst letzter Stand mit Fehler', async () => {
+  const rules = [rule({}), rule({ ports: '80' }), rule({ ports: null, protocol: null, source: 'Gruppe default', open: false })];
+  assert.deepEqual(riskyRules(rules).map((r) => r.ports), ['80']);
+  const box = inbox();
+  const good = await runCheck({ installed, previous: null, notify: box.notify, get: npm({}), firewall: async () => rules });
+  assert.equal(good.findings.filter((f) => f.name.startsWith('Firewall')).length, 1);
+  const bad = await runCheck({ installed, previous: good, notify: box.notify, get: npm({}), firewall: async () => Promise.reject(new Error('OpenStack: 503')) });
+  assert.equal(bad.firewall?.error, 'OpenStack: 503');
+  assert.deepEqual(bad.firewall?.rules, rules);
+  assert.equal(bad.firewall?.checkedAt, good.firewall?.checkedAt);
+  // Kein Worker-Server eingerichtet
+  assert.equal((await runCheck({ installed, previous: null, notify: box.notify, get: npm({}) })).firewall, null);
+});
+
+test('Neue Versionen beim Worker lösen eine neue Prüfung aus', async () => {
+  const a = await runCheck({ installed, previous: null, notify: inbox().notify, get: npmWithWorker({}), workers: [report()] });
+  const newer = report({ image: { ...report().image, node: 'v26.15.0' } });
+  assert.equal(isDue(a, a.fingerprint, Date.now()), false);
+  const b = await runCheck({ installed, previous: a, notify: inbox().notify, get: npmWithWorker({}), workers: [newer] });
+  assert.notEqual(a.fingerprint, b.fingerprint);
+  // Ein neuer Bericht mit gleichen Versionen nicht
+  const c = await runCheck({ installed, previous: b, notify: inbox().notify, get: npmWithWorker({}), workers: [{ ...newer, receivedAt: '2026-12-02T00:00:00.000Z' }] });
+  assert.equal(c.fingerprint, b.fingerprint);
+});
+
+test('Bericht des Workers wird geprüft und auf das Nötige beschränkt', () => {
+  const { receivedAt: _, ...input } = report();
+  const parsed = workerReportSchema.parse({ ...input, extra: 'x', npm: { ...input.npm, packages: { 'node_modules/ftp': { version: '6.2.6', integrity: 'sha512-…', resolved: 'https://…' } } } });
+  assert.deepEqual(parsed.npm.packages['node_modules/ftp'], { version: '6.2.6' });
+  assert.equal('extra' in parsed, false);
+  assert.throws(() => workerReportSchema.parse({ ...input, workerId: '' }));
+  assert.throws(() => workerReportSchema.parse({ ...input, ports: Array(201).fill('IPv4 1') }));
+});
+
+test('Alpine: unbekannte Version ergibt keine Angabe', () => {
+  assert.equal(alpineSupport('3.10.0', alpine), null);
+  assert.deepEqual(alpineSupport('3.23.8', alpine), { until: '2026-05-01', latestPatch: '3.23.9' });
+});

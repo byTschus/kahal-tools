@@ -17,7 +17,7 @@
     "db:studio": "npm run db:studio -w apps/server",
     "operator:link": "npm run operator:link -w apps/server",
     "typecheck": "npm run typecheck -w apps/server && npm run typecheck -w apps/web && npm run typecheck -w apps/worker",
-    "test": "npm run test -w apps/server && npm run test -w apps/web"
+    "test": "npm run test -w apps/server && npm run test -w apps/web && npm run test -w apps/worker"
   },
   "devDependencies": {
     "concurrently": "^9.2.1"

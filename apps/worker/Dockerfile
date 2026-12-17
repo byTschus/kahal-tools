@@ -18,7 +18,8 @@ ENV PATH="/opt/ytdlp/bin:$PATH" \
     TMP_DIR=/tmp/kahal
 WORKDIR /app
 COPY package.json ./
-RUN npm install --omit=dev --no-audit --no-fund && npm cache clean --force
+RUN npm install --omit=dev --no-audit --no-fund && npm cache clean --force \
+  && date -u +%Y-%m-%dT%H:%M:%SZ > /etc/kahal-built-at
 COPY --from=build /app/dist ./dist
 USER node
 ENTRYPOINT ["/sbin/tini", "--"]
