@@ -1,7 +1,7 @@
 import cookieParser from 'cookie-parser';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import { execFileSync } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { loadUser } from './auth/middleware.js';
@@ -9,6 +9,7 @@ import { config } from './config.js';
 import { prisma } from './db.js';
 import { errorHandler, HttpError } from './lib/http.js';
 import { rateLimit } from './lib/rateLimit.js';
+import { isPublicPage, robotsTxt, sitemapXml, withPageMeta } from './lib/seo.js';
 import { authRouter } from './routes/auth.js';
 import { embedRouter } from './routes/embed.js';
 import { legalRouter } from './routes/legal.js';
@@ -100,6 +101,9 @@ app.use(['/melden', '/embed', '/feeds', '/datenschutz', '/impressum'], rateLimit
 app.use('/api/worker', rateLimit({ max: 3000, windowMs: FIVE_MIN }));
 app.use('/api', rateLimit({ max: 1500, windowMs: FIVE_MIN }));
 
+app.get('/robots.txt', (_req, res) => void res.type('text/plain').send(robotsTxt(config.appUrl)));
+app.get('/sitemap.xml', (_req, res) => void res.type('application/xml').send(sitemapXml(config.appUrl)));
+
 app.get('/api/health', async (_req, res) => {
   await prisma.$queryRaw`SELECT 1`;
   res.json({ ok: true });
@@ -133,8 +137,11 @@ app.use('/api', (_req, _res, next) => next(new HttpError(404, 'API-Endpunkt nich
 const webDist = fileURLToPath(new URL('../../web/dist', import.meta.url));
 if (existsSync(webDist)) {
   app.use(express.static(webDist, { index: false, maxAge: '1h' }));
-  app.get(/^\/(?!api\/|auth\/|feeds\/).*/, (_req, res) => {
-    res.sendFile(`${webDist}/index.html`);
+  // Titel und Beschreibung pro Seite für Suchmaschinen und geteilte Links (index.html ändert sich nur mit einem neuen Build)
+  const indexHtml = readFileSync(`${webDist}/index.html`, 'utf8');
+  app.get(/^\/(?!api\/|auth\/|feeds\/).*/, (req, res) => {
+    if (!isPublicPage(req.path)) res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+    res.type('html').send(withPageMeta(indexHtml, req.path, config.appUrl));
   });
 }
 

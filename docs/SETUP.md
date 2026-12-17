@@ -549,6 +549,12 @@ Danach `package-lock.json` committen, pushen und den Server wie oben aktualisier
 
 ---
 
+### Suchmaschinen
+
+Öffentlich sind nur die Startseite bzw. Anmeldung, **Über kahal.tools** (`/ueber`), Datenschutz und Impressum. Der Server setzt dort Titel und Beschreibung ins HTML und liefert `/robots.txt` und `/sitemap.xml` aus; alle Adressen darin bauen auf `APP_URL` auf, die deshalb die öffentliche Adresse sein muss. Alles andere ist mit `noindex` markiert. Damit Google die neue Beschreibung zeigt: in der [Google Search Console](https://search.google.com/search-console) die Domain bestätigen, die Sitemap `https://tools.deine-domain.ch/sitemap.xml` einreichen und die Startseite neu prüfen lassen. Bis Google die Seite neu einliest, können einige Tage vergehen.
+
+---
+
 ## 10. Probleme & Lösungen
 
 | Problem | Lösung |
