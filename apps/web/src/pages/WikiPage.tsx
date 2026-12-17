@@ -9,7 +9,7 @@ import { shrinkImage } from '../lib/image';
 import { usePref } from '../lib/usePref';
 import { ancestorsOf, childrenOf, type WikiFile, type WikiOverview, type WikiPageDetail, type WikiPageInfo, type WikiSpace } from './wiki/types';
 import { WikiContent } from './wiki/WikiContent';
-import { fileUrl, WikiEditor } from './wiki/WikiEditor';
+import { fileUrl, isDrawing, WikiEditor } from './wiki/WikiEditor';
 import { ArticlesModal, HistoryModal, MoveModal, NewPageModal, SpaceModal } from './wiki/WikiModals';
 
 type Dialog = { kind: 'page'; spaceId: string; parentId: string | null } | { kind: 'space'; space: WikiSpace | null } | null;
@@ -296,7 +296,8 @@ function PageView({
   const children = childrenOf(data.pages, page.spaceId, page.id);
   const editable = can('wiki', 'edit');
   // Verlinkte Dateien stehen schon im Text
-  const attachments = page.files.filter((f) => !page.content.includes(fileUrl(f)));
+  // (frühere Fassungen von Zeichnungen braucht nur noch der Verlauf)
+  const attachments = page.files.filter((f) => !page.content.includes(fileUrl(f)) && !isDrawing(f));
 
   if (editing && editable)
     return (
@@ -446,6 +447,8 @@ function PageForm({ page, pages, onDirty, onDone }: { page: WikiPageDetail; page
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [conflict, setConflict] = useState(false);
+  /** Ohne Zeichnungen, die im Text ersetzt wurden (der Verlauf braucht sie noch) */
+  const shownFiles = files.filter((f) => !isDrawing(f) || content.includes(fileUrl(f)));
   const changed = title !== page.title || content !== page.content;
 
   useEffect(() => {
@@ -487,7 +490,7 @@ function PageForm({ page, pages, onDirty, onDone }: { page: WikiPageDetail; page
   };
   const upload = async (file: File) => {
     // Fotos verkleinern; GIFs bleiben unverändert (Animation)
-    const image = file.type.startsWith('image/') && file.type !== 'image/gif' && file.type !== 'image/svg+xml';
+    const image = !isDrawing({ fileName: file.name }) && file.type.startsWith('image/') && file.type !== 'image/gif' && file.type !== 'image/svg+xml';
     const body = image ? await shrinkImage(file, 1600) : file;
     const name = image ? file.name.replace(/\.[^.]+$/, '') + '.jpg' : file.name;
     const saved = await api.upload<WikiFile>(`/api/wiki/pages/${page.id}/files?name=${encodeURIComponent(name)}`, body);
@@ -528,11 +531,11 @@ function PageForm({ page, pages, onDirty, onDone }: { page: WikiPageDetail; page
       ) : (
         <Alert>{error}</Alert>
       )}
-      <WikiEditor value={content} onChange={setContent} upload={upload} pages={pages} />
-      {files.length > 0 && (
+      <WikiEditor value={content} onChange={setContent} upload={upload} pages={pages} files={files} />
+      {shownFiles.length > 0 && (
         <div className="section">
           <h3>Dateien dieser Seite</h3>
-          <FileList files={files} onDelete={(f) => void removeFile(f)} />
+          <FileList files={shownFiles} onDelete={(f) => void removeFile(f)} />
         </div>
       )}
     </Card>

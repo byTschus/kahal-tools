@@ -82,12 +82,15 @@ export function Modal({
   children,
   footer,
   wide,
+  full,
 }: {
   title: ReactNode;
   onClose: () => void;
   children: ReactNode;
   footer?: ReactNode;
   wide?: boolean;
+  /** So breit wie das Fenster */
+  full?: boolean;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -102,7 +105,7 @@ export function Modal({
   }, [onClose]);
   return (
     <div ref={ref} className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className={`modal ${wide ? 'wide' : ''}`} role="dialog" aria-modal="true">
+      <div className={`modal ${full ? 'full' : wide ? 'wide' : ''}`} role="dialog" aria-modal="true">
         <div className="modal-header">
           <h2>{title}</h2>
           <Button variant="ghost" size="small" icon={X} onClick={onClose} aria-label="Schliessen" />

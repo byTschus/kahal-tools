@@ -1,4 +1,4 @@
-import { getSchema } from '@tiptap/core';
+import { getSchema, type NodeViewRenderer } from '@tiptap/core';
 import { TaskItem, TaskList } from '@tiptap/extension-list';
 import Image from '@tiptap/extension-image';
 import { Table, TableCell, TableHeader, TableRow } from '@tiptap/extension-table';
@@ -25,26 +25,28 @@ export const escapeLineStart = (text: string) =>
     )
     .join('\n');
 
-const Starter = StarterKit.extend({
-  addExtensions() {
-    return (this.parent?.() ?? []).map((ext) => {
-      // Der eigene Leser für nummerierte Listen rückt Folgeabsätze und Codeblöcke falsch ein und verliert Text: Standard verwenden
-      if (ext.name === 'orderedList') return ext.extend({ markdownTokenizer: { name: 'orderedList', level: 'block', start: () => -1, tokenize: () => undefined } } as object);
-      if (ext.name !== 'paragraph') return ext;
-      const render = ext.config.renderMarkdown as Render;
-      const parse = ext.config.parseMarkdown as Parse;
-      return ext.extend({
-        renderMarkdown: ((node, h, ctx) => escapeLineStart(render(node, h, ctx))) as Render,
-        // Ein Bild allein in einem Absatz bleibt im Absatz (Bilder stehen hier immer im Text)
-        parseMarkdown: ((token, h) => {
-          const result = parse(token, h);
-          const nodes = (Array.isArray(result) ? result : [result]) as { type?: string }[];
-          return nodes.length > 0 && nodes.every((n) => n?.type === 'image') ? { type: 'paragraph', content: nodes } : result;
-        }) as Parse,
-      } as object);
-    });
-  },
-});
+const starter = (codeBlockView?: () => NodeViewRenderer) =>
+  StarterKit.extend({
+    addExtensions() {
+      return (this.parent?.() ?? []).map((ext) => {
+        if (ext.name === 'codeBlock' && codeBlockView) return ext.extend({ addNodeView: codeBlockView } as object);
+        // Der eigene Leser für nummerierte Listen rückt Folgeabsätze und Codeblöcke falsch ein und verliert Text: Standard verwenden
+        if (ext.name === 'orderedList') return ext.extend({ markdownTokenizer: { name: 'orderedList', level: 'block', start: () => -1, tokenize: () => undefined } } as object);
+        if (ext.name !== 'paragraph') return ext;
+        const render = ext.config.renderMarkdown as Render;
+        const parse = ext.config.parseMarkdown as Parse;
+        return ext.extend({
+          renderMarkdown: ((node, h, ctx) => escapeLineStart(render(node, h, ctx))) as Render,
+          // Ein Bild allein in einem Absatz bleibt im Absatz (Bilder stehen hier immer im Text)
+          parseMarkdown: ((token, h) => {
+            const result = parse(token, h);
+            const nodes = (Array.isArray(result) ? result : [result]) as { type?: string }[];
+            return nodes.length > 0 && nodes.every((n) => n?.type === 'image') ? { type: 'paragraph', content: nodes } : result;
+          }) as Parse,
+        } as object);
+      });
+    },
+  });
 
 /** Ohne die zusätzlichen Leerzeilen der Erweiterung: sonst entstehen zwischen zwei Tabellen bei jedem Speichern leere Absätze */
 const renderTable = Table.config.renderMarkdown as Render;
@@ -60,8 +62,12 @@ const singleCell = {
   },
 };
 
-export const wikiExtensions = (options: { editable: boolean }) => [
-  Starter.configure({
+export const wikiExtensions = (options: {
+  editable: boolean;
+  /** Darstellung von Codeblöcken (Diagramme); fehlt beim reinen Umwandeln */
+  codeBlockView?: () => NodeViewRenderer;
+}) => [
+  starter(options.codeBlockView).configure({
     // Unterstrichen gibt es in Markdown nicht
     underline: false,
     heading: { levels: [1, 2, 3, 4, 5, 6] },

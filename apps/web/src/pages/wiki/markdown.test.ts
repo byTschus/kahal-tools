@@ -14,6 +14,7 @@ const UNCHANGED: Record<string, string> = {
   'Start bei 3': '3. a\n4. b',
   Checkliste: '- [ ] offen\n- [x] fertig\n  - [ ] darunter',
   Codeblock: '```js\nconst a = 1 < 2 && "x";\n\n\n\nEnde\n```',
+  Diagramm: '```mermaid\nflowchart LR\n  A["Router<br/>Rack"] ---|10.0.1.x| B[Switch]\n  B -.- C\n```',
   Zitat: '> Zitat\n> zwei\n\n---\n\nEnde',
   Bild: 'Text\n\n![Bild](/api/wiki/files/1)\n\nmehr',
   'Bild im Text': 'Text ![Bild](/api/wiki/files/1) mehr',

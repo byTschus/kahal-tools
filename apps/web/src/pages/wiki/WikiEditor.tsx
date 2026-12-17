@@ -1,19 +1,29 @@
 import { Extension, type Editor } from '@tiptap/core';
 import { Placeholder } from '@tiptap/extensions';
 import { EditorContent, useEditor, useEditorState } from '@tiptap/react';
-import { Bold, Code, ImagePlus, Italic, Link2, List, ListChecks, ListOrdered, Minus, Paperclip, Quote, Redo2, SquareCode, Strikethrough, Table2, Undo2, type LucideIcon } from 'lucide-react';
-import { useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Bold, Code, ImagePlus, Italic, Link2, List, ListChecks, ListOrdered, Minus, Paperclip, PenTool, Quote, Redo2, SquareCode, Strikethrough, Table2, Undo2, Workflow, type LucideIcon } from 'lucide-react';
+import { lazy, Suspense, useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Alert, Button, Field, Modal, Tabs } from '../../components/ui';
 import { usePref } from '../../lib/usePref';
 import { Disclosure } from '../material/shared';
+import { codeBlockView } from './Diagram';
+import { DIAGRAM_LANGUAGE, DIAGRAM_TEMPLATES } from './diagramTemplates';
 import { fitsEditor, isSafeLink, parseMarkdown, toMarkdown, wikiExtensions } from './markdown';
 import { WikiContent } from './WikiContent';
 import type { WikiFile, WikiPageInfo } from './types';
 
+const DrawingEditor = lazy(() => {
+  // Vor dem Laden setzen: Schriften vom eigenen Server statt von einem fremden (siehe vite.config.ts)
+  Object.assign(window, { EXCALIDRAW_ASSET_PATH: '/excalidraw/' });
+  return import('./DrawingEditor');
+});
+
 export const fileUrl = (f: Pick<WikiFile, 'id'>) => `/api/wiki/files/${f.id}`;
+/** Zeichnung: PNG, das die Zeichendaten mit enthält */
+export const isDrawing = (f: Pick<WikiFile, 'fileName'>) => f.fileName.endsWith('.excalidraw.png');
 const isImage = (f: Pick<WikiFile, 'mimeType'>) => /^image\/(jpeg|png|webp|gif)$/.test(f.mimeType);
 /** Ohne Zeichen, die in [Text](…) stören */
-const label = (text: string) => text.replace(/[[\]\\]/g, '');
+const label = (text: string) => text.replace(/\.excalidraw\.png$/, '').replace(/[[\]\\]/g, '');
 export const fileMarkdown = (f: WikiFile) => (isImage(f) ? `![${label(f.fileName)}](${fileUrl(f)})` : `[${label(f.fileName)}](${fileUrl(f)})`);
 
 interface EditorProps {
@@ -23,6 +33,8 @@ interface EditorProps {
   upload: (file: File) => Promise<WikiFile>;
   /** Seiten, auf die verlinkt werden kann */
   pages: WikiPageInfo[];
+  /** Dateien der Seite (um Zeichnungen zu erkennen) */
+  files: WikiFile[];
 }
 
 /** Schreiben wie in Word oder direkt als Markdown mit Vorschau; gespeichert wird immer Markdown */
@@ -68,6 +80,23 @@ export function WikiEditor(props: EditorProps) {
 
 type InnerProps = Omit<EditorProps, 'upload'> & { upload: (file: File) => Promise<WikiFile | null> };
 
+/** Zeicheneditor; gespeichert wird immer eine neue Datei, damit frühere Fassungen der Seite ihre Zeichnung behalten */
+function DrawingDialog({ source, upload, onSaved, onClose }: { source: string | null; upload: InnerProps['upload']; onSaved: (file: WikiFile) => void; onClose: () => void }) {
+  return (
+    <Suspense fallback={<Modal title="Zeichnung" onClose={onClose}>Zeicheneditor wird geladen …</Modal>}>
+      <DrawingEditor
+        source={source}
+        onClose={onClose}
+        onSave={async (image) => {
+          const saved = await upload(new File([image], 'Zeichnung.excalidraw.png', { type: 'image/png' }));
+          if (saved) onSaved(saved);
+          return Boolean(saved);
+        }}
+      />
+    </Suspense>
+  );
+}
+
 // ----- Visuell -----
 
 /** "| A | B |" und Enter macht daraus eine Tabelle */
@@ -99,35 +128,58 @@ const PipeTable = Extension.create({
 
 const looksLikeMarkdown = (text: string) => /^(#{1,6} |\s*[-*+] |\s*\d+[.)] |> |```|\|.*\|)/m.test(text) || /\*\*[^*]+\*\*|\[[^\]]+\]\([^)]+\)/.test(text);
 
-function VisualEditor({ value, onChange, upload, pages }: InnerProps) {
+function VisualEditor({ value, onChange, upload, pages, files }: InnerProps) {
   const [linking, setLinking] = useState(false);
+  /** Offene Zeichnung: Adresse oder null für eine neue */
+  const [drawing, setDrawing] = useState<{ source: string | null } | null>(null);
+  const filesRef = useRef(files);
+  filesRef.current = files;
+  const drawingAt = (src: unknown) => filesRef.current.find((f) => isDrawing(f) && fileUrl(f) === src);
   const image = useRef<HTMLInputElement>(null);
   const attachment = useRef<HTMLInputElement>(null);
   const editorRef = useRef<Editor | null>(null);
 
-  const insertFiles = async (files: File[], at?: number) => {
-    for (const file of files) {
+  const insertFiles = async (list: File[], at?: number) => {
+    for (const file of list) {
       const saved = await upload(file);
-      const editor = editorRef.current;
-      if (!saved || !editor || editor.isDestroyed) continue;
-      const picture = { type: 'image', attrs: { src: fileUrl(saved), alt: label(saved.fileName) } };
-      const node = isImage(saved)
-        ? // Als eigener Absatz, ausser in Tabellen
-          editor.isActive('table') ? picture : { type: 'paragraph', content: [picture] }
-        : { type: 'text', text: label(saved.fileName), marks: [{ type: 'link', attrs: { href: fileUrl(saved) } }] };
-      if (at === undefined) editor.chain().focus().insertContent(node).run();
-      else editor.chain().focus().insertContentAt(Math.min(at, editor.state.doc.content.size), node).run();
+      if (saved) insertFile(saved, at);
     }
   };
+  const insertFile = (saved: WikiFile, at?: number) => {
+    const editor = editorRef.current;
+    if (!editor || editor.isDestroyed) return;
+    const picture = { type: 'image', attrs: { src: fileUrl(saved), alt: label(saved.fileName) } };
+    const node = isImage(saved)
+      ? // Als eigener Absatz, ausser in Tabellen
+        editor.isActive('table') ? picture : { type: 'paragraph', content: [picture] }
+      : { type: 'text', text: label(saved.fileName), marks: [{ type: 'link', attrs: { href: fileUrl(saved) } }] };
+    if (at === undefined) editor.chain().focus().insertContent(node).run();
+    else editor.chain().focus().insertContentAt(Math.min(at, editor.state.doc.content.size), node).run();
+  };
+  const replaceDrawing = (source: string, saved: WikiFile) =>
+    editorRef.current
+      ?.chain()
+      .command(({ tr, state }) => {
+        state.doc.descendants((node, pos) => {
+          if (node.type.name === 'image' && node.attrs.src === source) tr.setNodeMarkup(pos, undefined, { ...node.attrs, src: fileUrl(saved) });
+        });
+        return true;
+      })
+      .run();
 
   const editor = useEditor({
-    extensions: useMemo(() => [...wikiExtensions({ editable: true }), PipeTable, Placeholder.configure({ placeholder: 'Schreiben … (z.B. „# “ für einen Titel, „- “ für eine Liste, „| A | B |“ und Enter für eine Tabelle)' })], []),
+    extensions: useMemo(() => [...wikiExtensions({ editable: true, codeBlockView }), PipeTable, Placeholder.configure({ placeholder: 'Schreiben … (z.B. „# “ für einen Titel, „- “ für eine Liste, „| A | B |“ und Enter für eine Tabelle)' })], []),
     // Cursor ans Ende, damit Eingefügtes nicht vor dem Titel landet
     autofocus: 'end',
     content: useMemo(() => parseMarkdown(value), []), // eslint-disable-line react-hooks/exhaustive-deps
     onUpdate: ({ editor: e }) => onChange(toMarkdown(e.getJSON())),
     editorProps: {
       attributes: { 'aria-label': 'Inhalt der Seite', role: 'textbox', 'aria-multiline': 'true' },
+      handleDoubleClickOn: (_view, _pos, node) => {
+        if (node.type.name !== 'image' || !drawingAt(node.attrs.src)) return false;
+        setDrawing({ source: node.attrs.src as string });
+        return true;
+      },
       handlePaste: (_view, event) => {
         const files = Array.from(event.clipboardData?.files ?? []);
         if (files.length) {
@@ -163,11 +215,16 @@ function VisualEditor({ value, onChange, upload, pages }: InnerProps) {
       <input ref={image} type="file" accept="image/*" multiple hidden onChange={(e) => pick(e.target)} />
       <input ref={attachment} type="file" multiple hidden onChange={(e) => pick(e.target)} />
       <div className="editor-box">
-        <Toolbar editor={editor} onLink={() => setLinking(true)} onImage={() => image.current?.click()} onFile={() => attachment.current?.click()} />
+        <Toolbar
+          editor={editor}
+          isDrawing={(src) => Boolean(drawingAt(src))}
+          onDraw={(source) => setDrawing({ source })}
+          onLink={() => setLinking(true)} onImage={() => image.current?.click()} onFile={() => attachment.current?.click()} />
         <div className="wiki-content">
           <EditorContent editor={editor} />
         </div>
       </div>
+      {drawing && <DrawingDialog source={drawing.source} upload={upload} onClose={() => setDrawing(null)} onSaved={(f) => (drawing.source ? replaceDrawing(drawing.source, f) : insertFile(f))} />}
       {linking && (
         <LinkModal
           pages={pages}
@@ -194,7 +251,22 @@ function ToolButton({ icon: Icon, title, active, disabled, onClick }: { icon: Lu
   );
 }
 
-function Toolbar({ editor, onLink, onImage, onFile }: { editor: Editor; onLink: () => void; onImage: () => void; onFile: () => void }) {
+function Toolbar({
+  editor,
+  isDrawing: drawingSelected,
+  onDraw,
+  onLink,
+  onImage,
+  onFile,
+}: {
+  editor: Editor;
+  isDrawing: (src: unknown) => boolean;
+  /** Neue Zeichnung (null) oder die ausgewählte bearbeiten */
+  onDraw: (source: string | null) => void;
+  onLink: () => void;
+  onImage: () => void;
+  onFile: () => void;
+}) {
   const s = useEditorState({
     editor,
     selector: ({ editor: e }) => ({
@@ -210,11 +282,13 @@ function Toolbar({ editor, onLink, onImage, onFile }: { editor: Editor; onLink: 
       quote: e.isActive('blockquote'),
       codeBlock: e.isActive('codeBlock'),
       table: e.isActive('table'),
+      image: e.isActive('image') ? (e.getAttributes('image').src as string) : null,
       undo: e.can().undo(),
       redo: e.can().redo(),
     }),
   });
   const run = () => editor.chain().focus();
+  const drawing = s.image && drawingSelected(s.image) ? s.image : null;
   return (
     <div className="editor-toolbar" role="toolbar" aria-label="Formatierung">
       <select
@@ -246,6 +320,8 @@ function Toolbar({ editor, onLink, onImage, onFile }: { editor: Editor; onLink: 
       <span className="tool-gap" />
       <ToolButton icon={Table2} title="Tabelle" active={s.table} disabled={s.table} onClick={() => run().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run()} />
       <ToolButton icon={ImagePlus} title="Bild" onClick={onImage} />
+      <ToolButton icon={PenTool} title={drawing ? 'Zeichnung bearbeiten' : 'Zeichnung'} active={Boolean(drawing)} onClick={() => onDraw(drawing)} />
+      <ToolButton icon={Workflow} title="Diagramm" disabled={s.table} onClick={() => run().insertContent({ type: 'codeBlock', attrs: { language: DIAGRAM_LANGUAGE }, content: [{ type: 'text', text: DIAGRAM_TEMPLATES[0]!.code }] }).run()} />
       <ToolButton icon={Paperclip} title="Datei anhängen" onClick={onFile} />
       <span className="tool-gap" />
       <ToolButton icon={Undo2} title="Rückgängig" disabled={!s.undo} onClick={() => run().undo().run()} />
@@ -282,13 +358,22 @@ const CHEATS: [string, ReactNode][] = [
   ['[Text](https://…)\n![Bild](Adresse)', 'Link und Bild'],
   ['> Hinweis', 'Zitat'],
   ['```\nCode\n```', 'Codeblock'],
+  ['```mermaid\nflowchart LR\n  A[Router] --- B[Switch]\n```', 'Diagramm (Mermaid)'],
 ];
 
-function MarkdownEditor({ value, onChange, upload, pages }: InnerProps) {
+function MarkdownEditor({ value, onChange, upload, pages, files }: InnerProps) {
   const area = useRef<HTMLTextAreaElement>(null);
   const file = useRef<HTMLInputElement>(null);
   const [linking, setLinking] = useState(false);
   const preview = useDeferredValue(value);
+  const [drawing, setDrawing] = useState<{ source: string | null } | null>(null);
+  /** Steht der Cursor auf der Zeile einer Zeichnung, wird sie bearbeitet, sonst entsteht eine neue */
+  const draw = () => {
+    const { value: all, selectionStart } = area.current!;
+    const line = all.slice(all.lastIndexOf('\n', selectionStart - 1) + 1).split('\n')[0]!;
+    const current = files.find((f) => isDrawing(f) && line.includes(fileUrl(f)));
+    setDrawing({ source: current ? fileUrl(current) : null });
+  };
 
   /** Auswahl ersetzen; über den Browser, damit Rückgängig (Ctrl+Z) funktioniert */
   const insert = (text: string) => {
@@ -311,8 +396,8 @@ function MarkdownEditor({ value, onChange, upload, pages }: InnerProps) {
     // Ohne Klick ins Feld am Ende einfügen
     area.current?.setSelectionRange(area.current.value.length, area.current.value.length);
   }, []);
-  const addFiles = async (files: File[]) => {
-    for (const f of files) {
+  const addFiles = async (list: File[]) => {
+    for (const f of list) {
       const saved = await upload(f);
       if (saved && area.current) insertBlock(fileMarkdown(saved));
     }
@@ -327,15 +412,17 @@ function MarkdownEditor({ value, onChange, upload, pages }: InnerProps) {
         multiple
         hidden
         onChange={(e) => {
-          const files = Array.from(e.target.files ?? []);
+          const list = Array.from(e.target.files ?? []);
           e.target.value = '';
-          void addFiles(files);
+          void addFiles(list);
         }}
       />
       <div className="editor-toolbar standalone" role="toolbar" aria-label="Einfügen">
         <ToolButton icon={Table2} title="Tabelle" onClick={() => insertBlock('| Spalte 1 | Spalte 2 |\n| --- | --- |\n|  |  |')} />
         <ToolButton icon={ListChecks} title="Checkliste" onClick={() => insertBlock('- [ ] ')} />
         <ToolButton icon={Link2} title="Link" onClick={() => setLinking(true)} />
+        <ToolButton icon={PenTool} title="Zeichnung" onClick={draw} />
+        <ToolButton icon={Workflow} title="Diagramm" onClick={() => insertBlock(`\`\`\`${DIAGRAM_LANGUAGE}\n${DIAGRAM_TEMPLATES[0]!.code}\n\`\`\``)} />
         <ToolButton icon={Paperclip} title="Bild oder Datei" onClick={() => file.current?.click()} />
       </div>
       <div className="markdown-split">
@@ -372,6 +459,14 @@ function MarkdownEditor({ value, onChange, upload, pages }: InnerProps) {
           ))}
         </div>
       </Disclosure>
+      {drawing && (
+        <DrawingDialog
+          source={drawing.source}
+          upload={upload}
+          onClose={() => setDrawing(null)}
+          onSaved={(f) => (drawing.source ? onChange(value.replaceAll(drawing.source, fileUrl(f))) : insertBlock(fileMarkdown(f)))}
+        />
+      )}
       {linking && <LinkModal pages={pages} href="" onClose={() => setLinking(false)} onPick={(href, text) => insert(`[${selected() || label(text)}](${href})`)} />}
     </>
   );
