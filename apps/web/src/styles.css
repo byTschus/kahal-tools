@@ -756,3 +756,41 @@ tr.selected td:first-child, tr.clickable.selected:hover td:first-child { box-sha
   .panel .perm-table th { vertical-align: bottom; }
   .panel .perm-table th:not(:first-child) { writing-mode: vertical-rl; transform: rotate(180deg); text-align: left; white-space: nowrap; line-height: 1; padding: 4px 0; vertical-align: top; }
 }
+
+/* Öffentliche Seite „Über kahal.tools“ */
+.auth-about { display: inline-flex; align-items: center; gap: 6px; margin-top: 22px; color: #8fd3bd; font-weight: 600; }
+.auth-about:hover { color: #fff; text-decoration: none; }
+.about { min-height: 100vh; display: flex; flex-direction: column; }
+.about-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; max-width: 1040px; margin: 0 auto; padding: 20px 24px 0; }
+.about-top .brand { padding: 0; }
+.about-main { flex: 1; width: 100%; max-width: 1040px; margin: 0 auto; padding: 24px 24px 56px; display: flex; flex-direction: column; gap: 56px; }
+.about-main section > h2 { font-size: 1.35rem; margin: 0 0 16px; }
+.about-main p { line-height: 1.7; color: var(--text-2); max-width: 46rem; }
+.about-hero { padding: 40px 0 0; }
+.about-hero h1 { font-size: clamp(2rem, 4.5vw, 3rem); letter-spacing: -0.03em; line-height: 1.1; margin: 0 0 18px; }
+.about-lead { font-size: 1.15rem; }
+.about-tools { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 14px; margin-bottom: 18px; }
+.about-tool { display: flex; gap: 14px; align-items: flex-start; padding: 18px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); }
+.about-tool .icon-tile { flex: none; }
+.about-tool h3 { margin: 2px 0 4px; font-size: 1rem; }
+.about-tool p { margin: 0; font-size: 0.92rem; line-height: 1.55; }
+.about-hebrew { font-size: 3.2rem; line-height: 1.2; margin: 0 0 8px; color: var(--accent-text); font-family: 'SBL Hebrew', 'Times New Roman', serif; max-width: none; text-align: left; }
+.about-logo { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 44px; align-items: center; padding: 32px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); }
+.about-logo h2 { margin-top: 0; }
+.about-logo ul { padding-left: 20px; color: var(--text-2); line-height: 1.7; }
+.about-equation { display: flex; align-items: center; gap: 14px; }
+.about-equation figure { margin: 0; display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.about-equation .brand-mark { width: 96px; height: 96px; border-radius: 24px; }
+.about-equation figcaption { font-size: 0.82rem; font-weight: 600; color: var(--muted); }
+.about-equation > span { font-size: 1.6rem; color: var(--muted); padding-bottom: 26px; }
+.about-foot { display: flex; justify-content: center; gap: 22px; padding: 22px; border-top: 1px solid var(--border); font-size: 0.88rem; }
+.about-foot a { color: var(--muted); }
+@media (max-width: 760px) {
+  .about-hero { padding-top: 16px; }
+  .about-main { gap: 40px; }
+  .about-logo { grid-template-columns: minmax(0, 1fr); gap: 20px; padding: 22px; }
+  .about-equation { gap: 8px; }
+  .about-equation .brand-mark { width: 72px; height: 72px; border-radius: 18px; }
+  .about-equation > span { font-size: 1.2rem; }
+}
+

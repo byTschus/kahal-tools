@@ -1,4 +1,4 @@
-import { ArrowLeft, ArrowRight, Mic, Radio, Users } from 'lucide-react';
+import { ArrowLeft, ArrowRight, BookOpen, Mic, Package, Radio, Users } from 'lucide-react';
 import { type FormEvent, type ReactNode, useEffect, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { Brand } from '../components/Brand';
@@ -44,7 +44,22 @@ function AuthShell({ children, wide }: { children: ReactNode; wide?: boolean }) 
                 <b>Besucherzähler</b>Besucher vor Ort und online erfassen und auswerten.
               </span>
             </li>
+            <li>
+              <Package size={18} />
+              <span>
+                <b>Material</b>Geräte und Quittungen verwalten, Defekte melden.
+              </span>
+            </li>
+            <li>
+              <BookOpen size={18} />
+              <span>
+                <b>Wiki</b>Anleitungen und Schemas für das ganze Team.
+              </span>
+            </li>
           </ul>
+          <Link to="/ueber" className="auth-about">
+            Mehr über kahal.tools <ArrowRight size={15} />
+          </Link>
         </div>
         <small style={{ color: 'rgba(232,239,233,0.5)' }}>Verbunden mit Planning Center und ChurchTools</small>
         <svg className="lines" viewBox="0 0 200 200" fill="none" stroke="#8fd3bd" strokeWidth="1.2" aria-hidden="true">
@@ -61,6 +76,7 @@ function AuthShell({ children, wide }: { children: ReactNode; wide?: boolean }) 
           {children}
         </div>
         <nav className="auth-legal" aria-label="Rechtliches">
+          <Link to="/ueber">Über kahal.tools</Link>
           <a href="/datenschutz">Datenschutz</a>
           <a href="/impressum">Impressum</a>
         </nav>

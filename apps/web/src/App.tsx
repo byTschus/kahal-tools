@@ -6,6 +6,7 @@ import { useApi } from './lib/api';
 import { MeProvider } from './lib/auth';
 import { setTimeZone } from './lib/format';
 import type { Me } from './lib/types';
+import { AboutPage } from './pages/AboutPage';
 import { Dashboard } from './pages/Dashboard';
 import { LivestreamPage } from './pages/LivestreamPage';
 import { BlockedPage, LoginPage, PendingPage } from './pages/Login';
@@ -23,7 +24,7 @@ const OperatorApp = lazy(() => import('./pages/operator/OperatorApp').then((m) =
 
 export function App() {
   const location = useLocation();
-  const isPublic = location.pathname === '/login' || location.pathname.startsWith('/login/');
+  const isPublic = location.pathname === '/login' || location.pathname.startsWith('/login/') || location.pathname === '/ueber';
   const isOperator = /^\/operator(\/|$)/.test(location.pathname);
   const { data: me, error, loading, reload } = useApi<Me>(isPublic || isOperator ? null : '/api/me');
 
@@ -42,6 +43,7 @@ export function App() {
       <Routes>
         <Route path="/setup" element={<Navigate to="/login" replace />} />
         <Route path="/login/:slug?" element={<LoginPage />} />
+        <Route path="/ueber" element={<AboutPage />} />
       </Routes>
     );
   if (loading && !me) return <Spinner />;
