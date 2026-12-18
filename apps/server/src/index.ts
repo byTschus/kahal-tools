@@ -17,6 +17,7 @@ import { defectReportRouter } from './routes/defectReport.js';
 import { materialRouter } from './routes/material.js';
 import { passwordsRouter } from './routes/passwords.js';
 import { wikiRouter } from './routes/wiki.js';
+import { publicWikiRouter } from './routes/publicWiki.js';
 import { feedsRouter } from './routes/feeds.js';
 import { integrationsRouter } from './routes/integrations.js';
 import { livestreamsRouter } from './routes/livestreams.js';
@@ -97,6 +98,7 @@ app.use((req: Request, _res: Response, next: NextFunction) => {
 // Ratenlimits pro IP-Adresse (Schutz vor Durchprobieren und Überlastung)
 const FIVE_MIN = 5 * 60_000;
 app.use('/auth', rateLimit({ max: 60, windowMs: FIVE_MIN, message: 'Zu viele Anmeldeversuche. Bitte in ein paar Minuten erneut versuchen.' }));
+app.use('/api/public', rateLimit({ max: 600, windowMs: FIVE_MIN }));
 app.use(['/melden', '/embed', '/feeds', '/datenschutz', '/impressum'], rateLimit({ max: 300, windowMs: FIVE_MIN }));
 app.use('/api/worker', rateLimit({ max: 3000, windowMs: FIVE_MIN }));
 app.use('/api', rateLimit({ max: 1500, windowMs: FIVE_MIN }));
@@ -114,6 +116,7 @@ app.use(feedsRouter);
 app.use(embedRouter);
 app.use(legalRouter);
 app.use(defectReportRouter);
+app.use(publicWikiRouter);
 app.use(operatorRouter);
 app.use(loadUser);
 app.use(authRouter);

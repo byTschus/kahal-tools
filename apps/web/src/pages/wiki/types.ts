@@ -15,6 +15,8 @@ export interface WikiPageInfo {
   position: number;
   editedAt: string;
   updatedBy: string;
+  /** Öffentlich geteilt */
+  shared: boolean;
 }
 
 export interface WikiFile {
@@ -30,6 +32,11 @@ export interface WikiPageDetail extends WikiPageInfo {
   version: number;
   files: WikiFile[];
   articles: { id: string; name: string; imageUrl: string | null }[];
+  /** Darf den öffentlichen Link sehen und ändern */
+  canShare: boolean;
+  shareUrl: string | null;
+  sharedBy: string | null;
+  sharedAt: string | null;
 }
 
 export interface WikiOverview {

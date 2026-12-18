@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import express, { Router, type Request } from 'express';
 import { Prisma, type WikiPage, type WikiSpace } from '@prisma/client';
 import { z } from 'zod';
@@ -5,6 +6,8 @@ import { requirePerm, tid } from '../auth/middleware.js';
 import { prisma } from '../db.js';
 import { HttpError, notFound } from '../lib/http.js';
 import { can } from '../permissions.js';
+import { config } from '../config.js';
+import { WIKI_INLINE_TYPES as INLINE_TYPES } from '../services/wikiFiles.js';
 import { searchPage, searchTerms, subtreeIds } from '../services/wikiTree.js';
 
 /**
@@ -15,8 +18,6 @@ export const wikiRouter = Router();
 
 const MAX_FILE = 10 * 1024 * 1024;
 const MAX_CONTENT = 400_000;
-/** Nur diese Dateien zeigt der Browser direkt an, alle anderen werden heruntergeladen */
-const INLINE_TYPES = ['application/pdf', 'image/jpeg', 'image/png', 'image/webp', 'image/gif'];
 
 // ----- Zugriff -----
 
@@ -64,14 +65,15 @@ wikiRouter.get('/api/wiki', requirePerm('wiki', 'view'), async (req, res) => {
   const [pages, groups] = await Promise.all([
     prisma.wikiPage.findMany({
       where: { tenantId, spaceId: { in: spaces.map((s) => s.id) } },
-      select: { id: true, spaceId: true, parentId: true, title: true, position: true, editedAt: true, updatedBy: true },
+      select: { id: true, spaceId: true, parentId: true, title: true, position: true, editedAt: true, updatedBy: true, shareToken: true },
       orderBy: [{ position: 'asc' }, { title: 'asc' }],
     }),
     manage ? prisma.group.findMany({ where: { tenantId }, select: { id: true, name: true }, orderBy: { name: 'asc' } }) : [],
   ]);
   res.json({
+    // Ob eine Seite öffentlich geteilt ist; den Schlüssel selbst gibt es nur auf der Seite für Personen, die teilen dürfen
+    pages: pages.map(({ shareToken, ...p }) => ({ ...p, shared: Boolean(shareToken) })),
     spaces: spaces.map((s) => ({ id: s.id, name: s.name, restricted: groupIdsOf(s).length > 0, groupIds: manage ? groupIdsOf(s) : [] })),
-    pages,
     groups,
   });
 });
@@ -109,16 +111,25 @@ wikiRouter.get('/api/wiki/by-article/:id', requirePerm('wiki', 'view'), async (r
 const title = z.string().trim().min(1, 'Titel fehlt').max(190);
 const content = z.string().max(MAX_CONTENT, 'Die Seite ist zu lang. Bitte auf mehrere Seiten aufteilen.');
 
+const shareUrl = (token: string) => `${config.appUrl}/anleitung/${token}`;
+
+/** Öffentlich teilen: Recht "bearbeiten", bei Bereichen nur für bestimmte Gruppen zusätzlich "Einstellungen" */
+const canShare = (req: Request, space: Pick<WikiSpace, 'groupIds'>) => can(req.perms!, 'wiki', 'edit') && (groupIdsOf(space).length === 0 || can(req.perms!, 'wiki', 'settings'));
+
 async function presentPage(req: Request, id: string) {
-  const { tenantId: _tenantId, createdById: _createdById, articles, ...page } = await prisma.wikiPage.findUniqueOrThrow({
+  const { tenantId: _tenantId, createdById: _createdById, shareToken, articles, space, ...page } = await prisma.wikiPage.findUniqueOrThrow({
     where: { id },
     include: {
+      space: { select: { groupIds: true } },
       files: { select: { id: true, fileName: true, mimeType: true, size: true, createdAt: true }, orderBy: { createdAt: 'asc' } },
       articles: { select: { article: { select: { id: true, name: true, imageUrl: true } } } },
     },
   });
   // Artikelnamen nur für Personen, die das Material sehen dürfen
-  return { ...page, articles: can(req.perms!, 'material', 'view') ? articles.map((a) => a.article).sort((a, b) => a.name.localeCompare(b.name, 'de')) : [] };
+  const share = canShare(req, space)
+    ? { canShare: true, shareUrl: shareToken ? shareUrl(shareToken) : null }
+    : { canShare: false, shareUrl: null, sharedBy: shareToken ? page.sharedBy : null };
+  return { ...page, ...share, shared: Boolean(shareToken), articles: can(req.perms!, 'material', 'view') ? articles.map((a) => a.article).sort((a, b) => a.name.localeCompare(b.name, 'de')) : [] };
 }
 
 wikiRouter.get('/api/wiki/pages/:id', requirePerm('wiki', 'view'), async (req, res) => {
@@ -311,4 +322,28 @@ wikiRouter.delete('/api/wiki/spaces/:id', requirePerm('wiki', 'settings'), async
   if (await prisma.wikiPage.count({ where: { spaceId: space.id } })) throw new HttpError(409, 'Der Bereich enthält noch Seiten. Bitte zuerst verschieben oder löschen.');
   await prisma.wikiSpace.delete({ where: { id: space.id } });
   res.json({ ok: true });
+});
+
+// ----- Öffentlicher Link -----
+
+async function findShareablePage(req: Request) {
+  const page = await findPage(req, String(req.params.id));
+  const space = await prisma.wikiSpace.findUniqueOrThrow({ where: { id: page.spaceId } });
+  if (!canShare(req, space)) throw new HttpError(403, groupIdsOf(space).length ? 'Seiten aus Bereichen für bestimmte Gruppen darf nur teilen, wer das Recht „Wiki → Einstellungen“ hat.' : 'Keine Berechtigung für diese Aktion');
+  return page;
+}
+
+/** Link erstellen; mit ?renew=1 einen neuen (der bisherige gilt dann nicht mehr) */
+wikiRouter.put('/api/wiki/pages/:id/share', requirePerm('wiki', 'edit'), async (req, res) => {
+  const page = await findShareablePage(req);
+  if (!page.shareToken || req.query.renew) {
+    await prisma.wikiPage.update({ where: { id: page.id }, data: { shareToken: randomBytes(24).toString('base64url'), sharedBy: req.user!.name, sharedAt: new Date() } });
+  }
+  res.json(await presentPage(req, page.id));
+});
+
+wikiRouter.delete('/api/wiki/pages/:id/share', requirePerm('wiki', 'edit'), async (req, res) => {
+  const page = await findShareablePage(req);
+  await prisma.wikiPage.update({ where: { id: page.id }, data: { shareToken: null, sharedBy: null, sharedAt: null } });
+  res.json(await presentPage(req, page.id));
 });

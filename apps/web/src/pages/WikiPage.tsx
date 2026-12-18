@@ -1,4 +1,4 @@
-import { BookOpen, ChevronRight, Download, FileText, History, Lock, MoreHorizontal, MoveRight, Package, Pencil, Plus, Search, Settings2, Trash2 } from 'lucide-react';
+import { BookOpen, ChevronRight, Download, FileText, Globe, History, Lock, MoreHorizontal, MoveRight, Package, Pencil, Plus, Search, Settings2, Trash2 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { Alert, Button, Card, Empty, PageHeader, Spinner } from '../components/ui';
@@ -13,6 +13,7 @@ import { parseMarkdown } from './wiki/markdown';
 import { WikiContent } from './wiki/WikiContent';
 import { fileUrl, isDrawing, WikiEditor } from './wiki/WikiEditor';
 import { ArticlesModal, HistoryModal, MoveModal, NewPageModal, SpaceModal } from './wiki/WikiModals';
+import { ShareModal } from './wiki/ShareModal';
 
 type Dialog = { kind: 'page'; spaceId: string; parentId: string | null } | { kind: 'space'; space: WikiSpace | null } | null;
 
@@ -191,6 +192,7 @@ function Sidebar({
             )}
             <button type="button" className="tree-link" aria-current={p.id === currentId ? 'page' : undefined} onClick={() => onOpen(p.id)}>
               {p.title}
+              {p.shared && <Globe size={12} className="shared-mark" aria-label="Öffentlich geteilt" />}
             </button>
           </div>
           {hasChildren && open && <ul>{tree(spaceId, p.id, depth + 1)}</ul>}
@@ -284,7 +286,7 @@ function PageView({
   const can = useCan();
   const navigate = useNavigate();
   const { data: page, error, reload } = useApi<WikiPageDetail>(`/api/wiki/pages/${id}`);
-  const [dialog, setDialog] = useState<'move' | 'history' | 'articles' | null>(null);
+  const [dialog, setDialog] = useState<'move' | 'history' | 'articles' | 'share' | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
 
   if (error && !page) return <Alert>{error.status === 404 ? 'Diese Seite gibt es nicht, oder du darfst sie nicht sehen.' : error.message}</Alert>;
@@ -349,7 +351,14 @@ function PageView({
           ))}
         </div>
         <div className="wiki-head">
-          <h1>{page.title}</h1>
+          <h1>
+            {page.title}
+            {page.shared && (
+              <button type="button" className="shared-badge" title={page.canShare ? 'Öffentlichen Link anzeigen' : `Öffentlich geteilt${page.sharedBy ? ` von ${page.sharedBy}` : ''}`} disabled={!page.canShare} onClick={() => setDialog('share')}>
+                <Globe size={13} /> Öffentlich
+              </button>
+            )}
+          </h1>
           <div className="row" style={{ flexWrap: 'nowrap' }}>
             {editable && (
               <Button icon={Pencil} onClick={() => onEdit(true)}>
@@ -360,6 +369,7 @@ function PageView({
               {can('wiki', 'create') && <MenuItem icon={Plus} label="Neue Unterseite" onClick={() => onNewPage(page.spaceId, page.id)} />}
               {editable && <MenuItem icon={MoveRight} label="Verschieben" onClick={() => setDialog('move')} />}
               {editable && can('material', 'view') && <MenuItem icon={Package} label="Material verknüpfen" onClick={() => setDialog('articles')} />}
+              {page.canShare && <MenuItem icon={Globe} label={page.shared ? 'Öffentlicher Link' : 'Öffentlich teilen'} onClick={() => setDialog('share')} />}
               <MenuItem icon={History} label="Verlauf" onClick={() => setDialog('history')} />
               <MenuItem icon={Download} label="Als Markdown herunterladen" onClick={download} />
               {can('wiki', 'delete') && <MenuItem icon={Trash2} label="Löschen" danger onClick={() => void remove()} />}
@@ -379,6 +389,16 @@ function PageView({
         {dialog === 'move' && <MoveModal data={data} page={page} onClose={() => setDialog(null)} onMoved={refresh} />}
         {dialog === 'history' && <HistoryModal page={page} canRestore={editable} onClose={() => setDialog(null)} onRestored={refresh} />}
         {dialog === 'articles' && <ArticlesModal page={page} onClose={() => setDialog(null)} onSaved={refresh} />}
+        {dialog === 'share' && (
+          <ShareModal
+            page={page}
+            onClose={() => setDialog(null)}
+            onChanged={() => {
+              void reload();
+              onChanged();
+            }}
+          />
+        )}
       </Card>
       <aside className="wiki-side">
         <Contents content={page.content} />

@@ -169,7 +169,7 @@ ${operator}
 <p>Über die nicht öffentlich verlinkte Meldeseite einer Gemeinde kann jede Person einen Defekt melden. Gespeichert werden die Angaben zum Gerät, die Beschreibung, der angegebene Name und – freiwillig – E-Mail-Adresse und Telefonnummer für Rückfragen sowie bis zu drei Fotos. Die Meldung geht samt Fotos per E-Mail an die von der Gemeinde bestimmten Verantwortlichen. Zum Schutz vor Missbrauch wird die IP-Adresse kurzzeitig im Arbeitsspeicher gezählt (höchstens 10 Meldungen pro Stunde), aber nicht gespeichert.</p>
 
 <h3>Wiki</h3>
-<p>Seiten, die eine Gemeinde im Wiki schreibt, mit Bildern und Anhängen. Gespeichert werden auch frühere Fassungen und der Name der Person, die sie geschrieben hat.</p>
+<p>Seiten, die eine Gemeinde im Wiki schreibt, mit Bildern und Anhängen. Gespeichert werden auch frühere Fassungen und der Name der Person, die sie geschrieben hat. Teilt die Gemeinde eine Seite öffentlich, kann jede Person mit dem Link die aktuelle Fassung samt Bildern und Anhängen lesen, bis die Gemeinde den Link sperrt; dabei werden keine Daten der lesenden Person gespeichert.</p>
 <h3>Passwörter</h3>
 <p>Zugangsdaten, die eine Gemeinde im Passwortmanager ablegt (Titel, Benutzername, Adresse, Passwort, Notizen). Passwort und Notizen werden verschlüsselt gespeichert. Protokolliert wird, wer wann ein Passwort angezeigt, erstellt, geändert oder gelöscht hat.</p>
 

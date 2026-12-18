@@ -606,6 +606,11 @@ model WikiPage {
   createdAt   DateTime          @default(now())
   /// Letzte Änderung am Inhalt (nicht beim Verschieben)
   editedAt    DateTime          @default(now())
+  /// Schlüssel des öffentlichen Links (leer = nicht geteilt)
+  shareToken  String?           @unique @db.VarChar(64)
+  /// Wer den Link erstellt hat und wann
+  sharedBy    String?           @db.VarChar(190)
+  sharedAt    DateTime?
   revisions   WikiRevision[]
   files       WikiFile[]
   articles    WikiPageArticle[]
