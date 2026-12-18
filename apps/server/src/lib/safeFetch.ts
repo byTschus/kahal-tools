@@ -50,6 +50,22 @@ const safeLookup: LookupFunction = (hostname, options, callback) => {
   });
 };
 
+/**
+ * Prüft einen Rechnernamen bzw. eine IP-Adresse (z.B. FTP-Server) und gibt die geprüfte IP zurück.
+ * Mit dieser IP verbinden, nicht nochmals mit dem Namen: sonst könnte der Name inzwischen auf ein internes Ziel zeigen (DNS-Rebinding).
+ */
+export async function resolvePublicHost(host: string): Promise<string> {
+  const name = host.trim().replace(/^\[|\]$/g, '');
+  if (!name) throw new HttpError(400, 'Adresse fehlt');
+  if (isIP(name)) {
+    if (isPrivateAddress(name)) throw new HttpError(400, BLOCKED);
+    return name;
+  }
+  return new Promise<string>((resolve, reject) =>
+    safeLookup(name, {}, (err, address) => (err ? reject(new HttpError(400, (err as { code?: string }).code === 'EBLOCKED' ? BLOCKED : 'Die Adresse wurde nicht gefunden')) : resolve(address as string))),
+  );
+}
+
 /** Prüft einen Rechnernamen bzw. eine IP-Adresse (z.B. FTP-Server) */
 export async function assertPublicHost(host: string) {
   const name = host.trim().replace(/^\[|\]$/g, '');

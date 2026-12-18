@@ -6,20 +6,21 @@ import { useApi } from './lib/api';
 import { MeProvider } from './lib/auth';
 import { setTimeZone } from './lib/format';
 import type { Me } from './lib/types';
-import { AboutPage } from './pages/AboutPage';
 
 // Öffentlich geteilte Anleitung: braucht den Wiki-Editor zum Anzeigen
 const SharedWikiPage = lazy(() => import('./pages/SharedWikiPage').then((m) => ({ default: m.SharedWikiPage })));
 import { Dashboard } from './pages/Dashboard';
-import { LivestreamPage } from './pages/LivestreamPage';
 import { BlockedPage, LoginPage, PendingPage } from './pages/Login';
-import { PodcastCreatePage } from './pages/PodcastCreatePage';
-import { PodcastPage } from './pages/PodcastPage';
-import { SettingsPage } from './pages/settings/SettingsPage';
-import { VisitorsPage } from './pages/VisitorsPage';
-import { MaterialPage } from './pages/MaterialPage';
-import { PasswordsPage } from './pages/PasswordsPage';
 
+// Jede Seite wird erst geladen, wenn sie geöffnet wird: die App startet schneller
+const LivestreamPage = lazy(() => import('./pages/LivestreamPage').then((m) => ({ default: m.LivestreamPage })));
+const PodcastCreatePage = lazy(() => import('./pages/PodcastCreatePage').then((m) => ({ default: m.PodcastCreatePage })));
+const PodcastPage = lazy(() => import('./pages/PodcastPage').then((m) => ({ default: m.PodcastPage })));
+const SettingsPage = lazy(() => import('./pages/settings/SettingsPage').then((m) => ({ default: m.SettingsPage })));
+const VisitorsPage = lazy(() => import('./pages/VisitorsPage').then((m) => ({ default: m.VisitorsPage })));
+const MaterialPage = lazy(() => import('./pages/MaterialPage').then((m) => ({ default: m.MaterialPage })));
+const PasswordsPage = lazy(() => import('./pages/PasswordsPage').then((m) => ({ default: m.PasswordsPage })));
+const AboutPage = lazy(() => import('./pages/AboutPage').then((m) => ({ default: m.AboutPage })));
 // Der Editor ist gross: erst laden, wenn das Wiki geöffnet wird
 const WikiPage = lazy(() => import('./pages/WikiPage').then((m) => ({ default: m.WikiPage })));
 // Nur für den Betreiber von kahal.tools
@@ -43,6 +44,7 @@ export function App() {
     );
   if (isPublic)
     return (
+      <Suspense fallback={<Spinner />}>
       <Routes>
         <Route path="/setup" element={<Navigate to="/login" replace />} />
         <Route path="/login/:slug?" element={<LoginPage />} />
@@ -56,6 +58,7 @@ export function App() {
           }
         />
       </Routes>
+      </Suspense>
     );
   if (loading && !me) return <Spinner />;
   if (error?.status === 401 || !me) return <Navigate to="/login" replace />;
@@ -65,6 +68,7 @@ export function App() {
   return (
     <MeProvider me={me} reload={reload}>
       <Layout>
+        <Suspense fallback={<Spinner />}>
         <Routes>
           <Route path="/" element={<Dashboard />} />
           <Route path="/livestream" element={<LivestreamPage />} />
@@ -85,6 +89,7 @@ export function App() {
           <Route path="/pending" element={<Navigate to="/" replace />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
+        </Suspense>
       </Layout>
     </MeProvider>
   );

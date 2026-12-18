@@ -1,16 +1,23 @@
 import { Client } from 'basic-ftp';
 import { randomBytes } from 'node:crypto';
+import { isIP } from 'node:net';
+import { config as appConfig } from '../../config.js';
+import { resolvePublicHost } from '../../lib/safeFetch.js';
 import type { HostConfig, PodcastHostProvider } from './types.js';
 
 async function connect(config: HostConfig, secrets: HostConfig) {
   const client = new Client(30_000);
+  const name = String(config.host ?? '').trim();
+  // Im Betrieb nur öffentliche Server, und zwar genau die geprüfte Adresse (lokal ist z.B. FTP im Docker erlaubt)
+  const host = appConfig.isProduction ? await resolvePublicHost(name) : name;
   await client.access({
-    host: config.host,
+    host,
     port: Number(config.port || 21),
     user: config.user,
     password: secrets.password,
     secure: config.secure === 'implicit' ? 'implicit' : config.secure === 'explicit',
-    secureOptions: { rejectUnauthorized: config.allowSelfSigned !== true },
+    // Das Zertifikat gilt für den Namen, nicht für die IP
+    secureOptions: { rejectUnauthorized: config.allowSelfSigned !== true, ...(isIP(name) ? {} : { servername: name }) },
   });
   if (config.directory) await client.ensureDir(config.directory);
   return client;

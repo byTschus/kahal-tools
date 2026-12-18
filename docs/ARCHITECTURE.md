@@ -121,6 +121,13 @@ Ressourcen sparen: Der Worker lädt **nur die Audiospur** und **nur den gewählt
 * Das Layout richtet sich nach der Breite der Arbeitsfläche, nicht des Fensters (Container-Abfragen `main`, `pane`, `wiki` in `styles.css`), weil die Detailspalte und das eingeklappte Menü den Platz verändern. Ist rechts etwas offen, zeigen Listen weniger Spalten.
 * Nicht gespeicherte Änderungen: `Panel dirty` bzw. `useUnsaved()` melden sie an, `confirmLeave()` (`lib/unsaved.ts`) fragt vor jedem Wechsel nach.
 
+## Auslieferung und Ladezeit
+
+* Der Server komprimiert Text-Antworten (`compression`). Dateien unter `/assets` haben einen Hash im Namen und werden ein Jahr zwischengespeichert, `index.html` nie (`no-cache`), damit nach einem Update sofort die neue Version lädt.
+* `index.html` liest der Server neu ein, sobald ein Build sie ersetzt hat (Änderungsdatum). Ohne das zeigte sie bis zum Neustart auf gelöschte Dateien.
+* Jede Seite der Web-App ist ein eigener Teil (`lazy` in `App.tsx`); beim Start lädt nur das Gerüst mit Übersicht und Anmeldung.
+* Wiki-Suche: Die Datenbank filtert mit den einfachen Suchwörtern vor, genau gewertet wird danach im lesbaren Text (`services/wikiTree.ts`).
+
 ## Erweiterungspunkte
 
 | Was | Wo |

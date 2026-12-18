@@ -2,7 +2,7 @@ import { EditorContent, useEditor } from '@tiptap/react';
 import { useMemo, type MouseEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { codeBlockView } from './Diagram';
-import { parseMarkdown, wikiExtensions } from './markdown';
+import { isSafeLink, parseMarkdown, wikiExtensions } from './markdown';
 
 const readOnly = wikiExtensions({ editable: false, codeBlockView });
 
@@ -23,8 +23,11 @@ export function WikiContent({ content }: { content: string }) {
     const link = target.closest('a');
     // Bilder und Zeichnungen in voller Grösse öffnen
     if (!link && target instanceof HTMLImageElement) return void window.open(target.src, '_blank', 'noopener,noreferrer');
-    const href = link?.getAttribute('href');
-    if (!href || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    if (!link) return;
+    const href = link.getAttribute('href') ?? '';
+    // Entschärfte Links (z.B. javascript:) haben keine Adresse: nichts tun statt die Seite neu zu laden
+    if (!href || !isSafeLink(href)) return void e.preventDefault();
+    if (e.ctrlKey || e.metaKey || e.shiftKey) return;
     e.preventDefault();
     // Seiten von kahal.tools im selben Fenster, alles andere (auch Anhänge) in einem neuen
     if (/^\/(?!api\/|\/)/.test(href)) navigate(href);

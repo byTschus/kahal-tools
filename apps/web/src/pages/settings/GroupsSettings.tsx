@@ -1,6 +1,6 @@
 import { Pencil, Plus, Trash2, UsersRound } from 'lucide-react';
 import { useState } from 'react';
-import { Alert, Badge, Button, Card, Checkbox, ConfirmButton, Empty, Field, Spinner } from '../../components/ui';
+import { Alert, Button, Card, Checkbox, ConfirmButton, Empty, Field, Spinner } from '../../components/ui';
 import { Panel } from '../../components/Workspace';
 import { confirmLeave } from '../../lib/unsaved';
 import { api, useAction, useApi } from '../../lib/api';

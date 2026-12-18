@@ -152,11 +152,6 @@ export async function ingressRules(creds: OpenStackCreds, serverId: string): Pro
 
 const toInfo = (s: any): ServerInfo => ({ id: s.id, name: s.name, status: s.status, taskState: s['OS-EXT-STS:task_state'] ?? null });
 
-export async function listServers(creds: OpenStackCreds): Promise<ServerInfo[]> {
-  const body = await compute(creds, '/servers/detail');
-  return (body?.servers ?? []).map(toInfo);
-}
-
 export async function getServer(creds: OpenStackCreds, id: string): Promise<ServerInfo> {
   const body = await compute(creds, `/servers/${encodeURIComponent(id)}`);
   return toInfo(body.server);

@@ -2,7 +2,7 @@ import { ArrowLeft, Ban, RotateCcw, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { DeleteTenantModal } from '../../components/DeleteTenantModal';
-import { Alert, Button, Card, ConfirmButton, Field, Modal, PageHeader, Spinner } from '../../components/ui';
+import { Alert, Button, Card, Field, Modal, PageHeader, Spinner } from '../../components/ui';
 import { api, useAction, useApi } from '../../lib/api';
 import { day, TenantBadge, UserTable, type OperatorTenant, type OperatorUser } from './shared';
 

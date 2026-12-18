@@ -143,11 +143,6 @@ svg.lucide { flex-shrink: 0; }
 .row.between { justify-content: space-between; }
 .stack { display: flex; flex-direction: column; gap: 14px; }
 
-.tool-tile { display: flex; flex-direction: column; gap: 4px; padding: 22px; color: var(--text); transition: border-color 0.15s, box-shadow 0.15s; position: relative; }
-.tool-tile:hover { text-decoration: none; border-color: var(--border-strong); box-shadow: var(--shadow-sm); }
-.tool-tile h2 { margin: 12px 0 0; }
-.tool-tile .go { position: absolute; top: 22px; right: 20px; color: var(--muted); transition: transform 0.15s, color 0.15s; }
-.tool-tile:hover .go { transform: translateX(2px); color: var(--text); }
 .icon-tile { width: 40px; height: 40px; border-radius: 10px; display: inline-flex; align-items: center; justify-content: center; background: var(--accent-soft); color: var(--accent-text); }
 
 /* ---------- Controls ---------- */
@@ -303,8 +298,6 @@ a.title-link:hover { color: var(--accent-text); }
 details summary { cursor: pointer; font-weight: 600; font-size: 0.88rem; color: var(--text-2); }
 details ol { color: var(--text-2); font-size: 0.9rem; }
 details ol li + li { margin-top: 4px; }
-.steps { padding-left: 20px; margin: 0; color: var(--text-2); }
-.steps li + li { margin-top: 4px; }
 
 /* ---------- Login ---------- */
 .auth-page { min-height: 100vh; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
@@ -322,8 +315,6 @@ details ol li + li { margin-top: 4px; }
 .auth-card { width: 100%; max-width: 380px; display: flex; flex-direction: column; gap: 14px; }
 .auth-card h1 { margin: 0; }
 .auth-card .lead { color: var(--muted); margin: -6px 0 6px; }
-.auth-card .divider { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 0.8rem; }
-.auth-card .divider::before, .auth-card .divider::after { content: ''; flex: 1; border-top: 1px solid var(--border); }
 .auth-card.wide { max-width: 460px; }
 .auth-mobile-brand { display: none; }
 @media (max-width: 900px) {
@@ -656,7 +647,6 @@ tr.selected td:first-child, tr.clickable.selected:hover td:first-child { box-sha
 @container main (min-width: 860px) { .split.halves { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
 @container main (min-width: 1000px) {
   .split.wide-left { grid-template-columns: minmax(0, 5fr) minmax(320px, 2fr); }
-  .split.wide-right { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); }
 }
 .card-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr)); gap: 12px; align-items: start; }
 

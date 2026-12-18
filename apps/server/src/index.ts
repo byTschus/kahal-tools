@@ -1,7 +1,8 @@
+import compression from 'compression';
 import cookieParser from 'cookie-parser';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { loadUser } from './auth/middleware.js';
@@ -79,6 +80,8 @@ app.use((_req, res, next) => {
   if (config.isProduction && config.appUrl.startsWith('https://')) res.setHeader('Strict-Transport-Security', 'max-age=31536000');
   next();
 });
+// Text (HTML, JS, CSS, JSON) komprimiert senden: die Web-App ist danach etwa einen Drittel so gross
+app.use(compression());
 app.use(express.json({ limit: '1mb' }));
 app.use(cookieParser());
 
@@ -139,12 +142,22 @@ app.use('/api', (_req, _res, next) => next(new HttpError(404, 'API-Endpunkt nich
 // Frontend (gebautes React-App) ausliefern
 const webDist = fileURLToPath(new URL('../../web/dist', import.meta.url));
 if (existsSync(webDist)) {
+  // Dateien unter /assets tragen einen Hash im Namen und ändern sich nie: ein Jahr zwischenspeichern
+  app.use('/assets', express.static(`${webDist}/assets`, { index: false, immutable: true, maxAge: '1y' }));
   app.use(express.static(webDist, { index: false, maxAge: '1h' }));
-  // Titel und Beschreibung pro Seite für Suchmaschinen und geteilte Links (index.html ändert sich nur mit einem neuen Build)
-  const indexHtml = readFileSync(`${webDist}/index.html`, 'utf8');
+  // Titel und Beschreibung pro Seite für Suchmaschinen und geteilte Links.
+  // index.html neu einlesen, sobald ein Build sie ersetzt: sonst zeigt sie auf Dateien, die es nicht mehr gibt (leere Seite)
+  let indexCache = { mtime: 0, html: '' };
+  const indexHtml = () => {
+    const { mtimeMs } = statSync(`${webDist}/index.html`);
+    if (mtimeMs !== indexCache.mtime) indexCache = { mtime: mtimeMs, html: readFileSync(`${webDist}/index.html`, 'utf8') };
+    return indexCache.html;
+  };
   app.get(/^\/(?!api\/|auth\/|feeds\/).*/, (req, res) => {
     if (!isPublicPage(req.path)) res.setHeader('X-Robots-Tag', 'noindex, nofollow');
-    res.type('html').send(withPageMeta(indexHtml, req.path, config.appUrl));
+    // Immer neu prüfen, damit nach einem Update sofort die neue Version geladen wird
+    res.setHeader('Cache-Control', 'no-cache');
+    res.type('html').send(withPageMeta(indexHtml(), req.path, config.appUrl));
   });
 }
 

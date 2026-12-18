@@ -82,8 +82,15 @@ wikiRouter.get('/api/wiki/search', requirePerm('wiki', 'view'), async (req, res)
   const terms = searchTerms(String(req.query.q ?? '').slice(0, 200));
   if (!terms.length) return void res.json([]);
   const spaces = await accessibleSpaces(req);
+  // Die Datenbank sucht vor (Gross-/Kleinschreibung egal); genau geprüft wird danach im lesbaren Text.
+  // Wörter mit Sonderzeichen nicht vorfiltern: im Markdown können sie anders stehen (z.B. snake\_case).
+  const plainTerms = terms.filter((t) => /^[\p{L}\p{N}]+$/u.test(t));
   const pages = await prisma.wikiPage.findMany({
-    where: { tenantId: tid(req), spaceId: { in: spaces.map((s) => s.id) } },
+    where: {
+      tenantId: tid(req),
+      spaceId: { in: spaces.map((s) => s.id) },
+      AND: plainTerms.map((t) => ({ OR: [{ title: { contains: t } }, { content: { contains: t } }] })),
+    },
     select: { id: true, title: true, content: true, spaceId: true },
   });
   const hits = pages.flatMap(({ content, ...p }) => {
