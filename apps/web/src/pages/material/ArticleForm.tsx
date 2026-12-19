@@ -2,12 +2,12 @@ import { FileText, Plus, Wand2, X } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { Alert, Button, Field } from '../../components/ui';
 import { Panel } from '../../components/Workspace';
-import { confirmLeave } from '../../lib/unsaved';
 import { api, useAction } from '../../lib/api';
 import { useCan } from '../../lib/auth';
 import { linkReceipt, ReceiptButtons, uploadReceipt } from './ArticleFiles';
 import { ImagePicker } from './ImagePicker';
-import { ARTICLE_STATUS, byName, CategoryFields, Disclosure, fmtMoney, type Article, type ArticleDetail, type ArticleFile, type ArticleGroup, type ArticleStatus, type ProductMeta, type Purchase } from './shared';
+import { fold, matchValues, SuggestInput, type Suggestion } from '../../components/SuggestInput';
+import { ARTICLE_STATUS, byName, CategoryFields, Disclosure, fmtMoney, imageSrc, Thumb, type Article, type ArticleDetail, type ArticleFile, type ArticleGroup, type ArticleStatus, type ProductMeta, type Purchase } from './shared';
 
 const EMPTY = {
   name: '',
@@ -89,6 +89,7 @@ export function ArticleForm({
   onClose,
   onChanged,
   onSaved,
+  onOpenPurchase,
 }: {
   article: ArticleDetail | null;
   /** Mit einer neuen leeren Kaufzeile öffnen */
@@ -100,6 +101,8 @@ export function ArticleForm({
   onClose: () => void;
   onChanged: () => void;
   onSaved: (id: string) => void;
+  /** Bestehenden Artikel öffnen und dort einen Kauf erfassen */
+  onOpenPurchase: (id: string) => void;
 }) {
   const can = useCan();
   const initialGroup = groups.find((g) => g.id === initialGroupId);
@@ -117,7 +120,6 @@ export function ArticleForm({
   /** Neu gewähltes eigenes Bild, hochgeladen nach dem Speichern */
   const [image, setImage] = useState<Blob | null>(null);
   const [imageBusy, setImageBusy] = useState(false);
-  const [link, setLink] = useState('');
   const [info, setInfo] = useState<string | null>(null);
   const save = useAction();
   const meta = useAction();
@@ -139,10 +141,87 @@ export function ArticleForm({
   const name = form.name.trim().toLowerCase();
   const duplicate = !article && name ? articles.find((a) => a.name.trim().toLowerCase() === name) : undefined;
 
+  // ----- Vorschläge aus bestehendem Material (nur bei neuen Artikeln) -----
+
+  /** Artikel, deren Name, Marke oder Modell alle eingetippten Wörter enthält */
+  const similar = (() => {
+    const words = fold(form.name).split(/\s+/).filter(Boolean);
+    if (article || !words.length) return [];
+    return articles
+      .filter((a) => {
+        const text = fold(`${a.name} ${a.brand ?? ''} ${a.model ?? ''}`);
+        return words.every((w) => text.includes(w));
+      })
+      .sort((a, b) => Number(fold(b.name).startsWith(words[0]!)) - Number(fold(a.name).startsWith(words[0]!)) || a.name.localeCompare(b.name, 'de'))
+      .slice(0, 6);
+  })();
+
+  /** Angaben eines bestehenden Artikels übernehmen (ohne Käufe, Inventarnummer und Notizen) */
+  const useTemplate = async (a: Article) => {
+    setForm((f) => ({
+      ...f,
+      name: a.name,
+      brand: a.brand ?? '',
+      model: a.model ?? '',
+      category: a.category ?? '',
+      subcategory: a.subcategory ?? '',
+      productUrl: a.productUrl ?? '',
+      description: a.description ?? f.description,
+      imageUrl: /^https?:\/\//.test(a.imageUrl ?? '') ? a.imageUrl! : '',
+    }));
+    setInfo(`Angaben von „${a.name}“ übernommen. Passe den Namen an, falls es ein anderes Gerät ist.`);
+    // Nach dem Neuzeichnen markieren: so lässt sich der Name direkt überschreiben
+    requestAnimationFrame(() => {
+      nameInput.current?.focus();
+      nameInput.current?.select();
+    });
+    // Eigenes Bild kopieren statt verweisen: der neue Artikel bekommt eine eigene Datei
+    if (a.imageUrl && !/^https?:\/\//.test(a.imageUrl)) {
+      const blob = await fetch(imageSrc(a.imageUrl)!).then((r) => (r.ok ? r.blob() : null)).catch(() => null);
+      if (blob) setImage(blob);
+    }
+  };
+
+  const nameSuggestions: Suggestion[] = similar.map((a) => ({
+    key: a.id,
+    lead: <Thumb url={a.imageUrl} small />,
+    label: a.name,
+    sub: [a.brand, a.model, a.category].filter(Boolean).join(' · ') || undefined,
+    extra: (
+      <Button size="small" icon={Plus} title={`Bei „${a.name}“ einen weiteren Kauf erfassen`} onClick={() => onOpenPurchase(a.id)}>
+        Kauf
+      </Button>
+    ),
+  }));
+  const brands = matchValues(
+    articles.map((a) => a.brand ?? ''),
+    form.brand,
+  );
+  /** Modelle der gewählten Marke (sonst alle) */
+  const models = articles.filter((a) => a.model && (!form.brand.trim() || fold(a.brand ?? '') === fold(form.brand)));
+  const modelSuggestions: Suggestion[] = matchValues(
+    models.map((a) => a.model!),
+    form.model,
+  ).map((m) => {
+    const a = models.find((x) => x.model!.trim() === m)!;
+    return { key: m, label: m, sub: [a.brand, a.name].filter(Boolean).join(' · ') };
+  });
+  /** Gewähltes Modell: leere Felder vom bestehenden Artikel ergänzen */
+  const pickModel = (model: string) => {
+    const a = models.find((x) => x.model!.trim() === model);
+    setForm((f) => ({
+      ...f,
+      model,
+      brand: f.brand || a?.brand || '',
+      category: f.category || a?.category || '',
+      subcategory: f.category ? f.subcategory : a?.subcategory || '',
+    }));
+  };
+
   /** Angaben aus dem Link übernehmen; bereits ausgefüllte Felder bleiben */
   const readLink = async () => {
     setInfo(null);
-    const url = link.trim() || form.productUrl.trim();
+    const url = form.productUrl.trim();
     if (!url) return;
     const res = await meta.run(() => api.post<ProductMeta>('/api/material/metadata', { url }));
     if (!res) return;
@@ -167,7 +246,6 @@ export function ArticleForm({
       if (!first.price) setPurchase(first.key, { price: String(res.price), ...(res.currency ? { currency: res.currency } : {}) });
     }
     setForm(next);
-    setLink('');
     setInfo(found.length ? `Übernommen: ${found.join(', ')}. Bereits ausgefüllte Felder wurden nicht überschrieben.` : 'Auf dieser Seite wurden keine Produktangaben gefunden.');
   };
 
@@ -240,18 +318,6 @@ export function ArticleForm({
       }
     >
       <Alert>{save.error}</Alert>
-      {!article && (
-        <div className="card-subtle">
-          <Field label="Mit Link ausfüllen" hint="Shop- oder Herstellerseite: Name, Bild, Marke und Preis werden übernommen.">
-            <div className="row" style={{ flexWrap: 'nowrap' }}>
-              <input type="text" placeholder="https://…" value={link} onChange={(e) => setLink(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && void readLink()} />
-              <Button icon={Wand2} busy={meta.busy} onClick={readLink} disabled={meta.busy || !link.trim()}>
-                Ausfüllen
-              </Button>
-            </div>
-          </Field>
-        </div>
-      )}
       <Alert>{meta.error}</Alert>
       {info && <Alert kind="info">{info}</Alert>}
 
@@ -271,17 +337,33 @@ export function ArticleForm({
         <div className="grid grid-2" style={{ flex: 1, width: '100%' }}>
           <div style={{ gridColumn: '1 / -1' }}>
             <Field label="Name *">
-              <input ref={nameInput} type="text" value={form.name} onChange={(e) => set('name', e.target.value)} />
+              {article ? (
+                <input ref={nameInput} type="text" value={form.name} onChange={(e) => set('name', e.target.value)} />
+              ) : (
+                <SuggestInput
+                  ref={nameInput}
+                  value={form.name}
+                  onChange={(v) => set('name', v)}
+                  suggestions={nameSuggestions}
+                  onPick={(id) => {
+                    const a = articles.find((x) => x.id === id);
+                    if (a) void useTemplate(a);
+                  }}
+                  placeholder="z.B. SM58 – Vorschläge aus dem bestehenden Material erscheinen beim Tippen"
+                  aria-label="Name"
+                />
+              )}
             </Field>
           </div>
           {duplicate && (
             <div style={{ gridColumn: '1 / -1' }}>
               <Alert kind="warning">
-                „{duplicate.name}“ gibt es schon. Wurde das Gerät nochmals gekauft,{' '}
-                <button type="button" className="link-button accent-text" onClick={() => confirmLeave() && onOpen(duplicate.id)}>
-                  den vorhandenen Artikel öffnen
-                </button>{' '}
-                und dort einen Kauf hinzufügen.
+                <span>
+                  „{duplicate.name}“ gibt es schon. Gleiches Gerät nochmals gekauft?{' '}
+                  <button type="button" className="link-button accent-text" onClick={() => onOpenPurchase(duplicate.id)}>
+                    Dort einen Kauf erfassen
+                  </button>
+                </span>
               </Alert>
             </div>
           )}
@@ -294,10 +376,10 @@ export function ArticleForm({
             disabled={false}
           />
           <Field label="Marke">
-            <input type="text" value={form.brand} onChange={(e) => set('brand', e.target.value)} />
+            <SuggestInput value={form.brand} onChange={(v) => set('brand', v)} suggestions={brands.map((b) => ({ key: b, label: b }))} onPick={(b) => set('brand', b)} openOnFocus aria-label="Marke" />
           </Field>
           <Field label="Modell / Artikelnummer">
-            <input type="text" value={form.model} onChange={(e) => set('model', e.target.value)} />
+            <SuggestInput value={form.model} onChange={(v) => set('model', v)} suggestions={modelSuggestions} onPick={pickModel} aria-label="Modell / Artikelnummer" />
           </Field>
         </div>
       </div>
@@ -367,9 +449,11 @@ export function ArticleForm({
           <Field label="Link zum Artikel">
             <div className="row" style={{ flexWrap: 'nowrap' }}>
               <input type="text" value={form.productUrl} onChange={(e) => set('productUrl', e.target.value)} />
-              <Button icon={Wand2} busy={meta.busy} disabled={meta.busy || !form.productUrl.trim()} title="Leere Felder mit Angaben von dieser Seite füllen" onClick={readLink}>
-                Ausfüllen
-              </Button>
+              {article && (
+                <Button icon={Wand2} busy={meta.busy} disabled={meta.busy || !form.productUrl.trim()} title="Leere Felder mit Angaben von dieser Seite füllen" onClick={readLink}>
+                  Ausfüllen
+                </Button>
+              )}
             </div>
           </Field>
           <Field label="Bild von einem Link" hint="Nur nötig, wenn du kein eigenes Bild hochlädst.">

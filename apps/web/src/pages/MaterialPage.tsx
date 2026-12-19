@@ -101,7 +101,8 @@ export function MaterialPage() {
           ) : (
             <ArticleModal
               key={editing}
-              id={editing.startsWith('new') ? null : editing}
+              id={editing.startsWith('new') ? null : editing.replace(/^purchase:/, '')}
+              initialMode={editing.startsWith('purchase:') ? 'purchase' : 'view'}
               initialGroupId={editing.startsWith('new:') ? editing.slice(4) : null}
               articles={articles}
               groups={groups}

@@ -14,6 +14,7 @@ import { ARTICLE_STATUS, dateOnly, imageSrc, lastPurchaseOf, totals, warrantyOf,
 export function ArticleModal({
   id,
   initialGroupId,
+  initialMode = 'view',
   articles,
   groups,
   onOpen,
@@ -24,6 +25,8 @@ export function ArticleModal({
   id: string | null;
   /** Neuer Artikel direkt in einer Baugruppe */
   initialGroupId: string | null;
+  /** Gleich im Formular für einen weiteren Kauf öffnen */
+  initialMode?: 'view' | 'purchase';
   articles: Article[];
   groups: ArticleGroup[];
   onOpen: (id: string) => void;
@@ -33,8 +36,8 @@ export function ArticleModal({
   onDeleted: () => void;
 }) {
   const { data: detail, reload, error } = useApi<ArticleDetail>(id ? `/api/material/articles/${id}` : null);
-  const [mode, setMode] = useState<'view' | 'edit' | 'purchase'>('view');
-  const shared = { articles, groups, onOpen, onChanged };
+  const [mode, setMode] = useState<'view' | 'edit' | 'purchase'>(initialMode);
+  const shared = { articles, groups, onOpen, onChanged, onOpenPurchase: (articleId: string) => onOpen(`purchase:${articleId}`) };
 
   if (!id) return <ArticleForm {...shared} article={null} initialGroupId={initialGroupId} onClose={onClose} onSaved={onOpen} />;
   if (!detail)

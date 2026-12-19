@@ -1,3 +1,4 @@
+import { matchValues, SuggestInput } from '../../components/SuggestInput';
 import { ChevronRight, Package, type LucideIcon } from 'lucide-react';
 import { useMemo, useState, type ReactNode } from 'react';
 import { Badge, Field } from '../../components/ui';
@@ -185,27 +186,27 @@ export function CategoryFields({
   return (
     <>
       <Field label="Kategorie">
-        <input type="text" value={category} onChange={(e) => onChange(e.target.value, subcategory)} list="material-categories" disabled={disabled} />
-        <datalist id="material-categories">
-          {categories.map((c) => (
-            <option key={c} value={c} />
-          ))}
-        </datalist>
+        <SuggestInput
+          value={category}
+          onChange={(v) => onChange(v, subcategory)}
+          suggestions={matchValues(categories, category).map((c) => ({ key: c, label: c }))}
+          onPick={(c) => onChange(c, c === category ? subcategory : '')}
+          openOnFocus
+          disabled={disabled}
+          aria-label="Kategorie"
+        />
       </Field>
       <Field label="Unterkategorie">
-        <input
-          type="text"
+        <SuggestInput
           value={subcategory}
-          onChange={(e) => onChange(category, e.target.value)}
-          list="material-subcategories"
+          onChange={(v) => onChange(category, v)}
+          suggestions={matchValues(subcategories, subcategory).map((c) => ({ key: c, label: c }))}
+          onPick={(c) => onChange(category, c)}
+          openOnFocus
           disabled={disabled || !category.trim()}
           placeholder={category.trim() ? 'z.B. Mikrofone' : 'Zuerst eine Kategorie wählen'}
+          aria-label="Unterkategorie"
         />
-        <datalist id="material-subcategories">
-          {subcategories.map((c) => (
-            <option key={c} value={c} />
-          ))}
-        </datalist>
       </Field>
     </>
   );

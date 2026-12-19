@@ -796,3 +796,12 @@ tr.selected td:first-child, tr.clickable.selected:hover td:first-child { box-sha
 .shared-foot { display: flex; justify-content: center; padding: 18px; border-top: 1px solid var(--border); }
 .shared-foot .brand { padding: 0; }
 @media (max-width: 760px) { .shared-main { padding: 16px 12px 32px; } }
+
+/* Textfeld mit Vorschlägen */
+.suggest { position: relative; }
+.suggest-list { position: absolute; z-index: 30; left: 0; right: 0; top: calc(100% + 4px); max-height: 300px; overflow-y: auto; padding: 4px; background: var(--surface); border: 1px solid var(--border-strong); border-radius: var(--radius-sm); box-shadow: var(--shadow-lg); }
+.suggest-item { display: flex; align-items: center; gap: 10px; padding: 7px 10px; border-radius: 6px; cursor: pointer; }
+.suggest-item.active { background: var(--surface-2); }
+.suggest-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.suggest-text > span, .suggest-text > small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.suggest-extra { flex: none; }
