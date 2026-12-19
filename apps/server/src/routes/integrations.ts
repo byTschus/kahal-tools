@@ -4,7 +4,7 @@ import { requirePerm, requireUser, tid } from '../auth/middleware.js';
 import { config } from '../config.js';
 import { prisma } from '../db.js';
 import { decryptJson, encryptJson } from '../lib/crypto.js';
-import { HttpError } from '../lib/http.js';
+import { HttpError, publicMessage } from '../lib/http.js';
 import { assertPublicHost } from '../lib/safeFetch.js';
 import { consumeOAuthState, createOAuthState } from '../lib/session.js';
 import { CHURCHTOOLS } from '../providers/planning/churchtools.js';
@@ -78,7 +78,7 @@ integrationsRouter.get('/api/integrations/streaming/:provider/callback', require
     });
     back('connected=1');
   } catch (err) {
-    back(`error=${encodeURIComponent(err instanceof Error ? err.message : 'Verbindung fehlgeschlagen')}`);
+    back(`error=${encodeURIComponent(err instanceof Error ? publicMessage(err) : 'Verbindung fehlgeschlagen')}`);
   }
 });
 
@@ -133,7 +133,7 @@ integrationsRouter.post('/api/integrations/podcastHost/test', requirePerm('podca
   try {
     res.json({ ok: true, message: await provider.test(cfg, secrets) });
   } catch (err) {
-    res.json({ ok: false, message: err instanceof Error ? err.message : String(err) });
+    res.json({ ok: false, message: publicMessage(err) });
   }
 });
 

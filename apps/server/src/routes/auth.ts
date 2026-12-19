@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { config } from '../config.js';
 import { prisma } from '../db.js';
 import { codeChallenge, decryptJson, encryptJson, randomToken } from '../lib/crypto.js';
-import { HttpError } from '../lib/http.js';
+import { HttpError, publicMessage } from '../lib/http.js';
 import { rateLimit } from '../lib/rateLimit.js';
 import { clearSession, consumeOAuthState, createOAuthState, setSession } from '../lib/session.js';
 import { slugify } from '../lib/template.js';
@@ -185,7 +185,7 @@ authRouter.get('/auth/:provider/callback', async (req, res) => {
     res.redirect(user.status === 'active' ? '/' : '/pending');
   } catch (err) {
     console.error('Login fehlgeschlagen', err);
-    fail(err instanceof Error ? err.message : 'Login fehlgeschlagen');
+    fail(err instanceof Error ? publicMessage(err) : 'Login fehlgeschlagen');
   }
 });
 

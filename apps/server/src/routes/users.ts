@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { requireAdmin, tid } from '../auth/middleware.js';
 import { prisma } from '../db.js';
-import { HttpError, notFound } from '../lib/http.js';
+import { HttpError, notFound, publicMessage } from '../lib/http.js';
 import { effectivePermissions, sanitizePermissions } from '../permissions.js';
 import { config } from '../config.js';
 import { getPlanningProvider } from '../providers/planning/index.js';
@@ -54,7 +54,7 @@ async function sendInvite(req: Request, user: { name: string; email: string | nu
     return { status: 'sent', loginUrl };
   } catch (err) {
     console.warn('Einladungs-E-Mail fehlgeschlagen:', err instanceof Error ? err.message : err);
-    return { status: 'failed', error: err instanceof Error ? err.message : String(err), loginUrl };
+    return { status: 'failed', error: publicMessage(err), loginUrl };
   }
 }
 

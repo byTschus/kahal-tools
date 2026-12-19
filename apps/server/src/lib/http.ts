@@ -5,7 +5,8 @@ import { ZodError } from 'zod';
  * Fehlermeldung für den Browser: Datenbank- und Programmfehler können interne Details enthalten (Tabellen, Pfade)
  * und werden nicht weitergegeben. Meldungen von Diensten (FTP, YouTube …) bleiben, damit man den Fehler versteht.
  */
-function publicMessage(err: unknown) {
+/** Fehlermeldung für Benutzer: interne Fehler (Datenbank, Programmfehler) ohne Details, damit keine Pfade oder Abfragen sichtbar werden */
+export function publicMessage(err: unknown) {
   if (!(err instanceof Error)) return 'Unbekannter Fehler';
   const internal = err.constructor.name.startsWith('PrismaClient') || err instanceof TypeError || err instanceof ReferenceError || err instanceof RangeError || err instanceof SyntaxError;
   return internal ? 'Interner Fehler. Bitte später erneut versuchen oder den Betreiber informieren.' : err.message;

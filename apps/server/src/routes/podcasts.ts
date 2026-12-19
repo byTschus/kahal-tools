@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { requirePerm, tid } from '../auth/middleware.js';
 import { prisma } from '../db.js';
-import { HttpError, notFound } from '../lib/http.js';
+import { HttpError, notFound, publicMessage } from '../lib/http.js';
 import { existingGuids, fetchFeed } from '../services/feedImport.js';
 import { podcastHostFor, requirePodcastHost, requireStreaming } from '../services/integrations.js';
 import { runAutoPodcasts } from '../services/autoPodcasts.js';
@@ -159,7 +159,7 @@ async function deleteHostFile(tenantId: string, fileName: string | null) {
     await host?.provider.deleteFile(host.config, host.secrets, fileName);
     return undefined;
   } catch (err) {
-    return `${fileName} konnte auf dem Server nicht gelöscht werden: ${err instanceof Error ? err.message : err}`;
+    return `${fileName} konnte auf dem Server nicht gelöscht werden: ${publicMessage(err)}`;
   }
 }
 
