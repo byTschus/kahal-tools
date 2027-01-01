@@ -1,5 +1,5 @@
 import { AlertCircle, CheckCircle2, Info, TriangleAlert, X, type LucideIcon } from 'lucide-react';
-import { useEffect, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 
 type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
@@ -157,8 +157,27 @@ export function Tabs<T extends string>({
   onChange: (key: T) => void;
   variant?: 'pill' | 'underline';
 }) {
+  // Die Markierung gleitet zum gewählten Reiter; dafür braucht sie dessen Lage und Breite
+  const list = useRef<HTMLDivElement>(null);
+  const [mark, setMark] = useState<{ left: number; width: number } | null>(null);
+  useLayoutEffect(() => {
+    const box = list.current;
+    if (!box) return;
+    const measure = () => {
+      const active = box.querySelector<HTMLElement>('.tab.active');
+      const next = active && { left: active.offsetLeft, width: active.offsetWidth };
+      setMark((m) => (m?.left === next?.left && m?.width === next?.width ? m : next));
+    };
+    measure();
+    // Schrift geladen, Beschriftung mit anderer Zahl, Fenster schmaler
+    const observer = new ResizeObserver(measure);
+    for (const tab of box.querySelectorAll('.tab')) observer.observe(tab);
+    return () => observer.disconnect();
+  }, [value, tabs.length]);
+
   return (
-    <div className={`tabs ${variant === 'underline' ? 'underline' : ''}`} role="tablist">
+    <div ref={list} className={`tabs ${variant === 'underline' ? 'underline' : ''}`} role="tablist">
+      {mark && <span className="tab-mark" aria-hidden="true" style={{ width: mark.width, transform: `translateX(${mark.left}px)` }} />}
       {tabs.map((t) => (
         <button key={t.key} role="tab" aria-selected={value === t.key} className={`tab ${value === t.key ? 'active' : ''}`} onClick={() => onChange(t.key)}>
           {t.label}
@@ -222,7 +241,7 @@ export function PageHeader({ title, description, children }: { title: ReactNode;
 export function Saved({ show }: { show: boolean }) {
   if (!show) return null;
   return (
-    <span className="meta" style={{ color: 'var(--success)' }}>
+    <span className="meta saved-note" style={{ color: 'var(--success)' }}>
       <CheckCircle2 size={15} /> Gespeichert
     </span>
   );

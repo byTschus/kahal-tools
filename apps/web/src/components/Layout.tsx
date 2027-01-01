@@ -47,7 +47,7 @@ export function Layout({ children }: { children: ReactNode }) {
       <aside className={`sidebar ${open ? 'open' : ''}`} onClick={() => setOpen(false)}>
         <div className="row between" style={{ flexWrap: 'nowrap' }}>
           <Brand subtitle={me.tenant.name} />
-          {open && <Button variant="ghost" icon={X} aria-label="Menü schliessen" />}
+          <Button variant="ghost" icon={X} className="sidebar-close" aria-label="Menü schliessen" />
         </div>
         <NavItem to="/" end icon={LayoutGrid}>
           Übersicht

@@ -62,7 +62,7 @@ function OperatorLayout({ email, onLogout, children }: { email: string; onLogout
       <aside className={`sidebar ${open ? 'open' : ''}`} onClick={() => setOpen(false)}>
         <div className="row between" style={{ flexWrap: 'nowrap' }}>
           <Brand href="/operator" subtitle="Betreiber" />
-          {open && <Button variant="ghost" icon={X} aria-label="Menü schliessen" />}
+          <Button variant="ghost" icon={X} className="sidebar-close" aria-label="Menü schliessen" />
         </div>
         <NavItem to="/operator" end icon={Building2} active={pathname.startsWith('/operator/tenants')}>
           Gemeinden

@@ -22,7 +22,7 @@ export function Brand({ subtitle, href = '/' }: { subtitle?: string; href?: stri
       <BrandMark />
       <span>
         kahal.tools
-        {subtitle && <small>{subtitle}</small>}
+        {subtitle && <small title={subtitle}>{subtitle}</small>}
       </span>
     </a>
   );

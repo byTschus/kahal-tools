@@ -35,6 +35,9 @@
   --shadow-sm: 0 1px 2px rgba(27, 28, 26, 0.06), 0 1px 1px rgba(27, 28, 26, 0.03);
   --shadow-lg: 0 18px 48px -12px rgba(27, 28, 26, 0.28);
   --ring: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent);
+  --ease: cubic-bezier(0.3, 0.7, 0.2, 1);
+  --quick: 0.14s;
+  --calm: 0.2s;
   font-family: 'Plus Jakarta Sans Variable', system-ui, -apple-system, 'Segoe UI', sans-serif;
   font-size: 14.5px;
   line-height: 1.55;
@@ -122,8 +125,8 @@ svg.lucide { flex-shrink: 0; }
 
 @media (max-width: 860px) {
   .app { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; align-content: start; }
-  .sidebar { display: none; position: fixed; inset: 0; z-index: 50; height: auto; background: var(--bg); }
-  .sidebar.open { display: flex; }
+  .sidebar { position: fixed; inset: 0; z-index: 50; height: auto; background: var(--bg); overflow-y: auto; visibility: hidden; opacity: 0; transform: translateX(-28px); transition: opacity var(--calm) var(--ease), transform var(--calm) var(--ease), visibility 0s var(--calm); }
+  .sidebar.open { visibility: visible; opacity: 1; transform: none; transition-delay: 0s; }
   .mobile-bar { display: flex; align-items: center; justify-content: space-between; padding: 10px 16px; background: var(--bg); border-bottom: 1px solid var(--border); position: sticky; top: 0; z-index: 10; }
   .mobile-bar .brand { padding: 0; }
   .main { padding: 20px 16px 56px; }
@@ -226,13 +229,14 @@ a.title-link:hover { color: var(--accent-text); }
 .actions { display: flex; gap: 6px; justify-content: flex-end; }
 .meta { display: inline-flex; align-items: center; gap: 5px; color: var(--muted); font-size: 0.84rem; font-variant-numeric: tabular-nums; }
 
-.tabs { display: inline-flex; gap: 2px; padding: 3px; background: var(--surface-2); border: 1px solid var(--border); border-radius: 10px; margin-bottom: 18px; overflow-x: auto; max-width: 100%; scrollbar-width: none; }
-.tab { height: 30px; padding: 0 12px; border: none; background: none; font: inherit; font-size: 0.87rem; font-weight: 560; color: var(--muted); cursor: pointer; border-radius: 7px; white-space: nowrap; }
+.tabs { display: inline-flex; gap: 2px; padding: 3px; background: var(--surface-2); border: 1px solid var(--border); border-radius: 10px; margin-bottom: 18px; position: relative; overflow-x: auto; max-width: 100%; scrollbar-width: none; }
+.tab { position: relative; z-index: 1; height: 30px; padding: 0 12px; border: none; background: none; font: inherit; font-size: 0.87rem; font-weight: 560; color: var(--muted); cursor: pointer; border-radius: 7px; white-space: nowrap; }
 .tab:hover { color: var(--text); }
-.tab.active { background: var(--surface); color: var(--text); box-shadow: var(--shadow-sm); }
+.tab.active { color: var(--text); }
+.tab-mark { position: absolute; left: 0; top: 3px; height: 30px; border-radius: 7px; background: var(--surface); box-shadow: var(--shadow-sm); transition: transform var(--calm) var(--ease), width var(--calm) var(--ease); }
 .tabs.underline { display: flex; background: none; border: none; border-bottom: 1px solid var(--border); border-radius: 0; padding: 0; gap: 18px; margin-bottom: 22px; }
 .tabs.underline .tab { padding: 0 0 10px; height: auto; border-radius: 0; border-bottom: 2px solid transparent; margin-bottom: -1px; box-shadow: none; background: none; }
-.tabs.underline .tab.active { border-bottom-color: var(--accent); color: var(--text); }
+.tabs.underline .tab-mark { top: auto; bottom: 0; height: 2px; border-radius: 0; background: var(--accent); box-shadow: none; }
 
 .modal-backdrop { position: fixed; inset: 0; background: rgba(17, 19, 17, 0.42); backdrop-filter: blur(2px); display: flex; align-items: flex-start; justify-content: center; padding: 6vh 16px; z-index: 100; overflow-y: auto; animation: fade 0.12s ease-out; }
 .modal { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; width: 100%; max-width: 620px; box-shadow: var(--shadow-lg); animation: rise 0.16s ease-out; }
@@ -387,7 +391,7 @@ input.qty-input[type='number'] { width: 72px; padding: 4px 8px; text-align: righ
 .name-cell { display: flex; align-items: center; gap: 10px; min-width: 200px; }
 .name-cell .muted { font-size: 0.82rem; }
 .name-text { display: flex; align-items: baseline; gap: 10px; }
-.chevron { color: var(--muted); transition: transform 0.12s; flex: none; }
+.chevron { color: var(--muted); transition: transform var(--calm) var(--ease); flex: none; }
 .chevron.open { transform: rotate(90deg); }
 .chevron-space { width: 15px; flex: none; }
 .member-row td:first-child { padding-left: 34px; }
@@ -730,10 +734,25 @@ tr.selected td:first-child, tr.clickable.selected:hover td:first-child { box-sha
 @media (max-width: 860px) { .nav-toggle { display: none; } }
 @media (min-width: 861px) {
   .app.nav-collapsed { grid-template-columns: 64px minmax(0, 1fr); }
-  .nav-collapsed .nav-text, .nav-collapsed .brand > :not(.brand-mark), .nav-collapsed .user-box .avatar { display: none; }
-  .nav-collapsed .nav-link, .nav-collapsed .user-box { justify-content: center; }
-  .nav-collapsed .brand { padding-left: 6px; }
-  .nav-collapsed .nav-section { height: 1px; margin: 10px 8px; padding: 0; overflow: hidden; background: var(--border); }
+  /* Die Symbole bleiben an ihrem Platz, nur die Beschriftung blendet aus und die Spalte wird schmaler */
+  .app { transition: grid-template-columns var(--calm) var(--ease); }
+  .sidebar { min-width: 0; }
+  .sidebar-close { display: none; }
+  .sidebar .brand { min-width: 0; overflow: hidden; white-space: nowrap; transition: padding var(--calm) var(--ease); }
+  .sidebar .brand > :not(.brand-mark) { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .sidebar .brand small { overflow: hidden; text-overflow: ellipsis; }
+  .sidebar .nav-text { min-width: 0; overflow: hidden; white-space: nowrap; }
+  .sidebar .nav-text, .sidebar .brand > :not(.brand-mark) { transition: opacity var(--calm) var(--ease); }
+  .nav-collapsed .nav-text, .nav-collapsed .brand > :not(.brand-mark) { opacity: 0; }
+  .nav-collapsed .brand { padding-left: 6px; padding-right: 0; }
+  .sidebar .nav-section { position: relative; white-space: nowrap; transition: color var(--calm) var(--ease); }
+  .sidebar .nav-section::after { content: ''; position: absolute; left: 8px; right: 8px; top: 60%; height: 1px; background: var(--border); opacity: 0; transition: opacity var(--calm) var(--ease); }
+  .nav-collapsed .nav-section { color: transparent; }
+  .nav-collapsed .nav-section::after { opacity: 1; }
+  .sidebar .user-box { transition: padding var(--calm) var(--ease), gap var(--calm) var(--ease); }
+  .sidebar .user-box .avatar { max-width: 30px; transition: max-width var(--calm) var(--ease), opacity var(--calm) var(--ease); }
+  .nav-collapsed .user-box { padding-left: 5px; padding-right: 5px; gap: 0; }
+  .nav-collapsed .user-box .avatar { max-width: 0; opacity: 0; }
 }
 
 /* Rechte-Tabelle in der schmalen Spalte: Aktionen senkrecht beschriftet, kein seitliches Rollen */
@@ -895,4 +914,38 @@ button.timeline-bar { cursor: pointer; }
   .wide-cell { display: none; }
   .narrow-cell { display: block; margin-top: 2px; white-space: nowrap; }
   .rental-dates { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+/* ---------- Bewegung ----------
+   Kurz und klein: Neues blendet ein, Auswahl gleitet, nichts hüpft. Dauer und Verlauf stehen oben bei :root. */
+@keyframes slide-in { from { opacity: 0; transform: translateX(14px); } }
+@keyframes drop-in { from { opacity: 0; transform: translateY(-4px); } }
+
+/* Aufklappen (components/Collapse.tsx) */
+.collapse { display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows var(--calm) var(--ease), opacity var(--calm) var(--ease); }
+.collapse.open { grid-template-rows: 1fr; opacity: 1; }
+.collapse > div { min-width: 0; min-height: 0; }
+.collapse.moving > div, .collapse:not(.open) > div { overflow: hidden; }
+
+/* Seiten, Ansichten und die Spalte rechts */
+.main > :not(.workspace, .settings-layout), .workspace-main > * { animation: rise var(--calm) var(--ease); }
+.workspace-panel:not(:empty) { animation: slide-in var(--calm) var(--ease); }
+.modal-backdrop { animation: fade var(--quick) ease-out; }
+.modal { animation: rise var(--calm) var(--ease); }
+
+/* Menüs, Vorschläge, Meldungen */
+.menu, .suggest-list { animation: drop-in var(--quick) var(--ease); }
+.alert, .saved-note, .selection-bar { animation: drop-in var(--calm) var(--ease); }
+tbody tr { animation: fade var(--calm) ease-out; }
+
+/* Übergänge beim Zeigen, Wählen und Drücken */
+.btn { transition: background var(--quick), border-color var(--quick), color var(--quick), opacity var(--quick), transform var(--quick); }
+.btn:active:not(:disabled) { transform: scale(0.98); }
+.nav-link, .nav-link svg, .tab, .chip, .rail-item, .menu-item, .picker-item, .rental-pick, .widget-row, .tree-row, .stream-card, .todo-row, .link-button, .title-link, .timeline-bar { transition: background-color var(--quick), border-color var(--quick), color var(--quick), filter var(--quick); }
+tbody tr td { transition: background-color var(--quick); }
+button.timeline-bar:hover { filter: brightness(1.12); }
+
+/* Wer im Betriebssystem weniger Bewegung eingestellt hat, bekommt keine; nur der Ladekreis dreht weiter */
+@media (prefers-reduced-motion: reduce) {
+  *:not(.spinner), *::before, *::after { animation: none !important; transition: none !important; }
 }

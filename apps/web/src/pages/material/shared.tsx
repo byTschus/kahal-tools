@@ -1,5 +1,6 @@
 import { matchValues, SuggestInput } from '../../components/SuggestInput';
 import { ChevronRight, Package, type LucideIcon } from 'lucide-react';
+import { Collapse } from '../../components/Collapse';
 import { useMemo, useState, type ReactNode } from 'react';
 import { Badge, Field } from '../../components/ui';
 
@@ -244,7 +245,9 @@ export function Disclosure({ title, summary, defaultOpen = false, children }: { 
         <b>{title}</b>
         {!open && summary && <span className="muted truncate">{summary}</span>}
       </button>
-      {open && <div className="disclosure-body">{children}</div>}
+      <Collapse open={open}>
+        <div className="disclosure-body">{children}</div>
+      </Collapse>
     </div>
   );
 }

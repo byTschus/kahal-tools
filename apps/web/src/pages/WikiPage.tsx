@@ -1,4 +1,5 @@
 import { BookOpen, ChevronRight, Download, FileText, Globe, History, Lock, MoreHorizontal, MoveRight, Package, Pencil, Plus, Search, Settings2, Trash2 } from 'lucide-react';
+import { Collapse } from '../components/Collapse';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { Alert, Button, Card, Empty, PageHeader, Spinner } from '../components/ui';
@@ -195,7 +196,11 @@ function Sidebar({
               {p.shared && <Globe size={12} className="shared-mark" aria-label="Öffentlich geteilt" />}
             </button>
           </div>
-          {hasChildren && open && <ul>{tree(spaceId, p.id, depth + 1)}</ul>}
+          {hasChildren && (
+            <Collapse open={open}>
+              <ul>{tree(spaceId, p.id, depth + 1)}</ul>
+            </Collapse>
+          )}
         </li>
       );
     });
@@ -232,7 +237,9 @@ function Sidebar({
                 {onSpace && <Button size="small" variant="ghost" icon={Settings2} title="Bereich bearbeiten" aria-label={`Bereich ${s.name} bearbeiten`} onClick={() => onSpace(s)} />}
                 {onNewPage && <Button size="small" variant="ghost" icon={Plus} title="Neue Seite" aria-label={`Neue Seite in ${s.name}`} onClick={() => onNewPage(s.id, null)} />}
               </div>
-              {open && <ul>{childrenOf(data.pages, s.id, null).length ? tree(s.id, null, 0) : <li className="muted tree-empty">Noch keine Seiten</li>}</ul>}
+              <Collapse open={open}>
+                <ul>{childrenOf(data.pages, s.id, null).length ? tree(s.id, null, 0) : <li className="muted tree-empty">Noch keine Seiten</li>}</ul>
+              </Collapse>
             </section>
           );
         })
