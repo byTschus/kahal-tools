@@ -132,8 +132,6 @@ const purchaseSchema = z.object({
   quantity: z.coerce.number().int().min(0).max(100_000).default(1),
   price: optPrice,
   currency: z.string().trim().max(8).default('CHF').transform((v) => v.toUpperCase() || 'CHF'),
-  warrantyUntil: optDate,
-  note: optText(500),
 });
 
 const articleSchema = z.object({

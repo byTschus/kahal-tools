@@ -5,7 +5,7 @@ import { Rail, type RailItem } from '../../components/Workspace';
 import { useCan } from '../../lib/auth';
 import { usePref } from '../../lib/usePref';
 import { BulkModal } from './BulkModal';
-import { byName, categoryTree, dateOnly, groupStatus, lastPurchaseOf, StatusLabel, Thumb, totals, warrantyOf, type Article, type ArticleGroup, type ArticleStatus } from './shared';
+import { byName, categoryTree, dateOnly, groupStatus, lastPurchaseOf, StatusLabel, Thumb, totals, type Article, type ArticleGroup, type ArticleStatus } from './shared';
 
 /** Eine Zeile der Liste: einzelner Artikel oder Baugruppe mit ihren Artikeln */
 interface Entry {
@@ -19,7 +19,7 @@ interface Entry {
   articles: Article[];
 }
 
-type ColumnKey = 'model' | 'category' | 'quantity' | 'status' | 'inventory' | 'purchased' | 'value' | 'warranty' | 'files' | 'notes';
+type ColumnKey = 'model' | 'category' | 'quantity' | 'status' | 'inventory' | 'purchased' | 'value' | 'files' | 'notes';
 
 interface Column {
   key: ColumnKey;
@@ -41,7 +41,6 @@ const COLUMNS: Column[] = [
   { key: 'inventory', label: 'Inventar-Nr.', cell: (e) => single(e)?.inventoryNumber, sort: (e) => single(e)?.inventoryNumber ?? null },
   { key: 'purchased', label: 'Letzter Kauf', cell: (e) => date(single(e) && lastPurchaseOf(single(e)!)), sort: (e) => single(e) && lastPurchaseOf(single(e)!) },
   { key: 'value', label: 'Kaufwert', num: true, cell: (e) => totals(e.articles), sort: (e) => amount(e) || null },
-  { key: 'warranty', label: 'Garantie bis', cell: (e) => <Warranty until={single(e) && warrantyOf(single(e)!)} />, sort: (e) => single(e) && warrantyOf(single(e)!) },
   { key: 'files', label: 'Quittung', cell: (e) => <ReceiptInfo article={single(e)} />, sort: (e) => single(e)?.fileCount || null },
   { key: 'notes', label: 'Notizen', cell: (e) => <span className="note-cell">{e.group ? e.group.description : e.articles[0]?.notes}</span>, sort: (e) => (e.group ? e.group.description : e.articles[0]?.notes) ?? null },
   { key: 'status', label: 'Status', cell: (e) => <StatusLabel status={e.status} openReports={openReports(e)} />, sort: (e) => STATUS_ORDER[e.status] },
@@ -68,21 +67,10 @@ function ReceiptInfo({ article: a }: { article: Article | null | undefined }) {
   );
 }
 
-function Warranty({ until }: { until: string | null }) {
-  if (!until) return null;
-  const expired = new Date(until) < new Date();
-  return (
-    <span className={expired ? 'muted' : undefined} title={expired ? 'Abgelaufen' : undefined}>
-      {expired ? <s>{dateOnly(until)}</s> : dateOnly(until)}
-    </span>
-  );
-}
-
-type FilterKey = 'active' | 'problem' | 'warranty' | 'noFile' | 'retired';
+type FilterKey = 'active' | 'problem' | 'noFile' | 'retired';
 const FILTERS: { key: FilterKey; label: string; test: (a: Article) => boolean }[] = [
   { key: 'active', label: 'Alle', test: (a) => a.status !== 'retired' },
   { key: 'problem', label: 'Defekt / Meldungen', test: (a) => a.status === 'defect' || a.status === 'repair' || Boolean(a.openReports) },
-  { key: 'warranty', label: 'Mit Garantie', test: (a) => a.status !== 'retired' && new Date(warrantyOf(a) ?? 0) > new Date() },
   { key: 'noFile', label: 'Quittung fehlt', test: (a) => a.status !== 'retired' && receiptMissing(a) },
   { key: 'retired', label: 'Ausgemustert', test: (a) => a.status === 'retired' },
 ];
@@ -96,7 +84,7 @@ interface Sort {
 const defaultColumns = (): ColumnKey[] => {
   if (window.innerWidth < 700) return ['status'];
   if (window.innerWidth < 1600) return ['model', 'category', 'quantity', 'status'];
-  return ['model', 'category', 'quantity', 'purchased', 'value', 'warranty', 'files', 'status'];
+  return ['model', 'category', 'quantity', 'purchased', 'value', 'files', 'status'];
 };
 /** Steht rechts ein Artikel offen, dient die Liste nur noch der Auswahl */
 const COMPACT: ColumnKey[] = ['quantity', 'status'];
@@ -193,7 +181,8 @@ export function ArticleList({
 
   const visibleKeys = compact ? columnKeys.filter((k) => COMPACT.includes(k)) : columnKeys;
   const columns = COLUMNS.filter((c) => visibleKeys.includes(c.key));
-  const sortValue = sort.key === 'name' ? (e: Entry) => e.name : COLUMNS.find((c) => c.key === sort.key)!.sort;
+  // Die gespeicherte Sortierung kann auf eine Spalte zeigen, die es nicht mehr gibt
+  const sortValue = COLUMNS.find((c) => c.key === sort.key)?.sort ?? ((e: Entry) => e.name);
   const compare = (x: Entry, y: Entry) => {
     const [a, b] = [sortValue(x), sortValue(y)];
     if (a == null || b == null) return a == null && b == null ? byName(x, y) : a == null ? 1 : -1;

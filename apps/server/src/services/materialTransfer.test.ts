@@ -40,8 +40,8 @@ test('Zeile prüfen: nur vorhandene Spalten, unsichere Links abgelehnt', () => {
 test('CSV-Export lässt sich wieder einlesen', async () => {
   const row = {
     id: 'a1', name: 'Case; "Rack"', brand: '', model: '', category: 'Audio', subcategory: '', group: 'DL32', inventoryNumber: '',
-    quantity: 2, status: 'ok', purchaseDate: '2025-01-31', purchasePrice: 250, currency: 'CHF', warrantyUntil: '',
-    productUrl: '', imageUrl: '', description: 'Zeile 1\nZeile 2', notes: '=SUMME(A1)', purchaseNote: 'Rechnung 1',
+    quantity: 2, status: 'ok', purchaseDate: '2025-01-31', purchasePrice: 250, currency: 'CHF',
+    productUrl: '', imageUrl: '', description: 'Zeile 1\nZeile 2', notes: '=SUMME(A1)',
   };
   const csv = toCsv([row]);
   const file = await readImportFile('x.csv', Buffer.from(csv, 'utf8'));

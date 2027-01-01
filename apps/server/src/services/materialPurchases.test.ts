@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { matchPurchases, type PurchaseInput } from './materialPurchases.js';
 
 const day = (d: string) => new Date(`${d}T00:00:00Z`);
-const input = (date: string | null, price: number | null, id: string | null = null): PurchaseInput => ({ id, date: date ? day(date) : null, quantity: 1, price, currency: 'CHF', warrantyUntil: null, note: null });
+const input = (date: string | null, price: number | null, id: string | null = null): PurchaseInput => ({ id, date: date ? day(date) : null, quantity: 1, price, currency: 'CHF' });
 const existing = [
   { id: 'a', date: day('2020-03-01'), price: 349 },
   { id: 'b', date: day('2022-09-12'), price: 329 },

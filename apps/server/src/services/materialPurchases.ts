@@ -1,7 +1,7 @@
 import type { Article, ArticlePurchase, Prisma } from '@prisma/client';
 
 /**
- * Käufe eines Artikels: derselbe Artikel kann mehrmals gekauft werden (Datum, Anzahl, Stückpreis, Garantie).
+ * Käufe eines Artikels: derselbe Artikel kann mehrmals gekauft werden (Datum, Anzahl, Stückpreis).
  * Hat ein Artikel Käufe, ist seine Anzahl die Summe der Käufe.
  */
 
@@ -13,8 +13,6 @@ export interface PurchaseInput {
   /** Preis pro Stück */
   price: number | null;
   currency: string;
-  warrantyUntil: Date | null;
-  note: string | null;
 }
 
 export const purchasesInclude = { purchases: { orderBy: [{ date: 'asc' }, { createdAt: 'asc' }], include: { _count: { select: { fileLinks: true } } } } } satisfies Prisma.ArticleInclude;
@@ -29,8 +27,6 @@ export const presentPurchase = (p: PurchaseWithCount) => ({
   quantity: p.quantity,
   price: num(p.price),
   currency: p.currency,
-  warrantyUntil: p.warrantyUntil,
-  note: p.note,
   /** Anzahl Quittungen zu diesem Kauf */
   fileCount: p._count?.fileLinks ?? 0,
 });

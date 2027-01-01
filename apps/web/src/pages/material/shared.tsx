@@ -36,8 +36,6 @@ export interface Purchase {
   quantity: number;
   price: number | null;
   currency: string;
-  warrantyUntil: string | null;
-  note: string | null;
   /** Anzahl Quittungen zu diesem Kauf */
   fileCount: number;
 }
@@ -127,9 +125,6 @@ export function totals(list: Article[]) {
 
 /** Datum des letzten Kaufs */
 export const lastPurchaseOf = (a: Article) => a.purchases.reduce<string | null>((max, p) => (p.date && (!max || p.date > max) ? p.date : max), null);
-
-/** Späteste Garantie der Käufe */
-export const warrantyOf = (a: Article) => a.purchases.reduce<string | null>((max, p) => (p.warrantyUntil && (!max || p.warrantyUntil > max) ? p.warrantyUntil : max), null);
 
 /** [Kategorie, Unterkategorien[]] sortiert; Einträge ohne Kategorie unter "" */
 export function categoryTree(items: { category: string | null; subcategory: string | null }[]): [string, string[]][] {

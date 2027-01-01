@@ -381,7 +381,7 @@ model Article {
 }
 
 /// Baugruppe: fasst einzeln erfasste Artikel zusammen, die als Einheit verwendet werden (erscheint als ein Eintrag in der Liste)
-/// Ein Kauf eines Artikels: Anzahl, Stückpreis, Datum, Garantie
+/// Ein Kauf eines Artikels: Anzahl, Stückpreis, Datum
 model ArticlePurchase {
   id            String             @id @default(cuid())
   tenantId      String
@@ -393,8 +393,8 @@ model ArticlePurchase {
   /// Preis pro Stück
   price         Decimal?           @db.Decimal(10, 2)
   currency      String             @default("CHF") @db.VarChar(8)
+  /// Nicht mehr verwendet (Garantie, Händler/Rechnung): bleibt nur, damit frühere Angaben nicht verloren gehen
   warrantyUntil DateTime?
-  /// z.B. Händler, Rechnungsnummer
   note          String?            @db.VarChar(500)
   createdAt     DateTime           @default(now())
   fileLinks     PurchaseFileLink[]

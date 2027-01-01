@@ -50,15 +50,13 @@ interface PurchaseRow {
   quantity: string;
   price: string;
   currency: string;
-  warrantyUntil: string;
-  note: string;
   /** Neue Quittungen; hochgeladen bzw. verknüpft nach dem Speichern */
   uploads: File[];
   links: ArticleFile[];
 }
 
 let rowKey = 0;
-const emptyPurchase = (quantity = '1'): PurchaseRow => ({ key: `n${++rowKey}`, id: null, date: '', quantity, price: '', currency: 'CHF', warrantyUntil: '', note: '', uploads: [], links: [] });
+const emptyPurchase = (quantity = '1'): PurchaseRow => ({ key: `n${++rowKey}`, id: null, date: '', quantity, price: '', currency: 'CHF', uploads: [], links: [] });
 const toPurchaseRow = (p: Purchase): PurchaseRow => ({
   key: p.id,
   id: p.id,
@@ -66,13 +64,11 @@ const toPurchaseRow = (p: Purchase): PurchaseRow => ({
   quantity: String(p.quantity),
   price: p.price?.toString() ?? '',
   currency: p.currency,
-  warrantyUntil: p.warrantyUntil?.slice(0, 10) ?? '',
-  note: p.note ?? '',
   uploads: [],
   links: [],
 });
 /** Leere Zeile (nur Anzahl) zählt nicht als Kauf */
-const isEmptyPurchase = (p: PurchaseRow) => !p.date && !p.price && !p.warrantyUntil && !p.note.trim() && !p.uploads.length && !p.links.length;
+const isEmptyPurchase = (p: PurchaseRow) => !p.date && !p.price && !p.uploads.length && !p.links.length;
 const toCount = (v: string) => Math.max(0, Math.round(Number(v))) || 0;
 const countOf = (list: PurchaseRow[]) => list.reduce((sum, p) => sum + toCount(p.quantity), 0);
 /** Stand des Formulars, um ungespeicherte Änderungen zu erkennen */
@@ -261,8 +257,6 @@ export function ArticleForm({
         quantity: toCount(p.quantity),
         price: p.price === '' ? null : Number(p.price),
         currency: p.currency.trim() || 'CHF',
-        warrantyUntil: p.warrantyUntil || null,
-        note: p.note.trim() || null,
       })),
       groupId: form.groupId || null,
       subcategory: form.category.trim() ? form.subcategory : null,
@@ -489,9 +483,6 @@ function PurchaseFields({
   onChange: (patch: Partial<PurchaseRow>) => void;
   onRemove: () => void;
 }) {
-  const rest = p.date.slice(4);
-  /** Übliche Garantie von 2 Jahren (29. Februar gibt es zwei Jahre später nicht) */
-  const twoYears = p.date ? `${Number(p.date.slice(0, 4)) + 2}${rest === '-02-29' ? '-02-28' : rest}` : '';
   return (
     <div className="purchase-block">
       <div className="purchase-row">
@@ -506,17 +497,6 @@ function PurchaseFields({
             <input type="text" aria-label="Währung" value={p.currency} maxLength={8} onChange={(e) => onChange({ currency: e.target.value.toUpperCase() })} />
             <input type="number" min={0} step="0.05" aria-label="Stückpreis" value={p.price} onChange={(e) => onChange({ price: e.target.value })} />
           </div>
-        </Field>
-        <Field label="Garantie bis">
-          <input type="date" aria-label="Garantie bis" value={p.warrantyUntil} onChange={(e) => onChange({ warrantyUntil: e.target.value })} />
-          {!p.warrantyUntil && twoYears > new Date().toISOString().slice(0, 10) && (
-            <button type="button" className="link-button accent-text small-text" onClick={() => onChange({ warrantyUntil: twoYears })}>
-              2 Jahre ab Kauf
-            </button>
-          )}
-        </Field>
-        <Field label="Händler, Rechnung">
-          <input type="text" aria-label="Händler, Rechnung" value={p.note} maxLength={500} onChange={(e) => onChange({ note: e.target.value })} />
         </Field>
         <Button variant="ghost" icon={X} title="Kauf entfernen" aria-label="Kauf entfernen" onClick={onRemove} />
       </div>

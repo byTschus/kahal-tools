@@ -86,8 +86,6 @@ export function PurchaseReceipts({ article, onChanged }: { article: ArticleDetai
           <div className="purchase-facts">
             <b>{p.date ? dateOnly(p.date) : 'Ohne Datum'}</b>
             <span>{amountLabel(p)}</span>
-            {p.warrantyUntil && <span className="muted">Garantie bis {dateOnly(p.warrantyUntil)}</span>}
-            {p.note && <span className="muted">{p.note}</span>}
           </div>
           <Receipts article={article} purchase={p} files={article.files.filter((f) => f.purchaseIds.includes(p.id))} onChanged={onChanged} />
         </div>

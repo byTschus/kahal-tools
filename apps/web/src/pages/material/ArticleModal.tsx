@@ -8,7 +8,7 @@ import { useCan } from '../../lib/auth';
 import { PurchaseReceipts } from './ArticleFiles';
 import { ArticleForm } from './ArticleForm';
 import { ReportsSection } from './Reports';
-import { ARTICLE_STATUS, dateOnly, imageSrc, lastPurchaseOf, totals, warrantyOf, type Article, type ArticleDetail, type ArticleGroup } from './shared';
+import { ARTICLE_STATUS, dateOnly, imageSrc, lastPurchaseOf, totals, type Article, type ArticleDetail, type ArticleGroup } from './shared';
 
 /** Artikel: zuerst die Übersicht, bearbeitet wird erst auf Knopfdruck */
 export function ArticleModal({
@@ -103,7 +103,6 @@ function ArticleView({
   const status = useAction();
   const editable = can('material', 'edit');
   const open = a.reports.filter((r) => r.status !== 'resolved').length;
-  const warranty = warrantyOf(a);
   const lastPurchase = lastPurchaseOf(a);
   const count = (n: number) => (n ? ` (${n})` : '');
   /** Nur ausgefüllte Angaben zeigen */
@@ -111,7 +110,6 @@ function ArticleView({
     ['Anzahl', String(a.quantity)],
     ['Kaufwert', totals([a])],
     ['Letzter Kauf', lastPurchase && dateOnly(lastPurchase)],
-    ['Garantie bis', warranty && `${dateOnly(warranty)}${new Date(warranty) < new Date() ? ' (abgelaufen)' : ''}`],
     ['Inventar-Nr.', a.inventoryNumber],
     ['Kategorie', [a.category, a.subcategory].filter(Boolean).join(' › ')],
   ].filter((f): f is [string, string] => Boolean(f[1]));

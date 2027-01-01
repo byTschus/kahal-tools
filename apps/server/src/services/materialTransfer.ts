@@ -28,16 +28,14 @@ export const COLUMNS = [
   { key: 'purchaseDate', label: 'Kaufdatum', aliases: ['gekauft am', 'datum'] },
   { key: 'purchasePrice', label: 'Kaufpreis', aliases: ['preis'] },
   { key: 'currency', label: 'Währung', aliases: ['waehrung'] },
-  { key: 'warrantyUntil', label: 'Garantie bis', aliases: ['garantie'] },
   { key: 'productUrl', label: 'Link', aliases: ['link zum artikel', 'url', 'produktlink'] },
   { key: 'imageUrl', label: 'Bild', aliases: ['bild (url)', 'bild-url', 'image'] },
   { key: 'description', label: 'Beschreibung', aliases: [] },
   { key: 'notes', label: 'Notizen', aliases: ['notizen (intern)', 'bemerkung'] },
-  { key: 'purchaseNote', label: 'Kauf-Notiz', aliases: ['beleg', 'rechnung', 'händler'] },
 ] as const;
 
 /** Spalten, die zu einem Kauf gehören */
-const PURCHASE_KEYS = ['purchaseDate', 'purchasePrice', 'warrantyUntil', 'purchaseNote'] as const;
+const PURCHASE_KEYS = ['purchaseDate', 'purchasePrice'] as const;
 
 export type ColumnKey = (typeof COLUMNS)[number]['key'];
 type Row = Partial<Record<ColumnKey, Cell>>;
@@ -71,15 +69,13 @@ export async function exportRows(tenantId: string) {
       description: a.description ?? '',
       notes: a.notes ?? '',
     };
-    if (!a.purchases.length) return [{ ...base, quantity: a.quantity, purchaseDate: '', purchasePrice: null as number | null, currency: 'CHF', warrantyUntil: '', purchaseNote: '' }];
+    if (!a.purchases.length) return [{ ...base, quantity: a.quantity, purchaseDate: '', purchasePrice: null as number | null, currency: 'CHF' }];
     return a.purchases.map((p) => ({
       ...base,
       quantity: p.quantity,
       purchaseDate: isoDate(p.date),
       purchasePrice: p.price == null ? null : Number(p.price),
       currency: p.currency,
-      warrantyUntil: isoDate(p.warrantyUntil),
-      purchaseNote: p.note ?? '',
     }));
   });
 }
@@ -250,14 +246,11 @@ export function rowToArticle(data: Row, columns: ColumnKey[]) {
   // Kauf: nur wenn die Zeile Kaufangaben enthält
   const date = has('purchaseDate') ? parseDay(data.purchaseDate) : null;
   if (date === 'invalid') errors.push('Kaufdatum ist kein Datum (z.B. 31.12.2025)');
-  const warrantyUntil = has('warrantyUntil') ? parseDay(data.warrantyUntil) : null;
-  if (warrantyUntil === 'invalid') errors.push('Garantie bis ist kein Datum (z.B. 31.12.2025)');
   const price = has('purchasePrice') ? parsePrice(data.purchasePrice) : null;
   if (price === 'invalid') errors.push('Kaufpreis ist keine Zahl');
-  const note = has('purchaseNote') ? text(data.purchaseNote, 500) : null;
   const purchase: PurchaseInput | null =
-    PURCHASE_KEYS.some((k) => has(k) && text(data[k], 500) != null) && date !== 'invalid' && warrantyUntil !== 'invalid' && price !== 'invalid'
-      ? { date, warrantyUntil, price, note, quantity: out.quantity ?? 1, currency: (text(data.currency, 8) ?? 'CHF').toUpperCase() }
+    PURCHASE_KEYS.some((k) => has(k) && text(data[k], 500) != null) && date !== 'invalid' && price !== 'invalid'
+      ? { date, price, quantity: out.quantity ?? 1, currency: (text(data.currency, 8) ?? 'CHF').toUpperCase() }
       : null;
   // Ohne Kategorie keine Unterkategorie
   if (has('category') && !out.category) out.subcategory = null;
@@ -343,19 +336,16 @@ export async function analyzeImport(tenantId: string, fileName: string, buf: Buf
       if (parsed.data.quantity != null && !parsed.purchase) plan.data.quantity = (plan.data.quantity ?? 0) + parsed.data.quantity;
     }
     plan.lines.push(line);
-    if (parsed.purchase) plan.purchases.push({ ...parsed.purchase, note: parsed.purchase.note });
+    if (parsed.purchase) plan.purchases.push(parsed.purchase);
     const notes = text(data.notes, 20_000);
     plan.notes.push(notes ?? '');
     result.action = targetId ? 'update' : 'create';
   }
 
   for (const plan of plans.values()) {
-    // Mehrere Zeilen mit unterschiedlichen Notizen (z.B. Rechnungsnummern): Notiz gehört zum jeweiligen Kauf
+    // Mehrere Zeilen mit unterschiedlichen Notizen: alle in die Notizen des Artikels übernehmen
     const distinct = [...new Set(plan.notes.filter(Boolean))];
-    if (plan.lines.length > 1 && distinct.length > 1 && !file.columns.includes('purchaseNote') && plan.purchases.length === plan.lines.length) {
-      plan.purchases.forEach((p, i) => (p.note = plan.notes[i] ? plan.notes[i].slice(0, 500) : null));
-      plan.data.notes = plan.targetId ? undefined : null;
-    }
+    if (distinct.length > 1) plan.data.notes = distinct.join('\n').slice(0, 20_000);
     if (plan.purchases.length) delete plan.data.quantity;
     // Vorhandener Artikel mit Käufen: Anzahl nur über Käufe
     else if (plan.hasPurchases) delete plan.data.quantity;
