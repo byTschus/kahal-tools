@@ -54,8 +54,6 @@ export const en: Record<string, string> = {
   'kahal.tools erstellt YouTube-Livestreams aus dem Gottesdienstplan und macht aus der Predigt automatisch einen Podcast. Verbunden mit Planning Center und ChurchTools. Gratis für Kirchgemeinden, Server in der Schweiz, kein Tracking.': 'kahal.tools creates YouTube livestreams from the service plan and automatically turns the sermon into a podcast. Connected to Planning Center and ChurchTools. Free for churches, servers in Switzerland, no tracking.',
   'kahal.tools – Livestream und Podcast aus dem Gottesdienstplan': 'kahal.tools – livestream and podcast from the service plan',
   'Anmelden – kahal.tools': 'Sign in – kahal.tools',
-  'Über kahal.tools – Werkzeuge für die Gemeinde': 'About kahal.tools – tools for your church',
-  'Was kahal.tools ist und kann, was das hebräische Wort „Kahal“ (Versammlung, Gemeinde) bedeutet und wie das Logo Werkzeug und Gemeinde verbindet.': 'What kahal.tools is and does, what the Hebrew word “kahal” (assembly, congregation) means, and how the logo combines tool and congregation.',
   // lib/session.ts
   'OAuth-Status fehlt – bitte erneut versuchen': 'OAuth status missing – please try again',
   'OAuth-Status ungültig – bitte erneut versuchen': 'OAuth status invalid – please try again',

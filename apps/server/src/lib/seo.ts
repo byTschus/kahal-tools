@@ -19,15 +19,10 @@ interface PageMeta {
 const PUBLIC_PAGES: Record<string, PageMeta> = {
   '/': { title: msg('kahal.tools – Livestream und Podcast aus dem Gottesdienstplan'), description: DEFAULT_DESCRIPTION },
   '/login': { title: msg('Anmelden – kahal.tools'), description: DEFAULT_DESCRIPTION },
-  '/ueber': {
-    title: msg('Über kahal.tools – Werkzeuge für die Gemeinde'),
-    description:
-      msg('Was kahal.tools ist und kann, was das hebräische Wort „Kahal“ (Versammlung, Gemeinde) bedeutet und wie das Logo Werkzeug und Gemeinde verbindet.'),
-  },
 };
 
 /** Seiten, die in der Sitemap stehen (die Rechtstexte erzeugt der Server selbst) */
-const SITEMAP_PATHS = ['/', '/ueber', '/login', '/datenschutz', '/impressum'];
+const SITEMAP_PATHS = ['/', '/login', '/datenschutz', '/impressum'];
 
 const escape = (text: string) => text.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
@@ -79,6 +74,7 @@ export function robotsTxt(appUrl: string) {
     'User-agent: *',
     'Allow: /$',
     'Allow: /?lang=',
+    // Leitet auf die Startseite weiter; gesperrt würden Suchmaschinen das nicht merken
     'Allow: /ueber',
     // Ohne Skripte und Stile sieht eine Suchmaschine nur eine leere Seite
     'Allow: /assets/',

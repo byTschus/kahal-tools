@@ -22,7 +22,6 @@ const MaterialPage = lazy(() => import('./pages/MaterialPage').then((m) => ({ de
 const PasswordsPage = lazy(() => import('./pages/PasswordsPage').then((m) => ({ default: m.PasswordsPage })));
 const LandingPage = lazy(() => import('./pages/LandingPage').then((m) => ({ default: m.LandingPage })));
 const DemoPage = lazy(() => import('./pages/DemoPage').then((m) => ({ default: m.DemoPage })));
-const AboutPage = lazy(() => import('./pages/AboutPage').then((m) => ({ default: m.AboutPage })));
 // Der Editor ist gross: erst laden, wenn das Wiki geöffnet wird
 const WikiPage = lazy(() => import('./pages/WikiPage').then((m) => ({ default: m.WikiPage })));
 // Nur für den Betreiber von kahal.tools
@@ -51,7 +50,8 @@ export function App() {
         <Route path="/setup" element={<Navigate to="/login" replace />} />
         <Route path="/login/:slug?" element={<LoginPage />} />
         <Route path="/demo" element={<DemoPage />} />
-        <Route path="/ueber" element={<AboutPage />} />
+        {/* Frühere Seite, ihr Inhalt steht jetzt auf der Startseite (der Server leitet auch weiter) */}
+        <Route path="/ueber" element={<Navigate to="/" replace />} />
         <Route
           path="/anleitung/:token"
           element={

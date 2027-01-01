@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { Brand } from '../components/Brand';
 import { LanguageSwitch } from '../components/LanguageSwitch';
+import { NameAndLogo } from '../components/NameAndLogo';
 import { getLanguage, rich, tr } from '../lib/i18n';
 
 const FACTS: { icon: LucideIcon; title: string; text: string }[] = [
@@ -119,6 +120,8 @@ export function LandingPage() {
           <p>{tr('Für jede Person legst du fest, welche Tools sie sieht.')}</p>
         </section>
 
+        <NameAndLogo />
+
         <section>
           <h2>{tr('Wer dahinter steht')}</h2>
           <p>
@@ -164,7 +167,7 @@ export function LandingPage() {
       </main>
 
       <footer className="about-foot">
-        <Link to="/ueber">{tr('Name und Logo')}</Link>
+        <a href="#name">{tr('Name und Logo')}</a>
         <Link to="/login">{tr('Anmelden')}</Link>
         <a href="/datenschutz">{tr('Datenschutz')}</a>
         <a href="/impressum">{tr('Impressum')}</a>

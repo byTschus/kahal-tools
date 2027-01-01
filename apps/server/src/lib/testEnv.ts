@@ -26,7 +26,7 @@ Object.assign(process.env, {
 });
 
 const reachable = await new Promise<boolean>((resolve) => {
-  const socket = createConnection({ host: hostname, port: Number(port || 3306), timeout: 2000 });
+  const socket = createConnection({ host: hostname, port: Number(port || 3306), timeout: 15_000 }); // unter Last antwortet Docker langsam; läuft nichts, kommt der Fehler sofort
   const done = (ok: boolean) => {
     socket.destroy();
     resolve(ok);

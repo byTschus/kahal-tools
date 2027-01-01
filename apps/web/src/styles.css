@@ -779,8 +779,6 @@ tr.selected td:first-child, tr.clickable.selected:hover td:first-child { box-sha
 .about-main { flex: 1; width: 100%; max-width: 1040px; margin: 0 auto; padding: 24px 24px 56px; display: flex; flex-direction: column; gap: 56px; }
 .about-main section > h2 { font-size: 1.35rem; margin: 0 0 16px; }
 .about-main p { line-height: 1.7; color: var(--text-2); max-width: 46rem; }
-.about-hero { padding: 40px 0 0; }
-.about-hero h1 { font-size: clamp(2rem, 4.5vw, 3rem); letter-spacing: -0.03em; line-height: 1.1; margin: 0 0 18px; }
 .about-lead { font-size: 1.15rem; }
 .about-tools { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 14px; margin-bottom: 18px; }
 .about-tool { display: flex; gap: 14px; align-items: flex-start; padding: 18px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); }
@@ -799,7 +797,6 @@ tr.selected td:first-child, tr.clickable.selected:hover td:first-child { box-sha
 .about-foot { display: flex; justify-content: center; gap: 22px; padding: 22px; border-top: 1px solid var(--border); font-size: 0.88rem; }
 .about-foot a { color: var(--muted); }
 @media (max-width: 760px) {
-  .about-hero { padding-top: 16px; }
   .about-main { gap: 40px; }
   .about-logo { grid-template-columns: minmax(0, 1fr); gap: 20px; padding: 22px; }
   .about-equation { gap: 8px; }

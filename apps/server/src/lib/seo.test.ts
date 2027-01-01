@@ -6,14 +6,12 @@ const HTML = '<html><head><title>kahal.tools</title></head><body><div id="root">
 const APP = 'https://tools.example.ch';
 
 test('Öffentliche Seiten bekommen Titel, Beschreibung und Vorschau-Angaben', () => {
-  const html = withPageMeta(HTML, '/ueber', APP);
-  assert.match(html, /<title>Über kahal\.tools – Werkzeuge für die Gemeinde<\/title>/);
-  assert.match(html, /<meta name="description" content="[^"]*Kahal[^"]*"/);
-  assert.match(html, /<link rel="canonical" href="https:\/\/tools\.example\.ch\/ueber"/);
+  const html = withPageMeta(HTML, '/login', APP);
+  assert.match(html, /<title>Anmelden – kahal\.tools<\/title>/);
+  assert.match(html, /<meta name="description" content="[^"]*Gottesdienstplan[^"]*"/);
+  assert.match(html, /<link rel="canonical" href="https:\/\/tools\.example\.ch\/login"/);
   assert.match(html, /og:image" content="https:\/\/tools\.example\.ch\/icon-512\.png"/);
   assert.doesNotMatch(html, /noindex/);
-  // Anführungszeichen im Text dürfen das Attribut nicht beenden
-  assert.doesNotMatch(html.match(/name="description" content="([^"]*)"/)![1]!, /„Kahal“"/);
 });
 
 test('Seiten hinter der Anmeldung und Gemeinde-Logins werden nicht aufgenommen', () => {
@@ -37,6 +35,6 @@ test('robots.txt und Sitemap nennen nur öffentliche Seiten', () => {
   assert.match(robots, /Sitemap: https:\/\/tools\.example\.ch\/sitemap\.xml/);
   assert.match(robots, /Disallow: \//);
   const sitemap = sitemapXml(APP);
-  assert.match(sitemap, /<loc>https:\/\/tools\.example\.ch\/ueber<\/loc>/);
-  assert.doesNotMatch(sitemap, /material|operator|api/);
+  assert.match(sitemap, /<loc>https:\/\/tools\.example\.ch\/login<\/loc>/);
+  assert.doesNotMatch(sitemap, /material|operator|api|ueber/);
 });

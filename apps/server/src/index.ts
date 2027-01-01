@@ -163,6 +163,8 @@ if (existsSync(webDist)) {
     if (mtimeMs !== indexCache.mtime) indexCache = { mtime: mtimeMs, html: readFileSync(`${webDist}/index.html`, 'utf8') };
     return indexCache.html;
   };
+  // Frühere Seite, ihr Inhalt steht jetzt auf der Startseite
+  app.get('/ueber', (req, res) => res.redirect(301, isLanguage(req.query.lang) ? `/?lang=${req.query.lang}` : '/'));
   app.get(/^\/(?!api\/|auth\/|feeds\/).*/, (req, res) => {
     if (!isPublicPage(req.path)) res.setHeader('X-Robots-Tag', 'noindex, nofollow');
     // Immer neu prüfen, damit nach einem Update sofort die neue Version geladen wird

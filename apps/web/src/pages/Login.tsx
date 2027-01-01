@@ -66,7 +66,7 @@ function AuthShell({ children, wide }: { children: ReactNode; wide?: boolean }) 
           {children}
         </div>
         <nav className="auth-legal" aria-label={tr('Rechtliches')}>
-          <Link to="/ueber">{tr('Über kahal.tools')}</Link>
+          <Link to="/">{tr('Über kahal.tools')}</Link>
           <a href={`/datenschutz?lang=${getLanguage()}`}>{tr('Datenschutz')}</a>
           <a href={`/impressum?lang=${getLanguage()}`}>{tr('Impressum')}</a>
           <LanguageSwitch />

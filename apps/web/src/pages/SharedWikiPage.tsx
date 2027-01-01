@@ -77,7 +77,7 @@ export function SharedWikiPage() {
         )}
       </main>
       <footer className="shared-foot">
-        <Brand href="/ueber" subtitle={tr('Werkzeuge für die Gemeinde')} />
+        <Brand subtitle={tr('Werkzeuge für die Gemeinde')} />
         <LanguageSwitch />
       </footer>
     </div>
