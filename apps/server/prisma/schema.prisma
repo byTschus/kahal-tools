@@ -393,9 +393,6 @@ model ArticlePurchase {
   /// Preis pro Stück
   price         Decimal?           @db.Decimal(10, 2)
   currency      String             @default("CHF") @db.VarChar(8)
-  /// Nicht mehr verwendet (Garantie, Händler/Rechnung): bleibt nur, damit frühere Angaben nicht verloren gehen
-  warrantyUntil DateTime?
-  note          String?            @db.VarChar(500)
   createdAt     DateTime           @default(now())
   fileLinks     PurchaseFileLink[]
 
