@@ -573,7 +573,7 @@ model PasswordLog {
   title     String         @db.VarChar(190)
   userId    String?
   userName  String         @db.VarChar(190)
-  /// reveal | create | update | delete
+  /// reveal | create | update | delete | export
   action    String         @db.VarChar(20)
   createdAt DateTime       @default(now())
 

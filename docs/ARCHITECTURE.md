@@ -106,6 +106,7 @@ Ressourcen sparen: Der Worker lädt **nur die Audiospur** und **nur den gewählt
 * `WikiSpace` (Bereich, `groupIds` wie bei `PasswordCategory`) → `WikiPage` (Baum über `parentId`, Reihenfolge `position`, Inhalt Markdown) → `WikiRevision` (jede gespeicherte Fassung), `WikiFile` (Bilder und Anhänge, `LONGBLOB`), `WikiPageArticle` (Verknüpfung zum Material). Routen in `routes/wiki.ts`, Baum- und Suchlogik in `services/wikiTree.ts`.
 * Zugriff läuft immer über den Bereich der Seite (auch bei Suche, Verlauf und Dateien); nicht sichtbare Seiten antworten mit 404. Nur Bilder und PDF werden im Browser angezeigt, alle anderen Dateien als Download ausgeliefert.
 * Öffentlicher Link: `WikiPage.shareToken` (24 Zufallsbytes, base64url). Lesen ohne Anmeldung über `routes/publicWiki.ts` (`/api/public/wiki/:token`, Dateien nur der eigenen Seite, nur Gemeinden in Betrieb, `no-store`, `noindex`); die Web-Ansicht `/anleitung/:token` schreibt Datei-Adressen auf den öffentlichen Pfad um und macht Wiki-Links zu Text. Den Schlüssel bekommt nur, wer teilen darf (`canShare`).
+* Export: `GET /api/wiki/export` (Recht *Einstellungen*) liefert alle sichtbaren Bereiche als ZIP. `services/wikiExport.ts` legt Ordner und Dateinamen fest und schreibt Verweise auf Seiten und Dateien relativ um; die ZIP-Datei entsteht stückweise (fflate), damit immer nur ein Anhang im Speicher liegt. Nicht enthalten: frühere Fassungen und verknüpftes Material.
 * Gleichzeitiges Bearbeiten: `PATCH` schickt `baseVersion` mit; passt sie nicht zur aktuellen `version`, antwortet der Server mit 409 (`code: conflict`).
 * Diagramme: Codeblöcke mit der Sprache `mermaid`, gezeichnet in `pages/wiki/Diagram.tsx` (Mermaid mit `securityLevel: strict`, erst bei Bedarf geladen). Zeichnungen: Excalidraw (`DrawingEditor.tsx`), gespeichert als `*.excalidraw.png` mit eingebetteten Zeichendaten. Jedes Speichern legt eine neue Datei an, damit frühere Fassungen einer Seite ihre Zeichnung behalten. Die Schriften liefert `vite.config.ts` unter `/excalidraw/fonts` aus; die Ausweichadresse esm.sh blockiert die Content-Security-Policy absichtlich (Meldungen in der Browser-Konsole sind normal).
 * Editor: Tiptap (MIT) mit `@tiptap/markdown`, erst beim Öffnen des Wikis geladen. `pages/wiki/markdown.ts` enthält die erlaubten Bausteine und umgeht Schwächen der Markdown-Erweiterung (nummerierte Listen, Tabellen hintereinander, Text am Zeilenanfang). `fitsEditor` prüft, ob beim Umwandeln etwas wegfiele. **Nach einem Update von Tiptap `npm test` laufen lassen**: `markdown.test.ts` sichert das Umschalten ab.
@@ -114,6 +115,7 @@ Ressourcen sparen: Der Worker lädt **nur die Audiospur** und **nur den gewählt
 
 * `PasswordEntry.secret` enthält Passwort und Notizen, verschlüsselt mit AES-256-GCM (`ENCRYPTION_KEY`, wie die OAuth-Tokens). Titel, Benutzername und Adresse sind nicht verschlüsselt, damit die Suche funktioniert.
 * Die Übersicht liefert nie Passwörter; `GET /api/passwords/:id/secret` entschlüsselt einen Eintrag und protokolliert das (`PasswordLog`, gleiche Person und Eintrag höchstens alle 10 Minuten). Alle Antworten mit `Cache-Control: no-store`.
+* Export: `POST /api/passwords/export` gibt alle Einträge lesbar als CSV im Aufbau von Bitwarden aus. Nur Administratoren, höchstens 5-mal pro Stunde, jeder Export steht im Protokoll (`action: export`). Werte bleiben unverändert, also ohne Schutz vor Excel-Formeln.
 * `PasswordCategory.groupIds` schränkt den Zugriff ein (leer = alle mit `passwords:view`, Admins immer). Nicht sichtbare Einträge antworten mit 404; eine Kategorie mit Einträgen lässt sich nicht löschen (sonst würden sie für alle sichtbar).
 * Kein Zero-Knowledge-Tresor: Wer Server und `ENCRYPTION_KEY` hat, kann die Passwörter lesen. Für die Zugänge einer Gemeinde ist das ein bewusster Kompromiss zugunsten einfacher gemeinsamer Nutzung.
 
@@ -143,7 +145,7 @@ Deutsch und Englisch. Im Code steht der deutsche Text, er ist zugleich der Schl�
 
 ## Tests
 
-`npm test`. Die Tests zum Lebenszyklus brauchen den Datenbank-Container (`docker compose up -d db`) und legen darin selbst die Datenbanken `kahal_test` und `kahal_demo_test` an (getrennt, weil Testdateien gleichzeitig laufen); die Entwicklungs-Datenbank bleibt unberührt. Läuft die Datenbank nicht, werden sie übersprungen. Mit `TEST_DATABASE_URL` (Name muss auf `_test` enden) laufen sie gegen eine andere Datenbank und werden nie übersprungen.
+`npm test`. Die Tests zum Lebenszyklus brauchen den Datenbank-Container (`docker compose up -d db`) und legen darin selbst die Datenbanken `kahal_test`, `kahal_demo_test` und `kahal_export_test` an (getrennt, weil Testdateien gleichzeitig laufen); die Entwicklungs-Datenbank bleibt unberührt. Läuft die Datenbank nicht, werden sie übersprungen. Mit `TEST_DATABASE_URL` (Name muss auf `_test` enden) laufen sie gegen eine andere Datenbank und werden nie übersprungen.
 
 ## Aufbau der Oberfläche
 

@@ -107,7 +107,7 @@ ${operator}
 <p>Pages a church writes in the wiki, with pictures and attachments. Earlier versions and the name of the person who wrote them are also stored. If the church shares a page publicly, anyone with the link can read the current version including pictures and attachments until the church revokes the link; no data about the reader is stored in the process.</p>
 
 <h3>Passwords</h3>
-<p>Credentials a church keeps in the password manager (title, username, address, password, notes). Passwords and notes are stored encrypted. A log records who viewed, created, changed or deleted a password and when.</p>
+<p>Credentials a church keeps in the password manager (title, username, address, password, notes). Passwords and notes are stored encrypted. A log records who viewed, created, changed, deleted or exported a password and when.</p>
 
 <h3>Technical data</h3>
 <p>When the application is accessed, the web server processes technically necessary information such as the IP address, time, requested address and browser identifier. This information serves operation and security and is deleted by the hosting provider after a short time. There is no advertising, no tracking and no analytics.</p>

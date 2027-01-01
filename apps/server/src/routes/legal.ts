@@ -185,7 +185,7 @@ ${operator}
 <h3>Wiki</h3>
 <p>Seiten, die eine Gemeinde im Wiki schreibt, mit Bildern und Anhängen. Gespeichert werden auch frühere Fassungen und der Name der Person, die sie geschrieben hat. Teilt die Gemeinde eine Seite öffentlich, kann jede Person mit dem Link die aktuelle Fassung samt Bildern und Anhängen lesen, bis die Gemeinde den Link sperrt; dabei werden keine Daten der lesenden Person gespeichert.</p>
 <h3>Passwörter</h3>
-<p>Zugangsdaten, die eine Gemeinde im Passwortmanager ablegt (Titel, Benutzername, Adresse, Passwort, Notizen). Passwort und Notizen werden verschlüsselt gespeichert. Protokolliert wird, wer wann ein Passwort angezeigt, erstellt, geändert oder gelöscht hat.</p>
+<p>Zugangsdaten, die eine Gemeinde im Passwortmanager ablegt (Titel, Benutzername, Adresse, Passwort, Notizen). Passwort und Notizen werden verschlüsselt gespeichert. Protokolliert wird, wer wann ein Passwort angezeigt, erstellt, geändert, gelöscht oder exportiert hat.</p>
 
 <h3>Technische Daten</h3>
 <p>Beim Aufruf der Anwendung verarbeitet der Webserver technisch notwendige Angaben wie IP-Adresse, Zeitpunkt, aufgerufene Adresse und Browser-Kennung. Sie dienen dem Betrieb und der Sicherheit und werden vom Hosting-Anbieter nach kurzer Zeit gelöscht. Es gibt keine Werbung, kein Tracking und keine Analyse-Tools.</p>

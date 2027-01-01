@@ -7,6 +7,7 @@ import { Alert, Button, Card, Empty, PageHeader, Spinner } from '../components/u
 import { ApiError, api, useApi } from '../lib/api';
 import { useCan } from '../lib/auth';
 import { fmtBytes, fmtDate } from '../lib/format';
+import { downloadText } from '../lib/download';
 import { shrinkImage } from '../lib/image';
 import { confirmLeave, useUnsaved } from '../lib/unsaved';
 import { usePref } from '../lib/usePref';
@@ -51,6 +52,11 @@ export function WikiPage() {
     <>
       <PageHeader title={tr('Wiki')} description={tr('Anleitungen und Wissen der Gemeinde.')}>
         {manage && data.spaces.length > 0 && <Button onClick={() => setDialog({ kind: 'space', space: null })}>{tr('Neuer Bereich')}</Button>}
+        {manage && data.pages.length > 0 && (
+          <a className="btn" href="/api/wiki/export" download title={tr('Alle Bereiche, die du siehst, als ZIP mit Markdown-Dateien, Bildern und Anhängen')}>
+            <Download size={16} /> {tr('Exportieren')}
+          </a>
+        )}
         {can('wiki', 'create') && data.spaces.length > 0 && (
           <Button variant="primary" icon={Plus} onClick={() => newPage(current?.spaceId ?? data.spaces[0]!.id, current?.parentId ?? null)}>
             {tr('Neue Seite')}
@@ -324,14 +330,7 @@ function PageView({
       />
     );
 
-  const download = () => {
-    const url = URL.createObjectURL(new Blob([`# ${page.title}\n\n${page.content}\n`], { type: 'text/markdown' }));
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `${page.title.replace(/[\\/:*?"<>|]/g, '_')}.md`;
-    a.click();
-    URL.revokeObjectURL(url);
-  };
+  const download = () => downloadText(`${page.title.replace(/[\\/:*?"<>|]/g, '_')}.md`, `# ${page.title}\n\n${page.content}\n`, 'text/markdown');
   const remove = async () => {
     if (!window.confirm(tr('Seite „{title}“ mit Verlauf und Anhängen löschen?{text}', { title: page.title, text: children.length ? ` ${tr('Die Unterseiten bleiben und rücken eine Ebene nach oben.')}` : '' }))) return;
     try {

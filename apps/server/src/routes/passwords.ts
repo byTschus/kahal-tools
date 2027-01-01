@@ -2,8 +2,9 @@ import { msg, tr } from '../lib/i18n.js';
 import { Router, type Request } from 'express';
 import type { PasswordCategory } from '@prisma/client';
 import { z } from 'zod';
-import { requirePerm, requireUser, tid } from '../auth/middleware.js';
+import { requireAdmin, requirePerm, requireUser, tid } from '../auth/middleware.js';
 import { prisma } from '../db.js';
+import { passwordsToCsv } from '../services/passwordExport.js';
 import { isDemo } from '../services/tenantState.js';
 import { decryptJson, encryptJson } from '../lib/crypto.js';
 import { HttpError, notFound } from '../lib/http.js';
@@ -60,7 +61,7 @@ async function checkCategory(req: Request, categoryId: string | null | undefined
   return category.id;
 }
 
-async function log(req: Request, entry: { id: string; title: string } | null, title: string, action: 'reveal' | 'create' | 'update' | 'delete') {
+async function log(req: Request, entry: { id: string; title: string } | null, title: string, action: 'reveal' | 'create' | 'update' | 'delete' | 'export') {
   await prisma.passwordLog.create({
     data: { tenantId: tid(req), entryId: entry?.id ?? null, title, userId: req.user!.id, userName: req.user!.name, action },
   });
@@ -131,7 +132,6 @@ passwordsRouter.post('/api/passwords', requirePerm('passwords', 'create'), async
   res.status(201).json(present(entry));
 });
 
-/** Passwort und Notizen eines Eintrags (wird protokolliert) */
 /** Massenhaftes Auslesen bremsen (z.B. mit einer gestohlenen Sitzung): höchstens 60 Passwörter in 10 Minuten pro Person */
 const secretLimit = rateLimit({
   max: 60,
@@ -141,6 +141,35 @@ const secretLimit = rateLimit({
   message: msg('Zu viele Passwörter in kurzer Zeit abgerufen. Bitte in ein paar Minuten erneut versuchen.'),
 });
 
+const exportLimit = rateLimit({
+  max: 5,
+  windowMs: 60 * 60_000,
+  key: (req) => `pw-export:${req.user!.id}`,
+  message: msg('Die Passwörter wurden gerade mehrmals exportiert. Bitte in einer Stunde erneut versuchen.'),
+});
+
+/**
+ * Alle Passwörter lesbar als CSV. Nur für Administratoren, weil das Limit oben hier nicht greift; jeder Export steht im Protokoll.
+ * POST, damit kein Link und kein Vorausladen des Browsers den Export auslöst (und die Demo ihn sperrt).
+ */
+passwordsRouter.post('/api/passwords/export', requireAdmin, exportLimit, async (req, res) => {
+  const entries = await prisma.passwordEntry.findMany({ where: { tenantId: tid(req) }, include: { category: { select: { name: true } } }, orderBy: { title: 'asc' } });
+  // Einträge, die sich nicht entschlüsseln lassen, nicht still mit leerem Passwort ausgeben
+  const unreadable: string[] = [];
+  const rows = entries.flatMap((e) => {
+    try {
+      const secret = decryptJson<Secret>(e.secret) ?? { password: '', notes: '' };
+      return [{ category: e.category?.name ?? null, title: e.title, url: e.url, username: e.username, password: secret.password, notes: secret.notes }];
+    } catch {
+      unreadable.push(e.title);
+      return [];
+    }
+  });
+  await log(req, null, tr('Alle Einträge ({count})', { count: rows.length }), 'export');
+  res.json({ fileName: `${tr('passwoerter')}-${new Date().toISOString().slice(0, 10)}.csv`, csv: passwordsToCsv(rows), unreadable });
+});
+
+/** Passwort und Notizen eines Eintrags (wird protokolliert) */
 passwordsRouter.get('/api/passwords/:id/secret', requirePerm('passwords', 'view'), secretLimit, async (req, res) => {
   const entry = await findEntry(req, String(req.params.id));
   const secret = decryptJson<Secret>(entry.secret) ?? { password: '', notes: '' };

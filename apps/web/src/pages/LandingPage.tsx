@@ -148,8 +148,8 @@ export function LandingPage() {
             <p>{tr('kahal.tools hängt an einer Person, und ich kann nicht garantieren, dass es immer weiterläuft. So ist es heute:')}</p>
             <ul>
               <li>{tr('Livestreams liegen auf eurem YouTube-Kanal, Podcast-Dateien auf eurem eigenen Speicherplatz. Auch der Feed lässt sich dort ablegen.')}</li>
-              <li>{tr('Materialliste und Besucherzahlen kannst du jederzeit als Excel-Datei herunterladen, Wiki-Seiten einzeln als Markdown.')}</li>
-              <li>{tr('Für Passwörter gibt es keinen Export. Bewahre wichtige Zugangsdaten deshalb zusätzlich an einem zweiten Ort auf.')}</li>
+              <li>{tr('Materialliste und Besucherzahlen kannst du jederzeit als Excel-Datei herunterladen, das ganze Wiki als Markdown mit Bildern und Anhängen.')}</li>
+              <li>{tr('Administratoren können alle Passwörter als Datei für einen anderen Passwortmanager herunterladen. Bewahre wichtige Zugangsdaten zusätzlich an einem zweiten Ort auf.')}</li>
             </ul>
           </details>
         </section>

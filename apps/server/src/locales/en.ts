@@ -641,6 +641,14 @@ export const en: Record<string, string> = {
   'Abholung und Rückgabe nach Absprache. Das Material ist in dem Zustand zurückzugeben, in dem es übernommen wurde. Für Verlust und für Schäden während der Mietdauer haftet die Mieterin oder der Mieter; die Versicherung ist ihre bzw. seine Sache. Eine Weitervermietung ist nicht gestattet.\n\nDie Reservation ist verbindlich, sobald wir die unterschriebene Offerte oder eine schriftliche Zusage erhalten haben.\n\nFreundliche Grüsse\n{{gemeinde}}': 'Collection and return by arrangement. The equipment must be returned in the condition in which it was received. The renter is liable for loss and for damage during the rental period and is responsible for insurance. Subletting is not permitted.\n\nThe reservation is binding once we have received the signed quote or written confirmation.\n\nKind regards\n{{gemeinde}}',
   'Guten Tag {{kunde}}\n\nFür die Miete vom {{von}} bis {{bis}} stellen wir folgende Positionen in Rechnung.': 'Hello {{kunde}}\n\nFor the rental from {{von}} to {{bis}} we invoice the following items.',
   'Zahlbar bis {{zahlbarBis}} ohne Abzug. Vielen Dank.\n\nFreundliche Grüsse\n{{gemeinde}}': 'Payable by {{zahlbarBis}} without deduction. Thank you.\n\nKind regards\n{{gemeinde}}',
+  // Export von Passwörtern und Wiki
+  'Dateien': 'Files',
+  'Anhänge': 'Attachments',
+  'Das Wiki ist zu gross für eine ZIP-Datei.': 'The wiki is too large for a ZIP file.',
+  'passwoerter': 'passwords',
+  'Alle Einträge ({count})': 'All entries ({count})',
+  'Die Passwörter wurden gerade mehrmals exportiert. Bitte in einer Stunde erneut versuchen.': 'The passwords have just been exported several times. Please try again in an hour.',
+
   // Öffentliche Demo
   'Das ist die Demo: Hier wird nichts gespeichert. Mit deiner eigenen Gemeinde funktioniert es.': 'This is the demo: nothing is saved here. It works with your own church.',
   'Die Demo ist gerade nicht verfügbar.': 'The demo is not available right now.',

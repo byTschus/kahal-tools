@@ -1,11 +1,12 @@
 import { tr } from '../lib/i18n';
-import { Check, Copy, Dices, ExternalLink, Eye, EyeOff, KeyRound, Lock, Plus, Search, Settings2, Trash2 } from 'lucide-react';
+import { Check, Copy, Dices, Download, ExternalLink, Eye, EyeOff, KeyRound, Lock, Plus, Search, Settings2, Trash2 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Alert, Badge, Button, Card, Checkbox, ConfirmButton, Empty, Field, Modal, PageHeader, Spinner, Tabs } from '../components/ui';
 import { Panel, Rail, Workspace } from '../components/Workspace';
 import { api, useAction, useApi } from '../lib/api';
-import { useCan } from '../lib/auth';
+import { useCan, useMe } from '../lib/auth';
+import { downloadText } from '../lib/download';
 import { fmtDate } from '../lib/format';
 import { confirmLeave } from '../lib/unsaved';
 import { useWide } from '../lib/useWide';
@@ -46,7 +47,7 @@ interface LogEntry {
   entryId?: string | null;
   title?: string;
   userName: string;
-  action: 'reveal' | 'create' | 'update' | 'delete';
+  action: 'reveal' | 'create' | 'update' | 'delete' | 'export';
   createdAt: string;
 }
 
@@ -59,10 +60,11 @@ const COLORS: { key: Color; label: string }[] = [
 ];
 
 const ACTION_LABEL: Record<LogEntry['action'], string> = {
-  reveal: 'angezeigt/kopiert',
+  reveal: tr('angezeigt/kopiert'),
   create: tr('erstellt'),
   update: tr('geändert'),
   delete: tr('gelöscht'),
+  export: tr('exportiert'),
 };
 
 const secretOf = (id: string) => api.get<Secret>(`/api/passwords/${id}/secret`);
@@ -150,6 +152,7 @@ function CategoryBadge({ category }: { category?: Category }) {
 
 export function PasswordsPage() {
   const can = useCan();
+  const { me } = useMe();
   const { data, error, loading, reload } = useApi<Overview>('/api/passwords');
   const [tab, setTab] = useState<'entries' | 'log'>('entries');
   const [params] = useSearchParams();
@@ -157,6 +160,7 @@ export function PasswordsPage() {
   const docked = useWide();
   const show = (next: Entry | 'new') => confirmLeave() && setOpen(next);
   const [manage, setManage] = useState(false);
+  const [exporting, setExporting] = useState(false);
 
   return (
     <>
@@ -164,6 +168,11 @@ export function PasswordsPage() {
         {can('passwords', 'settings') && (
           <Button icon={Settings2} onClick={() => setManage(true)}>
             {tr('Kategorien')}
+          </Button>
+        )}
+        {me.user.isAdmin && Boolean(data?.entries.length) && (
+          <Button icon={Download} onClick={() => setExporting(true)}>
+            {tr('Exportieren')}
           </Button>
         )}
         {can('passwords', 'create') && (
@@ -208,8 +217,45 @@ export function PasswordsPage() {
           />
         )}
       </Workspace>
+      {exporting && <ExportModal onClose={() => setExporting(false)} />}
       {manage && data && <CategoryModal data={data} onClose={() => setManage(false)} onChanged={() => void reload()} />}
     </>
+  );
+}
+
+function ExportModal({ onClose }: { onClose: () => void }) {
+  const { busy, error, run } = useAction();
+  const [result, setResult] = useState<{ unreadable: string[] } | null>(null);
+  const start = () =>
+    run(async () => {
+      const file = await api.post<{ fileName: string; csv: string; unreadable: string[] }>('/api/passwords/export');
+      downloadText(file.fileName, file.csv, 'text/csv');
+      setResult({ unreadable: file.unreadable });
+    });
+  return (
+    <Modal
+      title={tr('Passwörter exportieren')}
+      onClose={onClose}
+      footer={
+        result ? (
+          <Button onClick={onClose}>{tr('Schliessen')}</Button>
+        ) : (
+          <>
+            <Button onClick={onClose}>{tr('Abbrechen')}</Button>
+            <Button variant="primary" icon={Download} busy={busy} onClick={() => void start()}>
+              {tr('CSV herunterladen')}
+            </Button>
+          </>
+        )
+      }
+    >
+      <p style={{ marginTop: 0 }}>{tr('Alle Einträge der Gemeinde mit Benutzername, Passwort, Adresse, Notizen und Kategorie, auch aus eingeschränkten Kategorien. Die Datei hat den Aufbau von Bitwarden.')}</p>
+      <Alert kind="warning">{tr('Die Datei ist nicht verschlüsselt. Wer sie öffnen kann, sieht alle Passwörter. Bewahre sie an einem sicheren Ort auf und lösche sie, wenn du sie nicht mehr brauchst.')}</Alert>
+      <p className="muted">{tr('Der Export erscheint im Protokoll.')}</p>
+      <Alert>{error}</Alert>
+      {result && !result.unreadable.length && <Alert kind="success">{tr('Die Datei wurde heruntergeladen.')}</Alert>}
+      {result && result.unreadable.length > 0 && <Alert>{tr('Diese Einträge liessen sich nicht entschlüsseln und fehlen in der Datei: {titles}', { titles: result.unreadable.join(', ') })}</Alert>}
+    </Modal>
   );
 }
 

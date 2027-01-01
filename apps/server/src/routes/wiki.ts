@@ -1,14 +1,18 @@
 import { currentLanguage, msg, tr } from '../lib/i18n.js';
 import { randomBytes } from 'node:crypto';
+import { Readable } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
 import express, { Router, type Request } from 'express';
 import { Prisma, type WikiPage, type WikiSpace } from '@prisma/client';
 import { z } from 'zod';
 import { requirePerm, tid } from '../auth/middleware.js';
 import { prisma } from '../db.js';
 import { HttpError, notFound } from '../lib/http.js';
+import { rateLimit } from '../lib/rateLimit.js';
 import { can } from '../permissions.js';
 import { config } from '../config.js';
 import { WIKI_INLINE_TYPES as INLINE_TYPES } from '../services/wikiFiles.js';
+import { wikiExportEntries, zipEntries } from '../services/wikiExport.js';
 import { searchPage, searchTerms, subtreeIds } from '../services/wikiTree.js';
 
 /**
@@ -100,6 +104,38 @@ wikiRouter.get('/api/wiki/search', requirePerm('wiki', 'view'), async (req, res)
   });
   hits.sort((a, b) => b.score - a.score || a.title.localeCompare(b.title, currentLanguage()));
   res.json(hits.slice(0, 50).map(({ score: _score, ...h }) => h));
+});
+
+// ----- Export -----
+
+/** Grössere ZIP-Dateien bräuchten ein Format, das fflate nicht schreibt */
+const MAX_EXPORT = 3 * 1024 ** 3;
+
+const exportLimit = rateLimit({ max: 10, windowMs: 60 * 60_000, key: (req) => `wiki-export:${req.user!.id}:${req.ip}` });
+
+/** Alle sichtbaren Bereiche als ZIP mit Markdown-Dateien, Bildern und Anhängen (aktuelle Fassungen) */
+wikiRouter.get('/api/wiki/export', requirePerm('wiki', 'settings'), exportLimit, async (req, res) => {
+  const tenantId = tid(req);
+  const spaces = await accessibleSpaces(req);
+  const where = { tenantId, spaceId: { in: spaces.map((s) => s.id) } };
+  const size = await prisma.wikiFile.aggregate({ where: { tenantId, page: where }, _sum: { size: true } });
+  if ((size._sum.size ?? 0) > MAX_EXPORT) throw new HttpError(413, tr('Das Wiki ist zu gross für eine ZIP-Datei.'));
+  const pages = await prisma.wikiPage.findMany({
+    where,
+    select: { id: true, spaceId: true, parentId: true, title: true, content: true, editedAt: true, files: { select: { id: true, fileName: true, createdAt: true }, orderBy: { createdAt: 'asc' } } },
+    orderBy: [{ position: 'asc' }, { title: 'asc' }],
+  });
+  const entries = wikiExportEntries(spaces, pages, config.appUrl);
+  const loadFile = async (id: string) => (await prisma.wikiFile.findFirst({ where: { id, tenantId }, select: { data: true } }))?.data ?? null;
+  res.setHeader('Content-Type', 'application/zip');
+  res.setHeader('Content-Disposition', `attachment; filename="wiki-${new Date().toISOString().slice(0, 10)}.zip"`);
+  res.setHeader('Cache-Control', 'no-store');
+  try {
+    await pipeline(Readable.from(zipEntries(entries, loadFile)), res);
+  } catch (err) {
+    // Die Antwort läuft schon: pipeline hat die Verbindung getrennt, damit der Browser den Download als fehlgeschlagen zeigt
+    if ((err as NodeJS.ErrnoException).code !== 'ERR_STREAM_PREMATURE_CLOSE') console.error('Wiki-Export abgebrochen:', err);
+  }
 });
 
 /** Seiten zu einem Material-Artikel */
