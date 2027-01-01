@@ -1,3 +1,4 @@
+import { tr } from './i18n.js';
 import type { Request, Response } from 'express';
 import { SignJWT, jwtVerify } from 'jose';
 import { config } from '../config.js';
@@ -61,8 +62,8 @@ export async function createOAuthState(res: Response, data: Record<string, strin
 export async function consumeOAuthState(req: Request, res: Response, nonce: unknown): Promise<Record<string, string>> {
   const token = req.cookies?.[STATE_COOKIE];
   res.clearCookie(STATE_COOKIE, { path: '/' });
-  if (!token || typeof nonce !== 'string') throw new Error('OAuth-Status fehlt – bitte erneut versuchen');
+  if (!token || typeof nonce !== 'string') throw new Error(tr('OAuth-Status fehlt – bitte erneut versuchen'));
   const { payload } = await jwtVerify(token, secret);
-  if (payload.nonce !== nonce) throw new Error('OAuth-Status ungültig – bitte erneut versuchen');
+  if (payload.nonce !== nonce) throw new Error(tr('OAuth-Status ungültig – bitte erneut versuchen'));
   return payload as Record<string, string>;
 }

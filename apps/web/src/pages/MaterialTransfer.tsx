@@ -1,3 +1,4 @@
+import { rich, tr } from '../lib/i18n';
 import { Download, FileUp } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { Alert, Badge, Button, Modal, Spinner } from '../components/ui';
@@ -24,29 +25,29 @@ interface ImportPreview {
 
 const COLUMN_LABEL: Record<string, string> = {
   id: 'ID',
-  name: 'Name',
-  brand: 'Marke',
-  model: 'Modell',
-  category: 'Kategorie',
-  subcategory: 'Unterkategorie',
-  group: 'Baugruppe',
-  inventoryNumber: 'Inventar-Nr.',
-  quantity: 'Anzahl',
-  status: 'Status',
-  purchaseDate: 'Kaufdatum',
-  purchasePrice: 'Kaufpreis',
-  currency: 'Währung',
-  rentalPrice: 'Mietpreis',
-  productUrl: 'Link',
-  imageUrl: 'Bild',
-  description: 'Beschreibung',
-  notes: 'Notizen',
+  name: tr('Name'),
+  brand: tr('Marke'),
+  model: tr('Modell'),
+  category: tr('Kategorie'),
+  subcategory: tr('Unterkategorie'),
+  group: tr('Baugruppe'),
+  inventoryNumber: tr('Inventar-Nr.'),
+  quantity: tr('Anzahl'),
+  status: tr('Status'),
+  purchaseDate: tr('Kaufdatum'),
+  purchasePrice: tr('Kaufpreis'),
+  currency: tr('Währung'),
+  rentalPrice: tr('Mietpreis'),
+  productUrl: tr('Link'),
+  imageUrl: tr('Bild'),
+  description: tr('Beschreibung'),
+  notes: tr('Notizen'),
 };
 
 const ACTION: Record<ImportPreview['rows'][number]['action'], { label: string; color: 'green' | 'blue' | 'red' }> = {
-  create: { label: 'Neu', color: 'green' },
-  update: { label: 'Aktualisieren', color: 'blue' },
-  error: { label: 'Fehler', color: 'red' },
+  create: { label: tr('Neu'), color: 'green' },
+  update: { label: tr('Aktualisieren'), color: 'blue' },
+  error: { label: tr('Fehler'), color: 'red' },
 };
 
 export function MaterialTransferModal({ onClose, onImported }: { onClose: () => void; onImported: () => void }) {
@@ -76,7 +77,7 @@ export function MaterialTransferModal({ onClose, onImported }: { onClose: () => 
     const res = await run.run(() => send<{ created: number; updated: number; purchases: number; skipped: number }>(file, true));
     if (!res) return;
     setDone(
-      `${res.created} Artikel neu erstellt, ${res.updated} aktualisiert, ${res.purchases} Käufe übernommen${res.skipped ? `, ${res.skipped} Zeilen mit Fehlern übersprungen` : ''}.`,
+      tr('{created} Artikel neu erstellt, {updated} aktualisiert, {purchases} Käufe übernommen{text}.', { created: res.created, updated: res.updated, purchases: res.purchases, text: res.skipped ? tr(', {skipped} Zeilen mit Fehlern übersprungen', { skipped: res.skipped }) : '' }),
     );
     setPreview(null);
     setFile(null);
@@ -87,15 +88,15 @@ export function MaterialTransferModal({ onClose, onImported }: { onClose: () => 
 
   return (
     <Modal
-      title="Import / Export"
+      title={tr('Import / Export')}
       onClose={onClose}
       wide
       footer={
         <div className="row" style={{ justifyContent: 'flex-end', width: '100%' }}>
-          <Button onClick={onClose}>Schliessen</Button>
+          <Button onClick={onClose}>{tr('Schliessen')}</Button>
           {preview && (
             <Button variant="primary" busy={run.busy} disabled={!importable} onClick={commit}>
-              {importable} Artikel importieren
+              {tr('{importable} Artikel importieren', { importable })}
             </Button>
           )}
         </div>
@@ -103,9 +104,9 @@ export function MaterialTransferModal({ onClose, onImported }: { onClose: () => 
     >
       <div className="stack">
         <div className="section" style={{ marginTop: 0 }}>
-          <h3>Exportieren</h3>
+          <h3>{tr('Exportieren')}</h3>
           <p className="muted">
-            Alle Artikel mit Baugruppe, Preisen und Daten. Die CSV-Datei lässt sich mit Excel öffnen, bearbeiten und wieder importieren. Quittungen und hochgeladene Bilder sind nicht enthalten.
+            {tr('Alle Artikel mit Baugruppe, Preisen und Daten. Die CSV-Datei lässt sich mit Excel öffnen, bearbeiten und wieder importieren. Quittungen und hochgeladene Bilder sind nicht enthalten.')}
           </p>
           <div className="row">
             <a className="btn" href="/api/material/export?format=csv" download>
@@ -119,16 +120,14 @@ export function MaterialTransferModal({ onClose, onImported }: { onClose: () => 
 
         {can('material', 'create') && (
           <div className="section">
-            <h3>Importieren</h3>
+            <h3>{tr('Importieren')}</h3>
             <p className="muted">
-              CSV-, Excel- (.xlsx) oder JSON-Datei mit einer Zeile pro Kauf. Nötig ist nur die Spalte <b>Name</b>; erkannt werden die Spalten wie im Export. Zeilen mit gleicher ID bzw. gleichem Namen,
-              gleicher Marke und gleichem Modell werden zu <b>einem Artikel mit mehreren Käufen</b> zusammengeführt. Vorhandene Artikel (gleiche ID, Inventar-Nr. oder gleicher Name, Marke und Modell)
-              werden aktualisiert, alle anderen neu erstellt. Unbekannte Baugruppen werden angelegt. Tipp: zuerst exportieren und die Datei als Vorlage verwenden.
+              {rich('CSV-, Excel- (.xlsx) oder JSON-Datei mit einer Zeile pro Kauf. Nötig ist nur die Spalte {b}; erkannt werden die Spalten wie im Export. Zeilen mit gleicher ID bzw. gleichem Namen, gleicher Marke und gleichem Modell werden zu {b2} zusammengeführt. Vorhandene Artikel (gleiche ID, Inventar-Nr. oder gleicher Name, Marke und Modell) werden aktualisiert, alle anderen neu erstellt. Unbekannte Baugruppen werden angelegt. Tipp: zuerst exportieren und die Datei als Vorlage verwenden.', { b: <b>{tr('Name')}</b>, b2: <b>{tr('einem Artikel mit mehreren Käufen')}</b> })}
             </p>
             <input ref={input} type="file" accept=".csv,.json,.xlsx,text/csv,application/json" hidden onChange={(e) => void choose(e.target.files?.[0])} />
             <div className="row">
               <Button icon={FileUp} busy={load.busy} onClick={() => input.current?.click()}>
-                {file ? 'Andere Datei wählen' : 'Datei wählen'}
+                {file ? tr('Andere Datei wählen') : tr('Datei wählen')}
               </Button>
               {file && <span className="muted">{file.name}</span>}
             </div>
@@ -149,33 +148,33 @@ function ImportPreviewView({ preview }: { preview: ImportPreview }) {
   return (
     <div className="stack" style={{ gap: 8 }}>
       <div className="row" style={{ flexWrap: 'wrap', gap: 8 }}>
-        <Badge color="green">{preview.create} Artikel neu</Badge>
-        <Badge color="blue">{preview.update} Artikel aktualisieren</Badge>
-        <Badge>{preview.purchases} Käufe</Badge>
-        {preview.errors > 0 && <Badge color="red">{preview.errors} Zeilen mit Fehlern (werden übersprungen)</Badge>}
+        <Badge color="green">{tr('{create} Artikel neu', { create: preview.create })}</Badge>
+        <Badge color="blue">{tr('{update} Artikel aktualisieren', { update: preview.update })}</Badge>
+        <Badge>{tr('{purchases} Käufe', { purchases: preview.purchases })}</Badge>
+        {preview.errors > 0 && <Badge color="red">{tr('{errors} Zeilen mit Fehlern (werden übersprungen)', { errors: preview.errors })}</Badge>}
       </div>
       {preview.merged > 0 && (
         <Alert kind="info">
-          {preview.merged} {preview.merged === 1 ? 'Zeile ist' : 'Zeilen sind'} derselbe Artikel wie eine frühere Zeile und {preview.merged === 1 ? 'wird' : 'werden'} als weiterer Kauf übernommen (siehe „Weiterer Kauf“).
+          {tr('{merged} {text} derselbe Artikel wie eine frühere Zeile und {text2} als weiterer Kauf übernommen (siehe „Weiterer Kauf“).', { merged: preview.merged, text: preview.merged === 1 ? tr('Zeile ist') : tr('Zeilen sind'), text2: preview.merged === 1 ? tr('wird') : tr('werden') })}
         </Alert>
       )}
-      {preview.update > 0 && preview.replacesPurchases && <small className="muted">Bei aktualisierten Artikeln ersetzen die Käufe aus der Datei die bisherigen.</small>}
-      <small className="muted">Erkannte Spalten: {preview.columns.map((c) => COLUMN_LABEL[c] ?? c).join(', ')}</small>
-      {preview.ignored.length > 0 && <small className="muted">Nicht erkannt und ignoriert: {preview.ignored.join(', ')}</small>}
-      {preview.newGroups.length > 0 && <small className="muted">Neue Baugruppen: {preview.newGroups.join(', ')}</small>}
+      {preview.update > 0 && preview.replacesPurchases && <small className="muted">{tr('Bei aktualisierten Artikeln ersetzen die Käufe aus der Datei die bisherigen.')}</small>}
+      <small className="muted">{tr('Erkannte Spalten: {value}', { value: preview.columns.map((c) => COLUMN_LABEL[c] ?? c).join(', ') })}</small>
+      {preview.ignored.length > 0 && <small className="muted">{tr('Nicht erkannt und ignoriert: {value}', { value: preview.ignored.join(', ') })}</small>}
+      {preview.newGroups.length > 0 && <small className="muted">{tr('Neue Baugruppen: {value}', { value: preview.newGroups.join(', ') })}</small>}
       {preview.errors > 0 && (
         <label className="checkbox">
-          <input type="checkbox" checked={onlyErrors} onChange={(e) => setOnlyErrors(e.target.checked)} /> Nur Zeilen mit Fehlern anzeigen
+          <input type="checkbox" checked={onlyErrors} onChange={(e) => setOnlyErrors(e.target.checked)} />{' '}{tr('Nur Zeilen mit Fehlern anzeigen')}
         </label>
       )}
       <div className="table-wrap" style={{ maxHeight: 320, overflow: 'auto' }}>
         <table>
           <thead>
             <tr>
-              <th style={{ width: 60 }}>Zeile</th>
-              <th>Artikel</th>
-              <th>Baugruppe</th>
-              <th>Aktion</th>
+              <th style={{ width: 60 }}>{tr('Zeile')}</th>
+              <th>{tr('Artikel')}</th>
+              <th>{tr('Baugruppe')}</th>
+              <th>{tr('Aktion')}</th>
             </tr>
           </thead>
           <tbody>
@@ -188,14 +187,14 @@ function ImportPreviewView({ preview }: { preview: ImportPreview }) {
                 </td>
                 <td>{r.group ?? '–'}</td>
                 <td>
-                  {r.sameAs != null ? <Badge>Weiterer Kauf (Zeile {r.sameAs})</Badge> : <Badge color={ACTION[r.action].color}>{ACTION[r.action].label}</Badge>}
+                  {r.sameAs != null ? <Badge>{tr('Weiterer Kauf (Zeile {sameAs})', { sameAs: r.sameAs })}</Badge> : <Badge color={ACTION[r.action].color}>{ACTION[r.action].label}</Badge>}
                 </td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
-      {preview.rows.length >= 1000 && <small className="muted">Vorschau zeigt die ersten 1000 Zeilen.</small>}
+      {preview.rows.length >= 1000 && <small className="muted">{tr('Vorschau zeigt die ersten 1000 Zeilen.')}</small>}
     </div>
   );
 }

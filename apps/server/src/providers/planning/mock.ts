@@ -67,7 +67,7 @@ class MockClient implements PlanningClient {
 
   async getIdentity() {
     const person = MOCK_PEOPLE.find((p) => p.externalId === this.personId) ?? MOCK_PEOPLE[0];
-    return { org: { externalId: 'demo-org', name: 'Demo-Gemeinde', timeZone: 'Europe/Zurich' }, person };
+    return { org: { externalId: 'demo-org', name: 'Demo-Gemeinde', timeZone: 'Europe/Zurich', country: 'CH' }, person };
   }
 
   async listEventSources() {

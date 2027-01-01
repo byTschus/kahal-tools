@@ -1,3 +1,4 @@
+import { msg, tr } from '../lib/i18n.js';
 import express, { Router } from 'express';
 import { z } from 'zod';
 import { requirePerm, tid } from '../auth/middleware.js';
@@ -49,7 +50,7 @@ livestreamsRouter.post('/api/livestreams/prepare', requirePerm('livestream', 'cr
 const streamSchema = z.object({
   eventId: z.string().nullable().optional(),
   eventTitle: z.string().nullable().optional(),
-  title: z.string().trim().min(1, 'Titel fehlt').max(100, 'Titel max. 100 Zeichen'),
+  title: z.string().trim().min(1, msg('Titel fehlt')).max(100, msg('Titel max. 100 Zeichen')),
   description: z.string().max(5000).default(''),
   scheduledStart: z.string().datetime({ offset: true }),
   privacy: z.enum(['public', 'unlisted', 'private']),
@@ -60,9 +61,9 @@ const streamSchema = z.object({
 livestreamsRouter.post('/api/livestreams', requirePerm('livestream', 'create'), async (req, res) => {
   const body = streamSchema.parse(req.body);
   const tenantId = tid(req);
-  if (!body.eventId) throw new HttpError(400, 'Bitte einen Plan auswählen');
+  if (!body.eventId) throw new HttpError(400, tr('Bitte einen Plan auswählen'));
   await assertPlanFree('livestream', tenantId, body.eventId);
-  if (new Date(body.scheduledStart).getTime() < Date.now() - 5 * 60_000) throw new HttpError(400, 'Der Startzeitpunkt liegt in der Vergangenheit');
+  if (new Date(body.scheduledStart).getTime() < Date.now() - 5 * 60_000) throw new HttpError(400, tr('Der Startzeitpunkt liegt in der Vergangenheit'));
   const { broadcast, warning } = await createStream(tenantId, { ...body, eventId: body.eventId }, req.user!.id);
   res.status(201).json({ ...broadcast, warning });
 });
@@ -103,7 +104,7 @@ livestreamsRouter.get('/api/livestreams/playlists', requirePerm('livestream', 'c
   res.json(await client.listPlaylists());
 });
 
-const playlistSchema = z.object({ name: z.string().trim().min(1, 'Name fehlt').max(150), privacy: z.enum(['public', 'unlisted', 'private']).default('public') });
+const playlistSchema = z.object({ name: z.string().trim().min(1, msg('Name fehlt')).max(150), privacy: z.enum(['public', 'unlisted', 'private']).default('public') });
 
 livestreamsRouter.post('/api/livestreams/playlists', requirePerm('livestream', 'create'), async (req, res) => {
   const body = playlistSchema.parse(req.body);
@@ -122,8 +123,8 @@ livestreamsRouter.put(
   express.raw({ type: ['image/jpeg', 'image/png'], limit: '3mb' }),
   async (req, res) => {
     const image = req.body as Buffer;
-    if (!Buffer.isBuffer(image) || !image.length) throw new HttpError(400, 'Bitte ein JPEG- oder PNG-Bild hochladen');
-    if (image.length > MAX_THUMBNAIL) throw new HttpError(400, 'Das Bild ist grösser als 2 MB');
+    if (!Buffer.isBuffer(image) || !image.length) throw new HttpError(400, tr('Bitte ein JPEG- oder PNG-Bild hochladen'));
+    if (image.length > MAX_THUMBNAIL) throw new HttpError(400, tr('Das Bild ist grösser als 2 MB'));
     const { client } = await requireStreaming(tid(req));
     await client.setThumbnail(String(req.params.id), image, String(req.headers['content-type']));
     res.json({ ok: true });
@@ -157,7 +158,7 @@ livestreamsRouter.put('/api/livestreams/:id/plan', requirePerm('livestream', 'ed
     await prisma.livestream.update({ where: { id: own.id }, data: link });
   } else {
     const broadcast = await client.getBroadcast(externalId);
-    if (!broadcast) throw new HttpError(404, 'Livestream nicht gefunden');
+    if (!broadcast) throw new HttpError(404, tr('Livestream nicht gefunden'));
     await prisma.livestream.create({
       data: {
         tenantId,

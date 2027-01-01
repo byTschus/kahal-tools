@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { getLanguage } from './i18n';
 
 export class ApiError extends Error {
   constructor(
@@ -14,7 +15,8 @@ async function request<T>(method: string, path: string, body?: unknown, file?: {
   const res = await fetch(path, {
     method,
     credentials: 'same-origin',
-    headers: file ? { 'Content-Type': file.type } : body !== undefined ? { 'Content-Type': 'application/json' } : undefined,
+    // Meldungen des Servers in der Sprache der geöffneten Seite
+    headers: { 'X-Language': getLanguage(), ...(file ? { 'Content-Type': file.type } : body !== undefined ? { 'Content-Type': 'application/json' } : {}) },
     body: file ? file.data : body !== undefined ? JSON.stringify(body) : undefined,
   });
   const text = await res.text();

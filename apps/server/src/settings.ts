@@ -1,6 +1,8 @@
 import { isIBANValid } from 'swissqrbill/utils';
 import { z } from 'zod';
 import { prisma } from './db.js';
+import { contentLanguage, currentLanguage, msg, tr, withLanguage } from './lib/i18n.js';
+import { LANGUAGE_FIELDS, tenantLanguage } from './services/language.js';
 
 const line = (max: number) => z.string().trim().max(max).default('');
 
@@ -14,7 +16,7 @@ export const settingsSchemas = {
     titleTemplate: z.string().default('{{event.title}} | {{event.date | date:"dd.MM.yyyy"}}'),
     descriptionTemplate: z
       .string()
-      .default('{{event.seriesTitle}}\nPredigt: {{people.Pastor | default:"-"}}\n\n{{freitext}}'),
+      .default(() => tr('{{event.seriesTitle}}\nPredigt: {{people.Pastor | default:"-"}}\n\n{{freitext}}')),
     /** Titel (oder Teil davon) des Plan-Items, das den Streamstart markiert. Leer = Gottesdienstbeginn */
     startItemTitle: z.string().default('Livestream'),
     startOffsetMinutes: z.coerce.number().default(0),
@@ -33,7 +35,7 @@ export const settingsSchemas = {
         /** Uhrzeit (HH:MM, Zeitzone der Gemeinde), zu der täglich nachgeschaut wird */
         time: z
           .string()
-          .regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Ungültige Uhrzeit')
+          .regex(/^([01]\d|2[0-3]):[0-5]\d$/, msg('Ungültige Uhrzeit'))
           .default('08:00'),
         /** So viele Tage im Voraus werden Streams erstellt */
         daysAhead: z.coerce.number().int().min(1).max(60).default(7),
@@ -65,8 +67,8 @@ export const settingsSchemas = {
   }),
   podcast: z.object({
     titleTemplate: z.string().default('{{event.title}}'),
-    speakerTemplate: z.string().default('{{people.Pastor | default:"Gemeinde"}}'),
-    descriptionTemplate: z.string().default('Predigt vom {{event.date | date:"dd.MM.yyyy"}}\n{{items.Predigt.description | strip_html}}'),
+    speakerTemplate: z.string().default(() => tr('{{people.Pastor | default:"Gemeinde"}}')),
+    descriptionTemplate: z.string().default(() => tr('Predigt vom {{event.date | date:"dd.MM.yyyy"}}\n{{items.Predigt.description | strip_html}}')),
     imageTemplate: z.string().default('{{series.artwork}}'),
     /** Vorauswahl für das Bild beim Erstellen: Bild aus dem Plan (Vorlage) oder Kanalbild */
     defaultImage: z.enum(['plan', 'channel']).default('plan'),
@@ -83,23 +85,23 @@ export const settingsSchemas = {
         description: z.string().default(''),
         author: z.string().default(''),
         email: z.string().default(''),
-        language: z.string().default('de'),
+        language: z.string().default(() => currentLanguage()),
         category: z.string().default('Religion & Spirituality'),
         imageUrl: z.string().default(''),
         websiteUrl: z.string().default(''),
         explicit: z.boolean().default(false),
       })
-      .default({
+      .default(() => ({
         title: '',
         description: '',
         author: '',
         email: '',
-        language: 'de',
+        language: currentLanguage(),
         category: 'Religion & Spirituality',
         imageUrl: '',
         websiteUrl: '',
         explicit: false,
-      }),
+      })),
     /** Feed zusätzlich als feed.xml auf das Podcast-Hosting hochladen */
     uploadFeed: z.boolean().default(false),
     /** Podcasts automatisch aus Livestreams erstellen, sobald ein Auslöser zutrifft */
@@ -115,13 +117,13 @@ export const settingsSchemas = {
         /** Ausschnitt, wenn das Video nicht geschnitten ist und keine Zeiten angegeben sind */
         cut: z.enum(['video', 'item']).default('video'),
         /** cut=item: Titel (oder Teil davon) des Plan-Items, z.B. "Predigt" */
-        itemTitle: z.string().default('Predigt'),
+        itemTitle: z.string().default(() => tr('Predigt')),
         /** Nur Livestreams, die höchstens so viele Tage zurückliegen */
         maxAgeDays: z.coerce.number().int().min(1).max(60).default(7),
         /** Benutzer, in dessen Namen das Planungstool gelesen wird (vom Server gesetzt) */
         userId: z.string().default(''),
       })
-      .default({ enabled: false, onTrimmed: true, playlistId: '', triggerText: '', cut: 'video', itemTitle: 'Predigt', maxAgeDays: 7, userId: '' }),
+      .default(() => ({ enabled: false, onTrimmed: true, playlistId: '', triggerText: '', cut: 'video' as const, itemTitle: tr('Predigt'), maxAgeDays: 7, userId: '' })),
   }),
   material: z.object({
     /** Geheimer Teil der öffentlichen Meldeseite (/melden/<token>), wird vom Server vergeben */
@@ -150,7 +152,7 @@ export const settingsSchemas = {
           .string()
           .trim()
           .toUpperCase()
-          .regex(/^[A-Z]{2}$/, 'Ländercode mit zwei Buchstaben, z.B. CH')
+          .regex(/^[A-Z]{2}$/, msg('Ländercode mit zwei Buchstaben, z.B. CH'))
           .default('CH'),
         email: line(190),
         phone: line(60),
@@ -161,18 +163,16 @@ export const settingsSchemas = {
       .string()
       .default('')
       .transform((v) => v.replace(/\s+/g, '').toUpperCase())
-      .refine((v) => !v || (/^(CH|LI)\d{2}[0-9A-Z]{17}$/.test(v) && isIBANValid(v)), 'Keine gültige Schweizer IBAN'),
+      .refine((v) => !v || (/^(CH|LI)\d{2}[0-9A-Z]{17}$/.test(v) && isIBANValid(v)), msg('Keine gültige Schweizer IBAN')),
     /** Nur mit QR-IBAN: von der Bank vorgegebener Anfang der Referenznummer (Kunden- oder BESR-ID) */
-    referencePrefix: z.string().trim().regex(/^\d{0,12}$/, 'Höchstens 12 Ziffern').default(''),
-    offerIntro: z.string().max(3000).default('Guten Tag {{kunde}}\n\nVielen Dank für die Anfrage. Gerne offerieren wir das folgende Material zur Miete vom {{von}} bis {{bis}}.'),
+    referencePrefix: z.string().trim().regex(/^\d{0,12}$/, msg('Höchstens 12 Ziffern')).default(''),
+    offerIntro: z.string().max(3000).default(() => tr('Guten Tag {{kunde}}\n\nVielen Dank für die Anfrage. Gerne offerieren wir das folgende Material zur Miete vom {{von}} bis {{bis}}.')),
     offerTerms: z
       .string()
       .max(5000)
-      .default(
-        'Abholung und Rückgabe nach Absprache. Das Material ist in dem Zustand zurückzugeben, in dem es übernommen wurde. Für Verlust und für Schäden während der Mietdauer haftet die Mieterin oder der Mieter; die Versicherung ist ihre bzw. seine Sache. Eine Weitervermietung ist nicht gestattet.\n\nDie Reservation ist verbindlich, sobald wir die unterschriebene Offerte oder eine schriftliche Zusage erhalten haben.\n\nFreundliche Grüsse\n{{gemeinde}}',
-      ),
-    invoiceIntro: z.string().max(3000).default('Guten Tag {{kunde}}\n\nFür die Miete vom {{von}} bis {{bis}} stellen wir folgende Positionen in Rechnung.'),
-    invoiceTerms: z.string().max(5000).default('Zahlbar bis {{zahlbarBis}} ohne Abzug. Vielen Dank.\n\nFreundliche Grüsse\n{{gemeinde}}'),
+      .default(() => tr('Abholung und Rückgabe nach Absprache. Das Material ist in dem Zustand zurückzugeben, in dem es übernommen wurde. Für Verlust und für Schäden während der Mietdauer haftet die Mieterin oder der Mieter; die Versicherung ist ihre bzw. seine Sache. Eine Weitervermietung ist nicht gestattet.\n\nDie Reservation ist verbindlich, sobald wir die unterschriebene Offerte oder eine schriftliche Zusage erhalten haben.\n\nFreundliche Grüsse\n{{gemeinde}}')),
+    invoiceIntro: z.string().max(3000).default(() => tr('Guten Tag {{kunde}}\n\nFür die Miete vom {{von}} bis {{bis}} stellen wir folgende Positionen in Rechnung.')),
+    invoiceTerms: z.string().max(5000).default(() => tr('Zahlbar bis {{zahlbarBis}} ohne Abzug. Vielen Dank.\n\nFreundliche Grüsse\n{{gemeinde}}')),
   }),
   visitors: z.object({
     livestreamEnabled: z.boolean().default(false),
@@ -188,13 +188,17 @@ export function isSettingsKey(key: string): key is SettingsKey {
 }
 
 export async function getSettings<K extends SettingsKey>(tenantId: string, tool: K): Promise<Settings<K>> {
-  const row = await prisma.toolSetting.findUnique({ where: { tenantId_tool: { tenantId, tool } } });
-  const parsed = settingsSchemas[tool].safeParse(row?.data ?? {});
-  return (parsed.success ? parsed.data : settingsSchemas[tool].parse({})) as Settings<K>;
+  const row = await prisma.toolSetting.findUnique({ where: { tenantId_tool: { tenantId, tool } }, include: { tenant: { select: LANGUAGE_FIELDS } } });
+  const tenant = row?.tenant ?? (await prisma.tenant.findUnique({ where: { id: tenantId }, select: LANGUAGE_FIELDS }));
+  // Standardtexte in der Sprache der Gemeinde, nicht der Person, die gerade angemeldet ist
+  return withLanguage(tenant ? tenantLanguage(tenant) : 'de', () => {
+    const parsed = settingsSchemas[tool].safeParse(row?.data ?? {});
+    return (parsed.success ? parsed.data : settingsSchemas[tool].parse({})) as Settings<K>;
+  });
 }
 
 export async function saveSettings<K extends SettingsKey>(tenantId: string, tool: K, input: unknown): Promise<Settings<K>> {
-  const data = settingsSchemas[tool].parse(input) as Settings<K>;
+  const data = withLanguage(contentLanguage(), () => settingsSchemas[tool].parse(input)) as Settings<K>;
   await prisma.toolSetting.upsert({
     where: { tenantId_tool: { tenantId, tool } },
     create: { tenantId, tool, data: data as object },

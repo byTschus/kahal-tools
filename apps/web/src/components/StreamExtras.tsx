@@ -1,3 +1,4 @@
+import { tr } from '../lib/i18n';
 import { ImageOff, ImagePlus, Plus } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { api, useAction, useApi } from '../lib/api';
@@ -29,9 +30,9 @@ export function ThumbnailPicker({
 
   const preview = value.kind === 'file' ? fileUrl : value.kind === 'url' ? proxiedImageUrl(value.url) : currentUrl;
   const tabs = [
-    ...(planImageUrl ? [{ key: 'url' as const, label: 'Bild aus Plan' }] : []),
-    { key: 'file' as const, label: 'Eigenes Bild' },
-    { key: 'none' as const, label: currentUrl ? 'Unverändert' : 'Keines' },
+    ...(planImageUrl ? [{ key: 'url' as const, label: tr('Bild aus Plan') }] : []),
+    { key: 'file' as const, label: tr('Eigenes Bild') },
+    { key: 'none' as const, label: currentUrl ? tr('Unverändert') : tr('Keines') },
   ];
 
   return (
@@ -73,9 +74,9 @@ export function ThumbnailPicker({
         </div>
         <div className="stack" style={{ gap: 6 }}>
           <label className="btn small" style={{ cursor: 'pointer', alignSelf: 'flex-start' }} htmlFor="thumbnail-file">
-            <ImagePlus size={15} /> Bild hochladen
+            <ImagePlus size={15} />{' '}{tr('Bild hochladen')}
           </label>
-          <small>Wird auf 1280×720 zugeschnitten. YouTube erlaubt eigene Thumbnails nur für bestätigte Kanäle.</small>
+          <small>{tr('Wird auf 1280×720 zugeschnitten. YouTube erlaubt eigene Thumbnails nur für bestätigte Kanäle.')}</small>
         </div>
       </div>
     </div>
@@ -88,7 +89,7 @@ interface Playlist {
 }
 
 /** Playlist wählen oder direkt eine neue erstellen */
-export function PlaylistSelect({ value, onChange, emptyLabel = 'Keine Playlist' }: { value: string; onChange: (id: string) => void; emptyLabel?: string }) {
+export function PlaylistSelect({ value, onChange, emptyLabel = tr('Keine Playlist') }: { value: string; onChange: (id: string) => void; emptyLabel?: string }) {
   const { data, loading, error, reload } = useApi<Playlist[]>('/api/livestreams/playlists');
   const [creating, setCreating] = useState(false);
   const [name, setName] = useState('');
@@ -108,7 +109,7 @@ export function PlaylistSelect({ value, onChange, emptyLabel = 'Keine Playlist' 
     <div className="stack" style={{ gap: 8 }}>
       <div className="row" style={{ flexWrap: 'nowrap' }}>
         <select value={value} onChange={(e) => onChange(e.target.value)} disabled={loading && !data}>
-          <option value="">{loading && !data ? 'Playlists werden geladen …' : emptyLabel}</option>
+          <option value="">{loading && !data ? tr('Playlists werden geladen …') : emptyLabel}</option>
           {data?.map((p) => (
             <option key={p.id} value={p.id}>
               {p.name}
@@ -117,7 +118,7 @@ export function PlaylistSelect({ value, onChange, emptyLabel = 'Keine Playlist' 
         </select>
         {!creating && (
           <Button size="small" icon={Plus} onClick={() => setCreating(true)}>
-            Neue Playlist
+            {tr('Neue Playlist')}
           </Button>
         )}
       </div>
@@ -125,20 +126,20 @@ export function PlaylistSelect({ value, onChange, emptyLabel = 'Keine Playlist' 
       {creating && (
         <div className="card-subtle stack" style={{ gap: 8 }}>
           <div className="row" style={{ flexWrap: 'nowrap' }}>
-            <input type="text" autoFocus placeholder="Name der Playlist, z.B. Predigtreihe Psalmen" value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && name.trim() && submit()} />
+            <input type="text" autoFocus placeholder={tr('Name der Playlist, z.B. Predigtreihe Psalmen')} value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && name.trim() && submit()} />
             <select value={privacy} onChange={(e) => setPrivacy(e.target.value as typeof privacy)} style={{ maxWidth: 160 }}>
-              <option value="public">Öffentlich</option>
-              <option value="unlisted">Nicht gelistet</option>
-              <option value="private">Privat</option>
+              <option value="public">{tr('Öffentlich')}</option>
+              <option value="unlisted">{tr('Nicht gelistet')}</option>
+              <option value="private">{tr('Privat')}</option>
             </select>
           </div>
           <Alert>{create.error}</Alert>
           <div className="row">
             <Button size="small" variant="primary" busy={create.busy} disabled={!name.trim()} onClick={submit}>
-              Erstellen
+              {tr('Erstellen')}
             </Button>
             <Button size="small" variant="ghost" onClick={() => setCreating(false)}>
-              Abbrechen
+              {tr('Abbrechen')}
             </Button>
           </div>
         </div>

@@ -1,3 +1,4 @@
+import { rich, tr } from '../../lib/i18n';
 import { CalendarPlus, FlaskConical, UserCheck } from 'lucide-react';
 import { useState } from 'react';
 import { Alert, Badge, Button, Field, Saved } from '../../components/ui';
@@ -37,10 +38,10 @@ export interface Run {
 }
 
 const ACTION: Record<LogEntry['action'], { label: string; color: 'green' | 'red' | 'blue' | 'yellow' | undefined }> = {
-  created: { label: 'Erstellt', color: 'green' },
-  planned: { label: 'Wird erstellt', color: 'blue' },
-  skipped: { label: 'Übersprungen', color: undefined },
-  failed: { label: 'Fehler', color: 'red' },
+  created: { label: tr('Erstellt'), color: 'green' },
+  planned: { label: tr('Wird erstellt'), color: 'blue' },
+  skipped: { label: tr('Übersprungen'), color: undefined },
+  failed: { label: tr('Fehler'), color: 'red' },
 };
 
 export interface AutomationLabels {
@@ -99,17 +100,17 @@ export function AutomationControls<T extends { auto: { enabled: boolean; userId:
     <>
       {info?.user && auto.userId && (
         <p className="muted">
-          Läuft im Namen von <b>{info.user.name}</b> (Zugriff auf das Planungstool).
+          {rich('Läuft im Namen von {b} (Zugriff auf das Planungstool).', { b: <b>{info.user.name}</b> })}
         </p>
       )}
       <Alert>{save.error}</Alert>
       <div className="row" style={{ flexWrap: 'wrap' }}>
         <Button variant="primary" busy={save.busy} onClick={() => void doSave()}>
-          Speichern
+          {tr('Speichern')}
         </Button>
         {auto.enabled && auto.userId && info?.user && info.user.id !== me.user.id && can(tool, 'create') && (
-          <Button icon={UserCheck} onClick={() => void doSave(true)} title="Die Automatik läuft danach mit deinem Zugang zum Planungstool">
-            In meinem Namen ausführen
+          <Button icon={UserCheck} onClick={() => void doSave(true)} title={tr('Die Automatik läuft danach mit deinem Zugang zum Planungstool')}>
+            {tr('In meinem Namen ausführen')}
           </Button>
         )}
         <Saved show={saved} />
@@ -118,11 +119,11 @@ export function AutomationControls<T extends { auto: { enabled: boolean; userId:
         <>
           <Alert>{test.error ?? run.error}</Alert>
           <div className="row">
-            <Button icon={FlaskConical} busy={test.busy} onClick={() => void execute(true)} title="Zeigt, was jetzt erstellt würde, ohne etwas zu ändern">
-              Testlauf
+            <Button icon={FlaskConical} busy={test.busy} onClick={() => void execute(true)} title={tr('Zeigt, was jetzt erstellt würde, ohne etwas zu ändern')}>
+              {tr('Testlauf')}
             </Button>
             <Button icon={CalendarPlus} busy={run.busy} onClick={() => void execute(false)}>
-              Jetzt ausführen
+              {tr('Jetzt ausführen')}
             </Button>
           </div>
         </>
@@ -132,22 +133,22 @@ export function AutomationControls<T extends { auto: { enabled: boolean; userId:
           {result.data.error && <Alert>{result.data.error}</Alert>}
           <Alert kind="info">
             {result.dryRun
-              ? `Testlauf: ${result.data.log.filter((l) => l.action === 'planned').length} ${labels.plural} würden erstellt, ${result.data.skipped} übersprungen.`
-              : `${result.data.created} ${labels.plural} erstellt, ${result.data.skipped} übersprungen.`}
+              ? tr('Testlauf: {n} {plural} würden erstellt, {skipped} übersprungen.', { n: result.data.log.filter((l) => l.action === 'planned').length, plural: labels.plural, skipped: result.data.skipped })
+              : tr('{created} {plural} erstellt, {skipped} übersprungen.', { created: result.data.created, plural: labels.plural, skipped: result.data.skipped })}
           </Alert>
           <LogTable log={result.data.log} labels={labels} />
         </div>
       )}
       {info && info.runs.length > 0 && (
-        <Field label="Letzte Läufe">
+        <Field label={tr('Letzte Läufe')}>
           <div className="table-wrap">
             <table>
               <thead>
                 <tr>
-                  <th>Zeit</th>
-                  <th>Erstellt</th>
-                  <th>Übersprungen</th>
-                  <th>Hinweis</th>
+                  <th>{tr('Zeit')}</th>
+                  <th>{tr('Erstellt')}</th>
+                  <th>{tr('Übersprungen')}</th>
+                  <th>{tr('Hinweis')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -168,15 +169,15 @@ function RunRow({ run, open, onToggle, labels }: { run: Run; open: boolean; onTo
     <>
       <tr>
         <td style={{ whiteSpace: 'nowrap' }}>
-          {fmtDate(run.startedAt)} {run.manual && <small className="muted">(manuell)</small>}
+          {fmtDate(run.startedAt)} {run.manual && <small className="muted">{tr('(manuell)')}</small>}
         </td>
         <td>{run.created}</td>
         <td>{run.skipped}</td>
         <td>
-          {run.error ? <span style={{ color: 'var(--danger)' }}>{run.error}</span> : !run.finishedAt ? 'Läuft …' : ''}{' '}
+          {run.error ? <span style={{ color: 'var(--danger)' }}>{run.error}</span> : !run.finishedAt ? tr('Läuft …') : ''}{' '}
           {run.log && run.log.length > 0 && (
             <Button size="small" variant="ghost" onClick={onToggle}>
-              {open ? 'Ausblenden' : 'Details'}
+              {open ? tr('Ausblenden') : tr('Details')}
             </Button>
           )}
         </td>
@@ -201,7 +202,7 @@ function LogTable({ log, labels }: { log: LogEntry[]; labels: AutomationLabels }
           <tr>
             <th>{labels.source}</th>
             <th>{labels.target}</th>
-            <th>Status</th>
+            <th>{tr('Status')}</th>
           </tr>
         </thead>
         <tbody>
@@ -231,7 +232,7 @@ function LogTable({ log, labels }: { log: LogEntry[]; labels: AutomationLabels }
                         l.streamTitle
                       )}
                     </div>
-                    {l.scheduledStart && <small className="muted">Start {fmtDate(l.scheduledStart)}</small>}
+                    {l.scheduledStart && <small className="muted">{tr('Start {scheduledStart}', { scheduledStart: fmtDate(l.scheduledStart) })}</small>}
                   </>
                 ) : (
                   '–'

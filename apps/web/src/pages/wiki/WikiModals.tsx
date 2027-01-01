@@ -1,3 +1,4 @@
+import { locale, tr } from '../../lib/i18n';
 import { Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { Alert, Button, Checkbox, ConfirmButton, Field, Modal, Spinner } from '../../components/ui';
@@ -19,7 +20,7 @@ function PlaceFields({ data, spaceId, parentId, exclude, onChange }: { data: Wik
   }
   return (
     <div className="grid grid-2">
-      <Field label="Bereich">
+      <Field label={tr('Bereich')}>
         <select value={spaceId} onChange={(e) => onChange(e.target.value, null)}>
           {data.spaces.map((s) => (
             <option key={s.id} value={s.id}>
@@ -28,9 +29,9 @@ function PlaceFields({ data, spaceId, parentId, exclude, onChange }: { data: Wik
           ))}
         </select>
       </Field>
-      <Field label="Übergeordnete Seite">
+      <Field label={tr('Übergeordnete Seite')}>
         <select value={parentId ?? ''} onChange={(e) => onChange(spaceId, e.target.value || null)}>
-          <option value="">Keine (oberste Ebene)</option>
+          <option value="">{tr('Keine (oberste Ebene)')}</option>
           {options.map(({ page, depth }) => (
             <option key={page.id} value={page.id}>
               {'   '.repeat(depth)}
@@ -53,20 +54,20 @@ export function NewPageModal({ data, spaceId: initialSpace, parentId: initialPar
   };
   return (
     <Modal
-      title="Neue Seite"
+      title={tr('Neue Seite')}
       onClose={onClose}
       footer={
         <>
-          <Button onClick={onClose}>Abbrechen</Button>
+          <Button onClick={onClose}>{tr('Abbrechen')}</Button>
           <Button variant="primary" busy={create.busy} disabled={create.busy || !title.trim()} onClick={submit}>
-            Erstellen und schreiben
+            {tr('Erstellen und schreiben')}
           </Button>
         </>
       }
     >
       <Alert>{create.error}</Alert>
-      <Field label="Titel">
-        <input type="text" value={title} autoFocus onChange={(e) => setTitle(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && title.trim() && !create.busy && void submit()} placeholder="z.B. Mischpult einschalten" />
+      <Field label={tr('Titel')}>
+        <input type="text" value={title} autoFocus onChange={(e) => setTitle(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && title.trim() && !create.busy && void submit()} placeholder={tr('z.B. Mischpult einschalten')} />
       </Field>
       <PlaceFields data={data} {...place} onChange={(spaceId, parentId) => setPlace({ spaceId, parentId })} />
     </Modal>
@@ -81,11 +82,11 @@ export function MoveModal({ data, page, onClose, onMoved }: { data: WikiOverview
   const move = useAction();
   return (
     <Modal
-      title={`„${page.title}“ verschieben`}
+      title={tr('„{title}“ verschieben', { title: page.title })}
       onClose={onClose}
       footer={
         <>
-          <Button onClick={onClose}>Abbrechen</Button>
+          <Button onClick={onClose}>{tr('Abbrechen')}</Button>
           <Button
             variant="primary"
             busy={move.busy}
@@ -96,7 +97,7 @@ export function MoveModal({ data, page, onClose, onMoved }: { data: WikiOverview
               })
             }
           >
-            Verschieben
+            {tr('Verschieben')}
           </Button>
         </>
       }
@@ -111,12 +112,12 @@ export function MoveModal({ data, page, onClose, onMoved }: { data: WikiOverview
           setAfterId(siblings(spaceId, parentId).at(-1)?.id ?? null);
         }}
       />
-      <Field label="Reihenfolge" hint="Unterseiten werden mitverschoben.">
+      <Field label={tr('Reihenfolge')} hint={tr('Unterseiten werden mitverschoben.')}>
         <select value={afterId ?? ''} onChange={(e) => setAfterId(e.target.value || null)}>
-          <option value="">Zuoberst</option>
+          <option value="">{tr('Zuoberst')}</option>
           {siblings(place.spaceId, place.parentId).map((p) => (
             <option key={p.id} value={p.id}>
-              Nach „{p.title}“
+              {tr('Nach „{title}“', { title: p.title })}
             </option>
           ))}
         </select>
@@ -139,12 +140,12 @@ export function HistoryModal({ page, canRestore, onClose, onRestored }: { page: 
   const restore = useAction();
   return (
     <Modal
-      title={`Verlauf: ${page.title}`}
+      title={tr('Verlauf: {title}', { title: page.title })}
       onClose={onClose}
       wide
       footer={
         <>
-          <Button onClick={onClose}>Schliessen</Button>
+          <Button onClick={onClose}>{tr('Schliessen')}</Button>
           {canRestore && version !== page.version && (
             <Button
               variant="primary"
@@ -156,7 +157,7 @@ export function HistoryModal({ page, canRestore, onClose, onRestored }: { page: 
                 })
               }
             >
-              Diese Fassung wiederherstellen
+              {tr('Diese Fassung wiederherstellen')}
             </Button>
           )}
         </>
@@ -168,7 +169,7 @@ export function HistoryModal({ page, canRestore, onClose, onRestored }: { page: 
           {!data && !error && <Spinner />}
           {data?.map((r) => (
             <button key={r.version} type="button" className={`history-item ${r.version === version ? 'active' : ''}`} aria-pressed={r.version === version} onClick={() => setVersion(r.version)}>
-              <b>{r.version === page.version ? 'Aktuelle Fassung' : fmtDate(r.createdAt)}</b>
+              <b>{r.version === page.version ? tr('Aktuelle Fassung') : fmtDate(r.createdAt)}</b>
               <small className="muted">
                 {r.version === page.version && `${fmtDate(r.createdAt)} · `}
                 {r.userName}
@@ -180,7 +181,7 @@ export function HistoryModal({ page, canRestore, onClose, onRestored }: { page: 
           {shown?.version === version ? (
             <>
               {shown.title !== page.title && <h2>{shown.title}</h2>}
-              {shown.content.trim() ? <WikiContent content={shown.content} /> : <p className="muted">Leere Seite</p>}
+              {shown.content.trim() ? <WikiContent content={shown.content} /> : <p className="muted">{tr('Leere Seite')}</p>}
             </>
           ) : (
             !shownError && <Spinner />
@@ -201,14 +202,14 @@ export function ArticlesModal({ page, onClose, onSaved }: { page: WikiPageDetail
   const list = (data ?? [])
     .filter((a) => ids.includes(a.id) || a.status !== 'retired')
     .filter((a) => [a.name, a.brand, a.model, a.category].some((v) => v?.toLowerCase().includes(q)))
-    .sort((a, b) => a.name.localeCompare(b.name, 'de'));
+    .sort((a, b) => a.name.localeCompare(b.name, locale()));
   return (
     <Modal
-      title="Material verknüpfen"
+      title={tr('Material verknüpfen')}
       onClose={onClose}
       footer={
         <>
-          <Button onClick={onClose}>Abbrechen</Button>
+          <Button onClick={onClose}>{tr('Abbrechen')}</Button>
           <Button
             variant="primary"
             busy={save.busy}
@@ -219,14 +220,14 @@ export function ArticlesModal({ page, onClose, onSaved }: { page: WikiPageDetail
               })
             }
           >
-            Speichern
+            {tr('Speichern')}
           </Button>
         </>
       }
     >
       <Alert>{error?.message ?? save.error}</Alert>
-      <p className="muted">Beim Artikel erscheint dann ein Link auf diese Seite.</p>
-      <input type="search" placeholder="Artikel suchen" aria-label="Artikel suchen" value={query} autoFocus onChange={(e) => setQuery(e.target.value)} />
+      <p className="muted">{tr('Beim Artikel erscheint dann ein Link auf diese Seite.')}</p>
+      <input type="search" placeholder={tr('Artikel suchen')} aria-label={tr('Artikel suchen')} value={query} autoFocus onChange={(e) => setQuery(e.target.value)} />
       {!data && !error && <Spinner />}
       <div className="stack" style={{ gap: 8, maxHeight: 340, overflow: 'auto' }}>
         {list.map((a) => (
@@ -241,7 +242,7 @@ export function ArticlesModal({ page, onClose, onSaved }: { page: WikiPageDetail
             }
           />
         ))}
-        {data && !list.length && <p className="muted">Nichts gefunden.</p>}
+        {data && !list.length && <p className="muted">{tr('Nichts gefunden.')}</p>}
       </div>
     </Modal>
   );
@@ -259,14 +260,14 @@ export function SpaceModal({ space, data, onClose, onSaved }: { space: WikiSpace
     });
   return (
     <Modal
-      title={space ? `Bereich „${space.name}“` : 'Neuer Bereich'}
+      title={space ? tr('Bereich „{name}“', { name: space.name }) : tr('Neuer Bereich')}
       onClose={onClose}
       footer={
         <>
           {space && (
             <ConfirmButton
               icon={Trash2}
-              question={`Bereich „${space.name}“ löschen?`}
+              question={tr('Bereich „{name}“ löschen?', { name: space.name })}
               style={{ marginRight: 'auto' }}
               onConfirm={() =>
                 save
@@ -278,27 +279,27 @@ export function SpaceModal({ space, data, onClose, onSaved }: { space: WikiSpace
               }
             />
           )}
-          <Button onClick={onClose}>Abbrechen</Button>
+          <Button onClick={onClose}>{tr('Abbrechen')}</Button>
           <Button variant="primary" busy={save.busy} disabled={save.busy || !name.trim()} onClick={submit}>
-            Speichern
+            {tr('Speichern')}
           </Button>
         </>
       }
     >
       <Alert>{save.error}</Alert>
-      <Field label="Name">
-        <input type="text" value={name} autoFocus onChange={(e) => setName(e.target.value)} placeholder="z.B. Technik, Kinderdienst" />
+      <Field label={tr('Name')}>
+        <input type="text" value={name} autoFocus onChange={(e) => setName(e.target.value)} placeholder={tr('z.B. Technik, Kinderdienst')} />
       </Field>
-      <Field label="Wer sieht den Bereich?" hint="Keine Gruppe gewählt = alle mit dem Recht „Wiki ansehen“. Administratoren sehen immer alles.">
+      <Field label={tr('Wer sieht den Bereich?')} hint={tr('Keine Gruppe gewählt = alle mit dem Recht „Wiki ansehen“. Administratoren sehen immer alles.')}>
         {data.groups.length ? (
           <div className="stack" style={{ gap: 6 }}>
             {data.groups.map((g) => (
-              <Checkbox key={g.id} checked={groupIds.includes(g.id)} onChange={(on) => setGroupIds((v) => (on ? [...v, g.id] : v.filter((x) => x !== g.id)))} label={`Nur Gruppe ${g.name}`} />
+              <Checkbox key={g.id} checked={groupIds.includes(g.id)} onChange={(on) => setGroupIds((v) => (on ? [...v, g.id] : v.filter((x) => x !== g.id)))} label={tr('Nur Gruppe {name}', { name: g.name })} />
             ))}
           </div>
         ) : (
           <p className="muted" style={{ margin: 0 }}>
-            Es gibt noch keine Gruppen. Unter Einstellungen → Gruppen anlegen, um Bereiche einzuschränken.
+            {tr('Es gibt noch keine Gruppen. Unter Einstellungen → Gruppen anlegen, um Bereiche einzuschränken.')}
           </p>
         )}
       </Field>

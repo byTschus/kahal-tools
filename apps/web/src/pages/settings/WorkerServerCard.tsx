@@ -1,3 +1,4 @@
+import { tr } from '../../lib/i18n';
 import { Server } from 'lucide-react';
 import { useEffect } from 'react';
 import { Badge, Card } from '../../components/ui';
@@ -10,11 +11,11 @@ type WorkerServerStatus =
   | { enabled: true; phase: Phase; autoStart: boolean; autoStop: boolean; idleMinutes: number; waiting: number };
 
 const PHASE: Record<Phase, { label: string; color?: 'green' | 'yellow' }> = {
-  running: { label: 'Läuft', color: 'green' },
-  starting: { label: 'Startet …', color: 'yellow' },
-  stopping: { label: 'Fährt herunter …', color: 'yellow' },
-  stopped: { label: 'Ruht' },
-  unknown: { label: 'Status unbekannt' },
+  running: { label: tr('Läuft'), color: 'green' },
+  starting: { label: tr('Startet …'), color: 'yellow' },
+  stopping: { label: tr('Fährt herunter …'), color: 'yellow' },
+  stopped: { label: tr('Ruht') },
+  unknown: { label: tr('Status unbekannt') },
 };
 
 /**
@@ -36,22 +37,22 @@ export function WorkerServerCard() {
   const phase = PHASE[data.phase];
 
   return (
-    <Card title="Podcast-Verarbeitung">
+    <Card title={tr('Podcast-Verarbeitung')}>
       <div className="row" style={{ flexWrap: 'nowrap', alignItems: 'flex-start' }}>
         <Server size={18} style={{ flex: 'none', marginTop: 2 }} />
         <div className="stack" style={{ gap: 6 }}>
           <div className="row" style={{ gap: 8 }}>
-            <b>Worker-Server</b>
+            <b>{tr('Worker-Server')}</b>
             <Badge color={phase.color}>{phase.label}</Badge>
           </div>
           <small className="muted">
             {data.autoStart
-              ? `Er startet automatisch, sobald ein Podcast wartet (dauert etwa eine Minute)${data.autoStop ? `, und ruht nach ${data.idleMinutes} Minuten ohne Auftrag wieder` : ''}.`
-              : 'Er wird vom Betreiber von kahal.tools gestartet.'}
+              ? tr('Er startet automatisch, sobald ein Podcast wartet (dauert etwa eine Minute){text}.', { text: data.autoStop ? tr(', und ruht nach {idleMinutes} Minuten ohne Auftrag wieder', { idleMinutes: data.idleMinutes }) : '' })
+              : tr('Er wird vom Betreiber von kahal.tools gestartet.')}
           </small>
           {data.waiting > 0 && (
             <small>
-              {data.waiting === 1 ? '1 Podcast wird' : `${data.waiting} Podcasts werden`} {data.phase === 'running' ? 'verarbeitet oder warten darauf' : 'verarbeitet, sobald der Server läuft'}.
+              {data.waiting === 1 ? tr('1 Podcast wird') : tr('{waiting} Podcasts werden', { waiting: data.waiting })} {data.phase === 'running' ? tr('verarbeitet oder warten darauf') : tr('verarbeitet, sobald der Server läuft')}.
             </small>
           )}
         </div>

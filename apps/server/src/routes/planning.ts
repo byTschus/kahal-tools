@@ -1,3 +1,4 @@
+import { tr } from '../lib/i18n.js';
 import { Router } from 'express';
 import { z } from 'zod';
 import { requireUser, tid } from '../auth/middleware.js';
@@ -18,7 +19,7 @@ export function eventRange(req: Request) {
   const range = String(req.query.range ?? 'upcoming');
   const from = req.query.from ? new Date(String(req.query.from)) : range === 'upcoming' ? new Date(now - day) : new Date(now - 180 * day);
   const to = req.query.to ? new Date(String(req.query.to)) : range === 'past' ? new Date(now) : new Date(now + 120 * day);
-  if (isNaN(from.getTime()) || isNaN(to.getTime())) throw new HttpError(400, 'Ungültiger Zeitraum');
+  if (isNaN(from.getTime()) || isNaN(to.getTime())) throw new HttpError(400, tr('Ungültiger Zeitraum'));
   return { from, to, order: (range === 'past' ? 'desc' : 'asc') as 'asc' | 'desc' };
 }
 
@@ -51,7 +52,7 @@ planningRouter.get('/api/planning/events/:id/variables', async (req, res) => {
   const client = await planningClientFor(req.user!);
   const event = await client.getEvent(String(req.params.id));
   res.json({
-    variables: [...listVariables(event.variables), { path: 'freitext', sample: '(Freitext beim Erstellen)' }],
+    variables: [...listVariables(event.variables), { path: 'freitext', sample: tr('(Freitext beim Erstellen)') }],
     filters: filterNames,
     items: event.items,
   });

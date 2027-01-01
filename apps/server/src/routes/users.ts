@@ -1,3 +1,5 @@
+import { tr, withLanguage } from '../lib/i18n.js';
+import { userLanguage } from '../services/language.js';
 import { Router } from 'express';
 import { z } from 'zod';
 import { requireAdmin, tid } from '../auth/middleware.js';
@@ -39,16 +41,16 @@ const loginUrlOf = (req: Request) => `${config.appUrl}/login/${req.user!.tenant.
 type InviteMailResult = { status: 'sent' | 'disabled' | 'no-email' | 'failed'; error?: string; loginUrl: string };
 
 /** Schickt die Einladungs-E-Mail; Fehler verhindern die Einladung nicht, sondern werden zurückgemeldet */
-async function sendInvite(req: Request, user: { name: string; email: string | null }): Promise<InviteMailResult> {
+async function sendInvite(req: Request, user: { name: string; email: string | null; language?: string | null }): Promise<InviteMailResult> {
   const loginUrl = loginUrlOf(req);
   if (!mailEnabled()) return { status: 'disabled', loginUrl };
   if (!user.email) return { status: 'no-email', loginUrl };
   const tenant = req.user!.tenant;
-  const mail = await composeMail(
+  const mail = await withLanguage(userLanguage({ language: user.language ?? null }, tenant), () => composeMail(
     'invite',
     { vorname: firstNameOf(user.name), gemeinde: tenant.name, person: req.user!.name, planungstool: getPlanningProvider(tenant.planningProvider).label },
     loginUrl,
-  );
+  ));
   try {
     await sendMail({ to: user.email, replyTo: req.user!.email ?? undefined, ...mail });
     return { status: 'sent', loginUrl };
@@ -96,7 +98,7 @@ usersRouter.post('/api/users/invite', async (req, res) => {
   const body = inviteSchema.parse(req.body);
   const tenantId = tid(req);
   const exists = await prisma.user.findUnique({ where: { tenantId_externalPersonId: { tenantId, externalPersonId: body.externalPersonId } } });
-  if (exists) throw new HttpError(409, 'Diese Person ist bereits eingetragen');
+  if (exists) throw new HttpError(409, tr('Diese Person ist bereits eingetragen'));
   const groups = await prisma.group.findMany({ where: { tenantId, id: { in: body.groupIds } } });
   const user = await prisma.user.create({
     data: {
@@ -117,8 +119,8 @@ usersRouter.post('/api/users/invite', async (req, res) => {
 /** Einladungs-E-Mail erneut senden (nur für Personen, die sich noch nicht angemeldet haben) */
 usersRouter.post('/api/users/:id/invite-mail', async (req, res) => {
   const user = await prisma.user.findFirst({ where: { id: String(req.params.id), tenantId: tid(req) } });
-  if (!user) throw notFound('Benutzer');
-  if (user.status !== 'invited') throw new HttpError(400, 'Diese Person hat sich bereits angemeldet');
+  if (!user) throw notFound(tr('Benutzer'));
+  if (user.status !== 'invited') throw new HttpError(400, tr('Diese Person hat sich bereits angemeldet'));
   res.json(await sendInvite(req, user));
 });
 
@@ -133,7 +135,7 @@ usersRouter.patch('/api/users/:id', async (req, res) => {
   const body = updateSchema.parse(req.body);
   const tenantId = tid(req);
   const user = await prisma.user.findFirst({ where: { id: String(req.params.id), tenantId } });
-  if (!user) throw notFound('Benutzer');
+  if (!user) throw notFound(tr('Benutzer'));
   if (user.isAdmin && (body.isAdmin === false || body.status === 'disabled')) await assertAdminRemains(tenantId, user.id);
 
   if (body.groupIds) {
@@ -156,8 +158,8 @@ usersRouter.patch('/api/users/:id', async (req, res) => {
 usersRouter.delete('/api/users/:id', async (req, res) => {
   const tenantId = tid(req);
   const user = await prisma.user.findFirst({ where: { id: String(req.params.id), tenantId } });
-  if (!user) throw notFound('Benutzer');
-  if (user.id === req.user!.id) throw new HttpError(400, 'Du kannst dich nicht selbst löschen');
+  if (!user) throw notFound(tr('Benutzer'));
+  if (user.id === req.user!.id) throw new HttpError(400, tr('Du kannst dich nicht selbst löschen'));
   if (user.isAdmin) await assertAdminRemains(tenantId, user.id);
   await prisma.user.delete({ where: { id: user.id } });
   res.json({ ok: true });
@@ -195,7 +197,7 @@ usersRouter.get('/api/groups', async (req, res) => {
 usersRouter.post('/api/groups', async (req, res) => {
   const body = groupSchema.parse(req.body);
   const tenantId = tid(req);
-  if (await prisma.group.findFirst({ where: { tenantId, name: body.name } })) throw new HttpError(409, 'Eine Gruppe mit diesem Namen existiert bereits');
+  if (await prisma.group.findFirst({ where: { tenantId, name: body.name } })) throw new HttpError(409, tr('Eine Gruppe mit diesem Namen existiert bereits'));
   const group = await prisma.group.create({ data: { tenantId, name: body.name, permissions: sanitizePermissions(body.permissions) } });
   await setMembers(tenantId, group.id, body.memberIds);
   res.status(201).json((await presentGroups(tenantId)).find((g) => g.id === group.id));
@@ -205,7 +207,7 @@ usersRouter.patch('/api/groups/:id', async (req, res) => {
   const body = groupSchema.partial().parse(req.body);
   const tenantId = tid(req);
   const group = await prisma.group.findFirst({ where: { id: String(req.params.id), tenantId } });
-  if (!group) throw notFound('Gruppe');
+  if (!group) throw notFound(tr('Gruppe'));
   await prisma.group.update({
     where: { id: group.id },
     data: { name: body.name, permissions: body.permissions !== undefined ? sanitizePermissions(body.permissions) : undefined },
@@ -216,6 +218,6 @@ usersRouter.patch('/api/groups/:id', async (req, res) => {
 
 usersRouter.delete('/api/groups/:id', async (req, res) => {
   const { count } = await prisma.group.deleteMany({ where: { id: String(req.params.id), tenantId: tid(req) } });
-  if (!count) throw notFound('Gruppe');
+  if (!count) throw notFound(tr('Gruppe'));
   res.json({ ok: true });
 });

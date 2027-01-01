@@ -1,3 +1,5 @@
+import { tr, withLanguage } from '../lib/i18n.js';
+import { LANGUAGE_FIELDS, userLanguage } from './language.js';
 import { randomBytes } from 'node:crypto';
 import { config } from '../config.js';
 import { prisma } from '../db.js';
@@ -29,15 +31,15 @@ export async function reportRecipients(tenantId: string, tool: ToolKey = 'materi
   });
   const explicit = users.filter((u) => can(explicitPermissions(u), tool, 'notify'));
   const list = explicit.length ? explicit : users.filter((u) => u.isAdmin);
-  return { fallbackToAdmins: !explicit.length, users: list.map((u) => ({ id: u.id, name: u.name, email: u.email })) };
+  return { fallbackToAdmins: !explicit.length, users: list.map((u) => ({ id: u.id, name: u.name, email: u.email, language: u.language })) };
 }
 
 /** Kurzinfo zum Artikel für die E-Mail */
 function articleInfo(a: { brand: string | null; model: string | null; inventoryNumber: string | null; group?: { name: string } | null }) {
   return [
     [a.brand, a.model].filter(Boolean).join(' '),
-    a.group ? `Baugruppe: ${a.group.name}` : '',
-    a.inventoryNumber ? `Inventar-Nr.: ${a.inventoryNumber}` : '',
+    a.group ? tr('Baugruppe: {name}', { name: a.group.name }) : '',
+    a.inventoryNumber ? tr('Inventar-Nr.: {inventoryNumber}', { inventoryNumber: a.inventoryNumber }) : '',
   ]
     .filter(Boolean)
     .join('\n');
@@ -61,9 +63,9 @@ export async function createDefectReport(
   articleId: string | null,
   input: { reporterName: string; reporterEmail?: string | null; reporterPhone?: string | null; description: string; itemText?: string | null; photos?: ReportPhoto[] },
 ) {
-  const tenant = await prisma.tenant.findUniqueOrThrow({ where: { id: tenantId }, select: { name: true } });
+  const tenant = await prisma.tenant.findUniqueOrThrow({ where: { id: tenantId }, select: { name: true, ...LANGUAGE_FIELDS } });
   const article = articleId ? await prisma.article.findFirst({ where: { id: articleId, tenantId }, include: { group: { select: { name: true } } } }) : null;
-  if (articleId && !article) throw new Error('Artikel nicht gefunden');
+  if (articleId && !article) throw new Error(tr('Artikel nicht gefunden'));
   const photos = input.photos ?? [];
   const report = await prisma.defectReport.create({
     data: {
@@ -84,15 +86,15 @@ export async function createDefectReport(
     const { users } = await reportRecipients(tenantId);
     const total = photos.reduce((n, p) => n + p.data.length, 0);
     const attach = total <= MAX_MAIL_ATTACHMENTS;
-    const mail = await composeMail(
+    const compose = () => composeMail(
       'defect',
       {
         gemeinde: tenant.name,
-        artikel: article?.name ?? input.itemText?.trim() ?? 'Unbekanntes Gerät',
-        artikelinfo: article ? articleInfo(article) : 'Ohne Artikel gemeldet – bitte in der App einem Artikel zuordnen.',
-        kontakt: [input.reporterName, input.reporterEmail, input.reporterPhone && `Tel. ${input.reporterPhone}`].filter(Boolean).join(' · '),
+        artikel: article?.name ?? input.itemText?.trim() ?? tr('Unbekanntes Gerät'),
+        artikelinfo: article ? articleInfo(article) : tr('Ohne Artikel gemeldet – bitte in der App einem Artikel zuordnen.'),
+        kontakt: [input.reporterName, input.reporterEmail, input.reporterPhone && tr('Tel. {reporterPhone}', { reporterPhone: input.reporterPhone })].filter(Boolean).join(' · '),
         beschreibung: input.description,
-        fotos: photos.length ? `${photos.length} Foto${photos.length > 1 ? 's' : ''}${attach ? ' im Anhang' : ' in der App'}` : '',
+        fotos: photos.length ? attach ? tr('{n} {n|Foto|Fotos} im Anhang', { n: photos.length }) : tr('{n} {n|Foto|Fotos} in der App', { n: photos.length }) : '',
       },
       `${config.appUrl}/material?tab=reports&report=${report.id}`,
     );
@@ -100,6 +102,7 @@ export async function createDefectReport(
     for (const u of users) {
       if (!u.email) continue;
       try {
+        const mail = await withLanguage(userLanguage(u, tenant), compose);
         await sendMail({ to: u.email, replyTo: input.reporterEmail || undefined, ...mail, attachments });
         notified++;
       } catch (err) {

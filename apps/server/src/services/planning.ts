@@ -1,3 +1,4 @@
+import { tr } from '../lib/i18n.js';
 import type { User } from '@prisma/client';
 import { prisma } from '../db.js';
 import { decryptJson, encryptJson } from '../lib/crypto.js';
@@ -12,7 +13,7 @@ import { getPlanningProvider, type PlanningClient, type PlanningEventDetail, typ
 export async function planningClientFor(user: User & { tenant: { planningProvider: string } }): Promise<PlanningClient> {
   const provider = getPlanningProvider(user.tenant.planningProvider);
   let tokens = decryptJson<PlanningTokens>(user.planningAuth);
-  if (!tokens) throw new HttpError(401, 'Bitte neu anmelden, um auf das Planungstool zuzugreifen', 'reauth');
+  if (!tokens) throw new HttpError(401, tr('Bitte neu anmelden, um auf das Planungstool zuzugreifen'), 'reauth');
   if (isExpired(tokens)) tokens = await renewTokens(user, provider);
   return provider.createClient(tokens, () => storedTokens(user.id));
 }
@@ -35,7 +36,7 @@ function renewTokens(user: Pick<User, 'id' | 'tenantId'>, provider: PlanningProv
   if (pending) return pending;
   const run = (async () => {
     const tokens = await storedTokens(user.id);
-    if (!tokens) throw new HttpError(401, 'Bitte neu anmelden, um auf das Planungstool zuzugreifen', 'reauth');
+    if (!tokens) throw new HttpError(401, tr('Bitte neu anmelden, um auf das Planungstool zuzugreifen'), 'reauth');
     if (!isExpired(tokens)) return tokens;
     const app = provider.requiresApp ? await appForClientId(user.tenantId, provider.key, tokens.clientId) : null;
     const renewed = await provider.refresh(tokens, app);
@@ -56,10 +57,10 @@ export function resolveStartTime(event: PlanningEventDetail, settings: StartTime
   const needle = settings.startItemTitle.trim().toLowerCase();
   const item = needle ? event.items.find((i) => i.title.toLowerCase().includes(needle) && i.startsAt) : undefined;
   const base = item?.startsAt ?? event.startsAt;
-  if (!base) return { startsAt: null, source: 'Keine Zeit im Plan gefunden' };
+  if (!base) return { startsAt: null, source: tr('Keine Zeit im Plan gefunden') };
   const date = new Date(new Date(base).getTime() + settings.startOffsetMinutes * 60_000);
   return {
     startsAt: date.toISOString(),
-    source: item ? `Item "${item.title}"` : needle ? `Gottesdienstbeginn (Item "${settings.startItemTitle}" nicht gefunden)` : 'Gottesdienstbeginn',
+    source: item ? tr('Item "{title}"', { title: item.title }) : needle ? tr('Gottesdienstbeginn (Item "{startItemTitle}" nicht gefunden)', { startItemTitle: settings.startItemTitle }) : tr('Gottesdienstbeginn'),
   };
 }

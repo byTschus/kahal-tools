@@ -1,3 +1,4 @@
+import { locale } from './i18n';
 let timeZone = 'Europe/Zurich';
 export const setTimeZone = (tz: string) => {
   timeZone = tz;
@@ -6,7 +7,7 @@ export const setTimeZone = (tz: string) => {
 export function fmtDate(iso: string | null | undefined, withTime = true) {
   if (!iso) return '–';
   const d = new Date(iso);
-  return d.toLocaleString('de-CH', {
+  return d.toLocaleString(locale(), {
     timeZone,
     weekday: 'short',
     day: '2-digit',
@@ -58,6 +59,6 @@ export function fmtBytes(bytes: number | null | undefined) {
   return bytes > 1e6 ? `${(bytes / 1e6).toFixed(1)} MB` : `${Math.round(bytes / 1e3)} kB`;
 }
 
-export const fmtNumber = (n: number | null | undefined) => (n == null ? '–' : n.toLocaleString('de-CH'));
+export const fmtNumber = (n: number | null | undefined) => (n == null ? '–' : n.toLocaleString(locale()));
 
 export const isoDate = (d: Date) => d.toISOString().slice(0, 10);

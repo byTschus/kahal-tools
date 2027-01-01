@@ -1,3 +1,4 @@
+import { tr } from '../lib/i18n.js';
 import { XMLParser } from 'fast-xml-parser';
 import { prisma } from '../db.js';
 import { HttpError } from '../lib/http.js';
@@ -66,10 +67,10 @@ export function parseFeed(xml: string): ParsedFeed {
   try {
     doc = parser.parse(xml);
   } catch {
-    throw new HttpError(400, 'Die Adresse liefert keinen gültigen RSS-Feed');
+    throw new HttpError(400, tr('Die Adresse liefert keinen gültigen RSS-Feed'));
   }
   const channel = doc?.rss?.channel;
-  if (!channel) throw new HttpError(400, 'Die Adresse liefert keinen RSS-Feed (kein <channel> gefunden)');
+  if (!channel) throw new HttpError(400, tr('Die Adresse liefert keinen RSS-Feed (kein <channel> gefunden)'));
   const items: any[] = Array.isArray(channel.item) ? channel.item : channel.item ? [channel.item] : [];
 
   const episodes: FeedEpisode[] = [];
@@ -80,7 +81,7 @@ export function parseFeed(xml: string): ParsedFeed {
     const published = date ? new Date(date) : null;
     episodes.push({
       guid: (text(item.guid) || audioUrl).slice(0, 500),
-      title: (text(item.title) || 'Ohne Titel').slice(0, 255),
+      title: (text(item.title) || tr('Ohne Titel')).slice(0, 255),
       description: stripHtml(text(item['content:encoded']) || text(item.description) || text(item['itunes:summary'])) || null,
       speaker: text(item['itunes:author']).slice(0, 190) || null,
       audioUrl,
@@ -111,12 +112,12 @@ export function parseFeed(xml: string): ParsedFeed {
 export async function fetchFeed(url: string): Promise<ParsedFeed> {
   // Geschützter Abruf: keine internen Adressen, höchstens 20 MB
   const res = await safeFetch(url, {
-    what: 'Der Feed',
+    what: tr('Der Feed'),
     maxBytes: 20_000_000,
     timeoutMs: 30_000,
     headers: { 'User-Agent': 'kahal.tools Feed-Import', Accept: 'application/rss+xml, application/xml, text/xml, */*' },
   });
-  if (res.truncated) throw new HttpError(400, 'Der Feed ist zu gross');
+  if (res.truncated) throw new HttpError(400, tr('Der Feed ist zu gross'));
   return parseFeed(res.data.toString('utf8'));
 }
 

@@ -1,3 +1,4 @@
+import { tr } from '../../lib/i18n';
 import { ImagePlus, Package, Trash2, type LucideIcon } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Button } from '../../components/ui';
@@ -71,7 +72,7 @@ export function ImagePicker({
       <button
         type="button"
         className={`article-image ${src ? '' : 'empty'} ${over ? 'over' : ''}`}
-        aria-label={src ? 'Bild ersetzen' : 'Bild hochladen'}
+        aria-label={src ? tr('Bild ersetzen') : tr('Bild hochladen')}
         disabled={busy}
         onClick={() => input.current?.click()}
         onDragOver={(e) => {
@@ -89,9 +90,9 @@ export function ImagePicker({
       </button>
       <div className="row" style={{ gap: 4, flexWrap: 'nowrap' }}>
         <Button size="small" variant="ghost" icon={ImagePlus} busy={busy} onClick={() => input.current?.click()}>
-          {src ? 'Ersetzen' : 'Bild'}
+          {src ? tr('Ersetzen') : tr('Bild')}
         </Button>
-        {src && <Button size="small" variant="ghost" icon={Trash2} title="Bild entfernen" aria-label="Bild entfernen" onClick={onRemove} />}
+        {src && <Button size="small" variant="ghost" icon={Trash2} title={tr('Bild entfernen')} aria-label={tr('Bild entfernen')} onClick={onRemove} />}
       </div>
       {error && <small className="danger-text">{error}</small>}
     </div>

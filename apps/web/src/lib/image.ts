@@ -1,3 +1,4 @@
+import { tr } from './i18n';
 /**
  * Bereitet ein Bild als YouTube-Thumbnail vor: 1280×720 (16:9, mittig zugeschnitten), JPEG, max. 2 MB.
  * Fremde Bild-URLs werden über den Server geladen, damit das Canvas sie lesen darf.
@@ -12,7 +13,7 @@ function loadImage(src: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
     const img = new Image();
     img.onload = () => resolve(img);
-    img.onerror = () => reject(new Error('Das Bild konnte nicht geladen werden'));
+    img.onerror = () => reject(new Error(tr('Das Bild konnte nicht geladen werden')));
     img.src = src;
   });
 }
@@ -35,7 +36,7 @@ export async function toThumbnail(source: Blob | string): Promise<Blob> {
       const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', quality));
       if (blob && blob.size <= MAX_BYTES) return blob;
     }
-    throw new Error('Das Bild ist zu gross');
+    throw new Error(tr('Das Bild ist zu gross'));
   } finally {
     if (typeof source !== 'string') URL.revokeObjectURL(src);
   }
@@ -46,7 +47,7 @@ export async function shrinkImage(file: Blob, max = 1200): Promise<Blob> {
   const src = URL.createObjectURL(file);
   try {
     const img = await loadImage(src).catch(() => {
-      throw new Error('Dieses Bildformat kann der Browser nicht lesen. Bitte JPG oder PNG verwenden.');
+      throw new Error(tr('Dieses Bildformat kann der Browser nicht lesen. Bitte JPG oder PNG verwenden.'));
     });
     const scale = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
     const canvas = document.createElement('canvas');
@@ -57,7 +58,7 @@ export async function shrinkImage(file: Blob, max = 1200): Promise<Blob> {
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
     const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.85));
-    if (!blob) throw new Error('Das Bild konnte nicht verarbeitet werden');
+    if (!blob) throw new Error(tr('Das Bild konnte nicht verarbeitet werden'));
     return blob;
   } finally {
     URL.revokeObjectURL(src);

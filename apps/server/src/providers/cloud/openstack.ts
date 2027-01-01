@@ -1,3 +1,4 @@
+import { tr } from '../../lib/i18n.js';
 import { HttpError } from '../../lib/http.js';
 
 /**
@@ -52,7 +53,7 @@ async function request(url: string, init: RequestInit & { token?: string } = {})
     // Keystone: {error: {message}}, Nova: {itemNotFound: {message}}, {conflictingRequest: {message}}, ...
     const inner = body && typeof body === 'object' ? (body.error ?? Object.values(body)[0]) : undefined;
     const detail = (inner as any)?.message ?? res.statusText;
-    const err = new HttpError(res.status === 401 || res.status === 404 ? 400 : 502, `OpenStack: ${detail}`, 'upstream');
+    const err = new HttpError(res.status === 401 || res.status === 404 ? 400 : 502, tr('OpenStack: {detail}', { detail }), 'upstream');
     (err as any).upstreamStatus = res.status;
     throw err;
   }
@@ -76,7 +77,7 @@ async function session(creds: OpenStackCreds, fresh = false): Promise<Session> {
     }),
   });
   const token = res.headers.get('x-subject-token');
-  if (!token) throw new HttpError(502, 'OpenStack: Kein Token erhalten');
+  if (!token) throw new HttpError(502, tr('OpenStack: Kein Token erhalten'));
 
   const publicEndpoints = (type: string): any[] =>
     ((body?.token?.catalog ?? []).find((s: any) => s.type === type)?.endpoints ?? []).filter((e: any) => e.interface === 'public');
@@ -85,7 +86,7 @@ async function session(creds: OpenStackCreds, fresh = false): Promise<Session> {
   const endpoint = pick(endpoints);
   if (!endpoint) {
     const regions = [...new Set(endpoints.map((e) => e.region_id ?? e.region))].join(', ');
-    throw new HttpError(400, creds.region ? `OpenStack: Region „${creds.region}“ nicht gefunden (verfügbar: ${regions || 'keine'})` : 'OpenStack: Kein Compute-Dienst gefunden');
+    throw new HttpError(400, creds.region ? tr('OpenStack: Region „{region}“ nicht gefunden (verfügbar: {text})', { region: creds.region, text: regions || tr('keine') }) : tr('OpenStack: Kein Compute-Dienst gefunden'));
   }
 
   const network = pick(publicEndpoints('network'));
@@ -102,7 +103,7 @@ async function session(creds: OpenStackCreds, fresh = false): Promise<Session> {
 async function call(creds: OpenStackCreds, base: (s: Session) => string | null, path: string, init: RequestInit = {}) {
   const once = async (s: Session) => {
     const url = base(s);
-    if (!url) throw new HttpError(502, 'OpenStack: Kein Netzwerk-Dienst gefunden');
+    if (!url) throw new HttpError(502, tr('OpenStack: Kein Netzwerk-Dienst gefunden'));
     return (await request(`${url}${path}`, { ...init, token: s.token })).body;
   };
   try {
@@ -143,7 +144,7 @@ export async function ingressRules(creds: OpenStackCreds, serverId: string): Pro
           group: g.name,
           protocol: r.protocol ?? null,
           ports: r.port_range_min == null ? null : r.port_range_min === r.port_range_max ? String(r.port_range_min) : `${r.port_range_min}-${r.port_range_max}`,
-          source: r.remote_group_id ? `Gruppe ${groups.find((x: any) => x.id === r.remote_group_id)?.name ?? r.remote_group_id}` : anywhere ? 'überall' : range!,
+          source: r.remote_group_id ? tr('Gruppe {name}', { name: groups.find((x: any) => x.id === r.remote_group_id)?.name ?? r.remote_group_id }) : anywhere ? tr('überall') : range!,
           open: anywhere,
         };
       }),

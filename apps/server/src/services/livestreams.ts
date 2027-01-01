@@ -1,3 +1,4 @@
+import { tr } from '../lib/i18n.js';
 import { prisma } from '../db.js';
 import { render } from '../lib/template.js';
 import type { PlanningEventDetail } from '../providers/planning/types.js';
@@ -30,7 +31,7 @@ export async function addToPlaylist(client: StreamingClient, videoId: string, pl
     await client.addToPlaylist(videoId, playlistId);
     return undefined;
   } catch (err) {
-    return `Der Stream konnte nicht zur Playlist hinzugefügt werden: ${err instanceof Error ? err.message : err}`;
+    return tr('Der Stream konnte nicht zur Playlist hinzugefügt werden: {text}', { text: err instanceof Error ? err.message : err });
   }
 }
 

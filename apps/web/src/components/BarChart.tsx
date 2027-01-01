@@ -1,3 +1,4 @@
+import { tr } from '../lib/i18n';
 import { useEffect, useRef, useState } from 'react';
 
 /** Gestapeltes Säulendiagramm (SVG, ohne Abhängigkeiten); die Säulen füllen die verfügbare Breite */
@@ -46,7 +47,7 @@ export function BarChart({
     if (box.current) box.current.scrollLeft = box.current.scrollWidth;
   }, [data.length, available]);
 
-  if (empty) return <div className="empty">Keine Daten im gewählten Zeitraum</div>;
+  if (empty) return <div className="empty">{tr('Keine Daten im gewählten Zeitraum')}</div>;
   const totals = data.map((d) => series.reduce((s, ser) => s + (d.values[ser.key] ?? 0), 0));
   const maxVal = Math.max(1, ...totals);
   const step = niceStep(maxVal);
@@ -66,7 +67,7 @@ export function BarChart({
     <div className="stack" style={{ gap: 8 }}>
       <div className="chart" ref={box}>
         {available > 0 && (
-          <svg width={width} height={height} role="img" aria-label={`${series.map((s) => s.label).join(', ')} für ${data.length} Einträge`}>
+          <svg width={width} height={height} role="img" aria-label={tr('{value} für {n} Einträge', { value: series.map((s) => s.label).join(', '), n: data.length })}>
             {ticks.map((t) => (
               <g key={t}>
                 <line x1={LEFT} x2={width} y1={y(t)} y2={y(t)} stroke="var(--border)" />
@@ -81,7 +82,7 @@ export function BarChart({
               return (
                 <g key={i} className={onSelect ? 'bar clickable' : 'bar'} onClick={() => onSelect?.(i)}>
                   <title>
-                    {`${d.label}${d.title ? ` ${d.title}` : ''}: ${series.map((s) => `${s.label} ${d.values[s.key] ?? 0}`).join(', ')} (Total ${totals[i]})`}
+                    {`${d.label}${d.title ? ` ${d.title}` : ''}: ${series.map((s) => `${s.label} ${d.values[s.key] ?? 0}`).join(', ')} (${tr('Total')} ${totals[i]})`}
                   </title>
                   <rect className={`bar-hit ${i === selected ? 'selected' : ''}`} x={center - slot / 2} y={6} width={slot} height={plotH + 8} rx={4} />
                   {series.map((s) => {

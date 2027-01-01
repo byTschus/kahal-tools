@@ -1,3 +1,4 @@
+import { tr } from '../../lib/i18n';
 import { Boxes, Plus, Search, X } from 'lucide-react';
 import { useState } from 'react';
 import { Alert, Badge, Button, ConfirmButton, Field, Spinner } from '../../components/ui';
@@ -50,7 +51,7 @@ export function GroupModal({
 
   const dirty = editable && (changed || JSON.stringify(form) !== JSON.stringify(initial));
   const close = () => {
-    if (!dirty || window.confirm('Änderungen verwerfen?')) onClose();
+    if (!dirty || window.confirm(tr('Änderungen verwerfen?'))) onClose();
   };
 
   const add = (a: Article) => {
@@ -77,7 +78,7 @@ export function GroupModal({
       if (image) await api.upload(imageUrl, image);
       else if (image === null && group?.imageUrl) await api.del(imageUrl);
     } catch (e) {
-      window.alert(`Die Baugruppe ist gespeichert, aber das Bild nicht: ${(e as Error).message}`);
+      window.alert(tr('Die Baugruppe ist gespeichert, aber das Bild nicht: {error}', { error: (e as Error).message }));
     }
     if (then) return then(res.id);
     onSaved(res.id);
@@ -86,14 +87,14 @@ export function GroupModal({
 
   if (id && !group)
     return (
-      <Panel title="Baugruppe" onClose={onClose}>
-        {groups.length ? <Alert>Diese Baugruppe gibt es nicht mehr.</Alert> : <Spinner />}
+      <Panel title={tr('Baugruppe')} onClose={onClose}>
+        {groups.length ? <Alert>{tr('Diese Baugruppe gibt es nicht mehr.')}</Alert> : <Spinner />}
       </Panel>
     );
 
   return (
     <Panel
-      title={id ? form.name || 'Baugruppe' : 'Neue Baugruppe'}
+      title={id ? form.name || tr('Baugruppe') : tr('Neue Baugruppe')}
       dirty={dirty}
       onClose={onClose}
       wide
@@ -101,16 +102,16 @@ export function GroupModal({
         <div className="row between" style={{ width: '100%' }}>
           <div>
             {id && can('material', 'delete') && (
-              <ConfirmButton question="Baugruppe auflösen? Die Artikel bleiben erhalten und erscheinen wieder einzeln." onConfirm={async () => (await api.del(`/api/material/groups/${id}`), onDeleted())}>
-                Auflösen
+              <ConfirmButton question={tr('Baugruppe auflösen? Die Artikel bleiben erhalten und erscheinen wieder einzeln.')} onConfirm={async () => (await api.del(`/api/material/groups/${id}`), onDeleted())}>
+                {tr('Auflösen')}
               </ConfirmButton>
             )}
           </div>
           <div className="row">
-            <Button onClick={close}>{editable ? 'Abbrechen' : 'Schliessen'}</Button>
+            <Button onClick={close}>{editable ? tr('Abbrechen') : tr('Schliessen')}</Button>
             {editable && (
               <Button variant="primary" busy={save.busy} disabled={save.busy || imageBusy || !form.name.trim()} onClick={() => void submit()}>
-                {id ? 'Speichern' : 'Erstellen'}
+                {id ? tr('Speichern') : tr('Erstellen')}
               </Button>
             )}
           </div>
@@ -118,7 +119,7 @@ export function GroupModal({
       }
     >
       <div className="stack">
-        {!id && <p className="muted">Fasst Artikel zusammen, die gemeinsam verwendet werden, z.B. eine Stagebox in ihrem Case.</p>}
+        {!id && <p className="muted">{tr('Fasst Artikel zusammen, die gemeinsam verwendet werden, z.B. eine Stagebox in ihrem Case.')}</p>}
         <Alert>{save.error}</Alert>
         <div className="article-head">
           <ImagePicker
@@ -132,8 +133,8 @@ export function GroupModal({
             onRemove={() => setImage(null)}
           />
           <div className="stack" style={{ flex: 1, width: '100%' }}>
-            <Field label="Name *">
-              <input type="text" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} disabled={!editable} placeholder="z.B. DL32 Stagebox im Case" autoFocus={!id} />
+            <Field label={tr('Name *')}>
+              <input type="text" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} disabled={!editable} placeholder={tr('z.B. DL32 Stagebox im Case')} autoFocus={!id} />
             </Field>
             <div className="grid grid-2">
               <CategoryFields
@@ -150,7 +151,7 @@ export function GroupModal({
 
         <div className="section">
           <div className="row between">
-            <h3>Artikel in dieser Baugruppe</h3>
+            <h3>{tr('Artikel in dieser Baugruppe')}</h3>
             {editable && can('material', 'create') && (
               <Button
                 size="small"
@@ -158,14 +159,14 @@ export function GroupModal({
                 busy={save.busy}
                 onClick={() => (id && !changed ? onOpen(`new:${id}`) : void submit((gid) => onOpen(`new:${gid}`)))}
                 disabled={save.busy || imageBusy || !form.name.trim()}
-                title={form.name.trim() ? undefined : 'Zuerst einen Namen eingeben'}
+                title={form.name.trim() ? undefined : tr('Zuerst einen Namen eingeben')}
               >
-                Neuer Artikel
+                {tr('Neuer Artikel')}
               </Button>
             )}
           </div>
           {members.length === 0 ? (
-            <p className="muted">Noch keine Artikel. Vorhandene unten auswählen oder mit „Neuer Artikel“ direkt in dieser Baugruppe erfassen.</p>
+            <p className="muted">{tr('Noch keine Artikel. Vorhandene unten auswählen oder mit „Neuer Artikel“ direkt in dieser Baugruppe erfassen.')}</p>
           ) : (
             <div className="stack" style={{ gap: 6 }}>
               {members.map((p) => (
@@ -175,42 +176,42 @@ export function GroupModal({
                     <span>
                       <span className="cell-title">{p.name}</span>
                       <span className="cell-sub" style={{ display: 'block' }}>
-                        {[[p.brand, p.model].filter(Boolean).join(' '), p.groupId && p.groupId !== id && `wird aus „${groupName(p.groupId)}“ verschoben`].filter(Boolean).join(' · ')}
+                        {[[p.brand, p.model].filter(Boolean).join(' '), p.groupId && p.groupId !== id && tr('wird aus „{groupId}“ verschoben', { groupId: groupName(p.groupId) })].filter(Boolean).join(' · ')}
                       </span>
                     </span>
                   </button>
                   <div className="row" style={{ gap: 6, flexWrap: 'nowrap' }}>
                     {p.status !== 'ok' && <Badge color={ARTICLE_STATUS[p.status].color}>{ARTICLE_STATUS[p.status].label}</Badge>}
-                    <label className="row" style={{ gap: 4, flexWrap: 'nowrap' }} title="Anzahl in der Baugruppe">
+                    <label className="row" style={{ gap: 4, flexWrap: 'nowrap' }} title={tr('Anzahl in der Baugruppe')}>
                       <span className="muted">×</span>
                       <input
                         type="number"
                         min={0}
                         className="qty-input"
-                        aria-label={`Anzahl ${p.name}`}
+                        aria-label={tr('Anzahl {name}', { name: p.name })}
                         value={p.purchases.length ? String(p.quantity) : (quantities[p.id] ?? String(p.quantity))}
                         onChange={(e) => setQuantities((q) => ({ ...q, [p.id]: e.target.value }))}
                         disabled={!editable || p.purchases.length > 0}
-                        title={p.purchases.length ? 'Ergibt sich aus den Käufen (im Artikel ändern)' : undefined}
+                        title={p.purchases.length ? tr('Ergibt sich aus den Käufen (im Artikel ändern)') : undefined}
                       />
                     </label>
-                    <small className="muted" style={{ whiteSpace: 'nowrap', minWidth: 90, textAlign: 'right' }} title="Kaufwert (alle Käufe)">
+                    <small className="muted" style={{ whiteSpace: 'nowrap', minWidth: 90, textAlign: 'right' }} title={tr('Kaufwert (alle Käufe)')}>
                       {totals([p]) || '–'}
                     </small>
                     {editable && (
-                      <Button size="small" variant="ghost" icon={X} title="Aus der Baugruppe entfernen" aria-label="Entfernen" onClick={() => setMemberIds((ids) => ids.filter((m) => m !== p.id))} />
+                      <Button size="small" variant="ghost" icon={X} title={tr('Aus der Baugruppe entfernen')} aria-label={tr('Entfernen')} onClick={() => setMemberIds((ids) => ids.filter((m) => m !== p.id))} />
                     )}
                   </div>
                 </div>
               ))}
-              <small className="muted">Kaufwert gesamt: {totals(members) || '–'}</small>
+              <small className="muted">{tr('Kaufwert gesamt: {text}', { text: totals(members) || '–' })}</small>
             </div>
           )}
           {editable && candidates.length > 0 && <MemberPicker candidates={candidates} groupName={groupName} onAdd={add} />}
-          {editable && changed && id && <small className="muted">Änderungen an den Artikeln werden mit „Speichern“ übernommen.</small>}
+          {editable && changed && id && <small className="muted">{tr('Änderungen an den Artikeln werden mit „Speichern“ übernommen.')}</small>}
         </div>
-        <Disclosure title="Beschreibung" summary={form.description || 'leer'}>
-          <textarea className="prose" aria-label="Beschreibung" rows={3} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} disabled={!editable} />
+        <Disclosure title={tr('Beschreibung')} summary={form.description || tr('leer')}>
+          <textarea className="prose" aria-label={tr('Beschreibung')} rows={3} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} disabled={!editable} />
         </Disclosure>
       </div>
     </Panel>
@@ -227,7 +228,7 @@ function MemberPicker({ candidates, groupName, onAdd }: { candidates: Article[];
     <div onFocus={() => setOpen(true)}>
       <div className="search-field">
         <Search size={16} />
-        <input type="search" placeholder="Vorhandenen Artikel suchen und hinzufügen" aria-label="Artikel hinzufügen" value={query} onChange={(e) => setQuery(e.target.value)} />
+        <input type="search" placeholder={tr('Vorhandenen Artikel suchen und hinzufügen')} aria-label={tr('Artikel hinzufügen')} value={query} onChange={(e) => setQuery(e.target.value)} />
       </div>
       {(open || q) && (
         <div className="picker-list">
@@ -243,10 +244,10 @@ function MemberPicker({ candidates, groupName, onAdd }: { candidates: Article[];
             >
               <Plus size={15} />
               <span className="cell-title">{a.name}</span>
-              <small className="muted">{a.groupId ? `aus „${groupName(a.groupId)}“ verschieben` : [a.category, a.subcategory].filter(Boolean).join(' › ')}</small>
+              <small className="muted">{a.groupId ? tr('aus „{groupId}“ verschieben', { groupId: groupName(a.groupId) }) : [a.category, a.subcategory].filter(Boolean).join(' › ')}</small>
             </button>
           ))}
-          {!list.length && <p className="muted">Nichts gefunden.</p>}
+          {!list.length && <p className="muted">{tr('Nichts gefunden.')}</p>}
         </div>
       )}
     </div>

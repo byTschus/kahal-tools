@@ -9,6 +9,7 @@ import { loadUser } from './auth/middleware.js';
 import { config } from './config.js';
 import { prisma } from './db.js';
 import { errorHandler, HttpError } from './lib/http.js';
+import { currentLanguage, isLanguage, msg, tr } from './lib/i18n.js';
 import { rateLimit } from './lib/rateLimit.js';
 import { isPublicPage, robotsTxt, sitemapXml, withPageMeta } from './lib/seo.js';
 import { authRouter } from './routes/auth.js';
@@ -23,6 +24,7 @@ import { publicWikiRouter } from './routes/publicWiki.js';
 import { feedsRouter } from './routes/feeds.js';
 import { integrationsRouter } from './routes/integrations.js';
 import { livestreamsRouter } from './routes/livestreams.js';
+import { languageRouter } from './routes/language.js';
 import { meRouter } from './routes/me.js';
 import { operatorRouter } from './routes/operator.js';
 import { planningRouter } from './routes/planning.js';
@@ -33,6 +35,7 @@ import { usersRouter } from './routes/users.js';
 import { visitorsRouter } from './routes/visitors.js';
 import { workerRouter } from './routes/worker.js';
 import { workerServerRouter } from './routes/workerServer.js';
+import { useLanguage } from './services/language.js';
 import { startScheduler } from './services/scheduler.js';
 import './services/podcasts.js';
 
@@ -85,6 +88,8 @@ app.use((_req, res, next) => {
 app.use(compression());
 app.use(express.json({ limit: '1mb' }));
 app.use(cookieParser());
+// Der Worker meldet seine Texte auf Deutsch, für ihn gilt keine Sprache
+app.use((req, res, next) => (req.path.startsWith('/api/worker/') ? next() : useLanguage(req, res, next)));
 
 // CSRF-Schutz: schreibende Aufrufe nur von der eigenen Origin (zusätzlich zu SameSite=Lax beim Session-Cookie)
 const appOrigin = new URL(config.appUrl).origin;
@@ -94,14 +99,14 @@ app.use((req: Request, _res: Response, next: NextFunction) => {
   const origin = req.headers.origin;
   const site = req.headers['sec-fetch-site'];
   if ((origin && origin !== appOrigin) || (!origin && site && site !== 'same-origin' && site !== 'none')) {
-    throw new HttpError(403, 'Ungültige Herkunft der Anfrage');
+    throw new HttpError(403, tr('Ungültige Herkunft der Anfrage'));
   }
   next();
 });
 
 // Ratenlimits pro IP-Adresse (Schutz vor Durchprobieren und Überlastung)
 const FIVE_MIN = 5 * 60_000;
-app.use('/auth', rateLimit({ max: 60, windowMs: FIVE_MIN, message: 'Zu viele Anmeldeversuche. Bitte in ein paar Minuten erneut versuchen.' }));
+app.use('/auth', rateLimit({ max: 60, windowMs: FIVE_MIN, message: msg('Zu viele Anmeldeversuche. Bitte in ein paar Minuten erneut versuchen.') }));
 app.use('/api/public', rateLimit({ max: 600, windowMs: FIVE_MIN }));
 app.use(['/melden', '/embed', '/feeds', '/datenschutz', '/impressum'], rateLimit({ max: 300, windowMs: FIVE_MIN }));
 app.use('/api/worker', rateLimit({ max: 3000, windowMs: FIVE_MIN }));
@@ -125,6 +130,7 @@ app.use(operatorRouter);
 app.use(loadUser);
 app.use(authRouter);
 app.use(meRouter);
+app.use(languageRouter);
 app.use(tenantRouter);
 app.use(usersRouter);
 app.use(planningRouter);
@@ -139,7 +145,7 @@ app.use(passwordsRouter);
 app.use(wikiRouter);
 app.use(workerServerRouter);
 
-app.use('/api', (_req, _res, next) => next(new HttpError(404, 'API-Endpunkt nicht gefunden')));
+app.use('/api', (_req, _res, next) => next(new HttpError(404, tr('API-Endpunkt nicht gefunden'))));
 
 // Frontend (gebautes React-App) ausliefern
 const webDist = fileURLToPath(new URL('../../web/dist', import.meta.url));
@@ -158,8 +164,9 @@ if (existsSync(webDist)) {
   app.get(/^\/(?!api\/|auth\/|feeds\/).*/, (req, res) => {
     if (!isPublicPage(req.path)) res.setHeader('X-Robots-Tag', 'noindex, nofollow');
     // Immer neu prüfen, damit nach einem Update sofort die neue Version geladen wird
-    res.setHeader('Cache-Control', 'no-cache');
-    res.type('html').send(withPageMeta(indexHtml(), req.path, config.appUrl));
+    // (privat: die Sprache hängt von der Person und ihrem Land ab)
+    res.setHeader('Cache-Control', 'private, no-cache');
+    res.type('html').send(withPageMeta(indexHtml(), req.path, config.appUrl, currentLanguage(), isLanguage(req.query.lang)));
   });
 }
 

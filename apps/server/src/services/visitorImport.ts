@@ -1,3 +1,4 @@
+import { contentLanguage, msg, tr } from '../lib/i18n.js';
 import ExcelJS from 'exceljs';
 import { prisma } from '../db.js';
 import { HttpError } from '../lib/http.js';
@@ -41,7 +42,7 @@ export interface ImportResult {
   errors: { line: number; message: string }[];
 }
 
-const DEFAULT_TITLE = 'Gottesdienst';
+const DEFAULT_TITLE = msg('Gottesdienst');
 const DEFAULT_TIME = { h: 10, m: 0 };
 
 // ----- Datei lesen -----
@@ -92,10 +93,10 @@ async function parseXlsx(buf: Buffer): Promise<Cell[][]> {
   try {
     await wb.xlsx.load(buf as unknown as ArrayBuffer);
   } catch {
-    throw new HttpError(400, 'Die Excel-Datei konnte nicht gelesen werden');
+    throw new HttpError(400, tr('Die Excel-Datei konnte nicht gelesen werden'));
   }
   const sheet = wb.worksheets[0];
-  if (!sheet) throw new HttpError(400, 'Die Excel-Datei enthält keine Tabelle');
+  if (!sheet) throw new HttpError(400, tr('Die Excel-Datei enthält keine Tabelle'));
   const rows: Cell[][] = [];
   sheet.eachRow({ includeEmpty: false }, (r) => {
     const cells: Cell[] = [];
@@ -114,7 +115,7 @@ async function parseXlsx(buf: Buffer): Promise<Cell[][]> {
 
 export async function readTable(fileName: string, buf: Buffer): Promise<Cell[][]> {
   if (/\.xlsx$/i.test(fileName)) return parseXlsx(buf);
-  if (/\.xls$/i.test(fileName)) throw new HttpError(400, 'Alte .xls-Dateien werden nicht unterstützt – bitte als .xlsx oder .csv speichern');
+  if (/\.xls$/i.test(fileName)) throw new HttpError(400, tr('Alte .xls-Dateien werden nicht unterstützt – bitte als .xlsx oder .csv speichern'));
   return parseCsv(decodeText(buf));
 }
 
@@ -126,10 +127,10 @@ function classify(header: string): ColumnKind | null {
   const h = norm(header);
   if (/^(datum|date|tag)$/.test(h) || h.startsWith('datum')) return 'date';
   if (/^(zeit|uhrzeit|time|beginn|start)$/.test(h)) return 'time';
-  if (/^(titel|anlass|event|gottesdienst|veranstaltung|title|plan)$/.test(h)) return 'title';
+  if (/^(titel|anlass|event|gottesdienst|veranstaltung|title|service|plan)$/.test(h)) return 'title';
   if (/livestream|online|stream|youtube/.test(h)) return 'livestream';
-  if (/bemerkung|notiz|kommentar|notes|anmerkung/.test(h)) return 'notes';
-  if (/^(total|summe|gesamt|insgesamt|anzahl total|vor ort|vor ort total|total vor ort)$/.test(h)) return 'total';
+  if (/bemerkung|notiz|kommentar|note|comment|remark|anmerkung/.test(h)) return 'notes';
+  if (/^(total|summe|gesamt|insgesamt|anzahl total|vor ort|vor ort total|total vor ort|sum|on[- ]site|on[- ]site total|total on[- ]site)$/.test(h)) return 'total';
   return null;
 }
 
@@ -185,7 +186,7 @@ function zonedToUtc(y: number, mo: number, d: number, h: number, m: number, time
 // ----- Auswertung -----
 
 export async function analyzeImport(tenantId: string, timeZone: string, table: Cell[][], createLocations: boolean): Promise<ImportResult> {
-  if (table.length < 2) throw new HttpError(400, 'Die Datei enthält keine Daten (erste Zeile = Überschriften, danach eine Zeile pro Event)');
+  if (table.length < 2) throw new HttpError(400, tr('Die Datei enthält keine Daten (erste Zeile = Überschriften, danach eine Zeile pro Event)'));
   const locations = await prisma.visitorLocation.findMany({ where: { tenantId } });
   const byName = new Map(locations.map((l) => [norm(l.name), l]));
 
@@ -198,7 +199,7 @@ export async function analyzeImport(tenantId: string, timeZone: string, table: C
     if (loc) return { header, kind: 'location', locationId: loc.id };
     return { header, kind: createLocations ? 'newLocation' : 'ignored' };
   });
-  if (!columns.some((c) => c.kind === 'date')) throw new HttpError(400, 'Keine Spalte „Datum“ gefunden');
+  if (!columns.some((c) => c.kind === 'date')) throw new HttpError(400, tr('Keine Spalte „Datum“ gefunden'));
 
   const existing = await prisma.visitorCount.findMany({ where: { tenantId }, select: { eventDate: true, eventTitle: true } });
   const existingKeys = new Set(existing.map((e) => `${e.eventDate.toISOString()}|${norm(e.eventTitle)}`));
@@ -228,7 +229,7 @@ export async function analyzeImport(tenantId: string, timeZone: string, table: C
     });
     const rawDate = cells[columns.findIndex((c) => c.kind === 'date')];
     if (!date) {
-      if (String(rawDate ?? '').trim()) errors.push({ line, message: `Datum „${String(rawDate)}“ nicht erkannt` });
+      if (String(rawDate ?? '').trim()) errors.push({ line, message: tr('Datum „{rawDate}“ nicht erkannt', { rawDate: String(rawDate) }) });
       return;
     }
     if (!Object.keys(values).length && livestream === null) return; // leere Zeile
@@ -236,10 +237,10 @@ export async function analyzeImport(tenantId: string, timeZone: string, table: C
     const t = time ?? (d.h !== undefined ? { h: d.h, m: d.m ?? 0 } : DEFAULT_TIME);
     const eventDate = zonedToUtc(d.y, d.mo, d.d, t.h, t.m, timeZone);
     if (isNaN(eventDate.getTime())) {
-      errors.push({ line, message: 'Ungültiges Datum' });
+      errors.push({ line, message: tr('Ungültiges Datum') });
       return;
     }
-    const finalTitle = (title || DEFAULT_TITLE).slice(0, 190);
+    const finalTitle = (title || tr(DEFAULT_TITLE, undefined, contentLanguage())).slice(0, 190);
     const key = `${eventDate.toISOString()}|${norm(finalTitle)}`;
     rows.push({
       line,

@@ -1,3 +1,4 @@
+import { msg } from './lib/i18n.js';
 /**
  * Rechte-System: Jedes Tool hat Aktionen. Ein Benutzer erhält Rechte direkt und/oder über Gruppen.
  * Admins haben immer alle Rechte und dürfen Benutzer/Gruppen verwalten.
@@ -5,13 +6,13 @@
  * Neues Tool? -> Hier in TOOLS eintragen.
  */
 export const ACTIONS = [
-  { key: 'view', label: 'Ansehen' },
-  { key: 'create', label: 'Erstellen' },
-  { key: 'edit', label: 'Bearbeiten' },
-  { key: 'delete', label: 'Löschen' },
-  { key: 'settings', label: 'Einstellungen' },
+  { key: 'view', label: msg('Ansehen') },
+  { key: 'create', label: msg('Erstellen') },
+  { key: 'edit', label: msg('Bearbeiten') },
+  { key: 'delete', label: msg('Löschen') },
+  { key: 'settings', label: msg('Einstellungen') },
   /** Material: E-Mail bei Defektmeldungen. Vermietung: E-Mail, wenn Material definitiv vermietet wird */
-  { key: 'notify', label: 'Meldungen erhalten' },
+  { key: 'notify', label: msg('Meldungen erhalten') },
 ] as const;
 
 export type ActionKey = (typeof ACTIONS)[number]['key'];
@@ -20,14 +21,14 @@ const BASIC: ActionKey[] = ['view', 'create', 'edit', 'delete', 'settings'];
 
 /** Tools mit den Aktionen, die es bei ihnen gibt */
 export const TOOLS = [
-  { key: 'livestream', label: 'Livestream', actions: BASIC },
-  { key: 'podcast', label: 'Podcast', actions: BASIC },
-  { key: 'visitors', label: 'Besucherzähler', actions: BASIC },
-  { key: 'material', label: 'Material', actions: [...BASIC, 'notify'] as ActionKey[] },
+  { key: 'livestream', label: msg('Livestream'), actions: BASIC },
+  { key: 'podcast', label: msg('Podcast'), actions: BASIC },
+  { key: 'visitors', label: msg('Besucherzähler'), actions: BASIC },
+  { key: 'material', label: msg('Material'), actions: [...BASIC, 'notify'] as ActionKey[] },
   /** Teil des Material-Tools, aber mit eigenen Rechten: hier liegen Adressen von Kunden und Rechnungen */
-  { key: 'rental', label: 'Vermietung', actions: [...BASIC, 'notify'] as ActionKey[] },
-  { key: 'wiki', label: 'Wiki', actions: BASIC },
-  { key: 'passwords', label: 'Passwörter', actions: BASIC },
+  { key: 'rental', label: msg('Vermietung'), actions: [...BASIC, 'notify'] as ActionKey[] },
+  { key: 'wiki', label: msg('Wiki'), actions: BASIC },
+  { key: 'passwords', label: msg('Passwörter'), actions: BASIC },
 ] as const;
 
 export type ToolKey = (typeof TOOLS)[number]['key'];

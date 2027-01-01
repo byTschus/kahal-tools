@@ -1,3 +1,4 @@
+import { tr } from '../lib/i18n';
 import { X, type LucideIcon } from 'lucide-react';
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
@@ -29,7 +30,7 @@ export function Panel({ dirty = false, onClose, ...props }: ModalProps & { dirty
   const { wide, host } = useContext(PanelHost);
   useUnsaved(dirty);
   const close = () => {
-    if (!dirty || window.confirm('Änderungen verwerfen?')) onClose();
+    if (!dirty || window.confirm(tr('Änderungen verwerfen?'))) onClose();
   };
   useEffect(() => {
     if (!wide) return;
@@ -46,7 +47,7 @@ export function Panel({ dirty = false, onClose, ...props }: ModalProps & { dirty
     <section className="panel" aria-label={typeof props.title === 'string' ? props.title : undefined}>
       <div className="panel-header">
         <h2>{props.title}</h2>
-        <Button variant="ghost" size="small" icon={X} onClick={close} title="Schliessen" aria-label="Schliessen" />
+        <Button variant="ghost" size="small" icon={X} onClick={close} title={tr('Schliessen')} aria-label={tr('Schliessen')} />
       </div>
       <div className="panel-body">{props.children}</div>
       {props.footer && <div className="panel-footer">{props.footer}</div>}

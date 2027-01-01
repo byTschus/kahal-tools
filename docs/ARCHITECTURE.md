@@ -119,6 +119,17 @@ Ressourcen sparen: Der Worker lädt **nur die Audiospur** und **nur den gewählt
 * **Geheimnisse:** OAuth-Tokens, FTP-Passwörter und Passwortmanager-Einträge AES-256-GCM-verschlüsselt (`ENCRYPTION_KEY`); in Produktion müssen `SESSION_SECRET` und `ENCRYPTION_KEY` mind. 32 zufällige Zeichen haben.
 * **Uploads:** nur erlaubte Dateitypen (PDF/Bilder) und Grössen; Auslieferung mit dem gespeicherten Typ und `nosniff`.
 
+## Sprachen
+
+Deutsch und Englisch. Im Code steht der deutsche Text, er ist zugleich der Schlüssel; die Übersetzungen liegen in `apps/web/src/locales/en.ts` und `apps/server/src/locales/en.ts`.
+
+* **Neuer Text:** `tr('{name} gelöscht', { name })`, Mehrzahl `{n} {n|Artikel|Artikel}`, mit React-Elementen `rich(…)`. Auf dem Server markiert `msg('…')` Texte, die schon beim Laden feststehen (z.B. in zod-Schemas), übersetzt werden sie erst bei der Ausgabe. Danach den englischen Text eintragen. `i18n.test.ts` schlägt in beiden Apps fehl, wenn eine Übersetzung fehlt, übrig ist oder andere Platzhalter hat, und im Web auch bei Text im JSX ohne `tr()`. Hat ein deutsches Wort zwei Bedeutungen, braucht es zwei verschiedene deutsche Texte. Vorlagen-Platzhalter `{{…}}` bleiben unberührt.
+* **Wer sieht welche Sprache** (`services/language.ts`): Angemeldet gilt die eigene Wahl (`User.language`), sonst die Sprache der Gemeinde: `Tenant.language`, sonst das Land aus dem Planungstool (`Tenant.country`, bei jeder Anmeldung nachgeführt), sonst die Zeitzone. Ohne Anmeldung gilt die eigene Wahl (Cookie `kt_lang` bzw. `?lang=`), sonst das Land der IP-Adresse, sonst die Sprache des Browsers. Deutsch sind CH, DE, AT und LI, alles andere Englisch.
+* **Land der IP-Adresse:** lokal aus dem Paket `@ip-location-db/geo-whois-asn-country-mmdb`. Die Adresse verlässt den Server nicht und wird dafür nicht gespeichert.
+* **Server:** Die Sprache hängt an der Anfrage (`AsyncLocalStorage` in `lib/i18n.ts`), in Hintergrundaufgaben setzt sie `withLanguage(…)`. E-Mails gehen in der Sprache der empfangenden Person raus. Offerten, Rechnungen, Standardvorlagen und Datumsangaben in Vorlagen richten sich nach der Gemeinde. Angepasste E-Mail-Vorlagen liegen pro Sprache in `OperatorSetting` (`mail.<key>`, englisch `mail.<key>.en`).
+* **Gespeicherte Meldungen** (Worker, Libraries) bleiben in der Datenbank deutsch und werden beim Anzeigen übersetzt (`services/storedTexts.ts`). Die Warnung an den Betreiber ist immer deutsch.
+* **Web:** Die Sprache steht fest, bevor `App` geladen wird (`main.tsx`); ein Wechsel lädt die Seite neu. Englische Texte lädt nur, wer sie braucht.
+
 ## Tests
 
 `npm test`. Die Tests zum Lebenszyklus brauchen den Datenbank-Container (`docker compose up -d db`) und legen darin selbst die Datenbank `kahal_test` an; die Entwicklungs-Datenbank bleibt unberührt. Läuft die Datenbank nicht, werden sie übersprungen. Mit `TEST_DATABASE_URL` (Name muss auf `_test` enden) laufen sie gegen eine andere Datenbank und werden nie übersprungen.

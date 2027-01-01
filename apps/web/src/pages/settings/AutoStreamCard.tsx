@@ -1,3 +1,4 @@
+import { tr } from '../../lib/i18n';
 import { TemplateField, type useSamplePlan } from '../../components/TemplateField';
 import { Card, Checkbox, Field, Tabs } from '../../components/ui';
 import { useApi } from '../../lib/api';
@@ -41,24 +42,22 @@ export function AutoStreamCard<T extends FormWithAuto>({
   const toggleSource = (id: string, on: boolean) => set({ sourceIds: on ? [...auto.sourceIds, id] : auto.sourceIds.filter((x) => x !== id) });
 
   return (
-    <Card title="Livestreams automatisch erstellen">
+    <Card title={tr('Livestreams automatisch erstellen')}>
       <div className="stack">
         <p className="muted">
-          Schaut jeden Tag zur eingestellten Zeit, welche Pläne in den nächsten Tagen anstehen, und erstellt für jeden Plan ohne Livestream einen Stream nach
-          den Vorlagen oben (Titel, Beschreibung, Startzeit, Sichtbarkeit, Playlist und Thumbnail). Bereits verknüpfte Pläne werden übersprungen; ein
-          automatisch erstellter und danach gelöschter Stream wird nicht erneut erstellt.
+          {tr('Schaut jeden Tag zur eingestellten Zeit, welche Pläne in den nächsten Tagen anstehen, und erstellt für jeden Plan ohne Livestream einen Stream nach den Vorlagen oben (Titel, Beschreibung, Startzeit, Sichtbarkeit, Playlist und Thumbnail). Bereits verknüpfte Pläne werden übersprungen; ein automatisch erstellter und danach gelöschter Stream wird nicht erneut erstellt.')}
         </p>
-        <Checkbox checked={auto.enabled} onChange={(v) => set({ enabled: v })} label="Automatik eingeschaltet" />
+        <Checkbox checked={auto.enabled} onChange={(v) => set({ enabled: v })} label={tr('Automatik eingeschaltet')} />
         <div className="grid grid-3">
-          <Field label="Täglich um" hint="Zeitzone der Gemeinde">
+          <Field label={tr('Täglich um')} hint={tr('Zeitzone der Gemeinde')}>
             <input type="time" value={auto.time} onChange={(e) => set({ time: e.target.value })} />
           </Field>
-          <Field label="Tage im Voraus" hint="Pläne bis so viele Tage in der Zukunft">
+          <Field label={tr('Tage im Voraus')} hint={tr('Pläne bis so viele Tage in der Zukunft')}>
             <input type="number" min={1} max={60} value={auto.daysAhead} onChange={(e) => set({ daysAhead: Number(e.target.value) })} />
           </Field>
         </div>
         {sources && sources.length > 1 && (
-          <Field label={me.tenant.sourceLabel} hint="Keiner ausgewählt = wie in den Planungs-Einstellungen">
+          <Field label={me.tenant.sourceLabel} hint={tr('Keiner ausgewählt = wie in den Planungs-Einstellungen')}>
             <div className="row" style={{ flexWrap: 'wrap', gap: 16 }}>
               {sources.map((src) => (
                 <Checkbox key={src.id} checked={auto.sourceIds.includes(src.id)} onChange={(v) => toggleSource(src.id, v)} label={src.name} />
@@ -66,12 +65,12 @@ export function AutoStreamCard<T extends FormWithAuto>({
             </div>
           </Field>
         )}
-        <Field label="Nur für Pläne, die …">
+        <Field label={tr('Nur für Pläne, die …')}>
           <Tabs
             tabs={[
-              { key: 'always', label: 'Alle Pläne' },
-              { key: 'item', label: 'Item im Plan' },
-              { key: 'variable', label: 'Bestimmtes Feld' },
+              { key: 'always', label: tr('Alle Pläne') },
+              { key: 'item', label: tr('Item im Plan') },
+              { key: 'variable', label: tr('Bestimmtes Feld') },
             ]}
             value={auto.condition.mode}
             onChange={(v) => setCond({ mode: v })}
@@ -79,8 +78,8 @@ export function AutoStreamCard<T extends FormWithAuto>({
         </Field>
         {auto.condition.mode === 'item' && (
           <Field
-            label="Titel des Items enthält"
-            hint="z.B. „Livestream“: Nur Pläne mit einem solchen Item bekommen einen Stream (Gross-/Kleinschreibung egal)."
+            label={tr('Titel des Items enthält')}
+            hint={tr('z.B. „Livestream“: Nur Pläne mit einem solchen Item bekommen einen Stream (Gross-/Kleinschreibung egal).')}
           >
             <input type="text" value={auto.condition.itemTitle} onChange={(e) => setCond({ itemTitle: e.target.value })} list="auto-plan-items" />
             <datalist id="auto-plan-items">
@@ -93,22 +92,22 @@ export function AutoStreamCard<T extends FormWithAuto>({
         {auto.condition.mode === 'variable' && (
           <>
             <TemplateField
-              label="Feld"
+              label={tr('Feld')}
               value={auto.condition.template}
               onChange={(v) => setCond({ template: v })}
               sample={sample}
-              hint="Eine Variable aus dem Plan, z.B. {{notes.Livestream}}, {{plan.title}} oder {{serviceType.name}}."
+              hint={tr('Eine Variable aus dem Plan, z.B. {{notes.Livestream}}, {{plan.title}} oder {{serviceType.name}}.')}
             />
             <div className="grid grid-2">
-              <Field label="Bedingung">
+              <Field label={tr('Bedingung')}>
                 <select value={auto.condition.operator} onChange={(e) => setCond({ operator: e.target.value as AutoStreamSettings['condition']['operator'] })}>
-                  <option value="notEmpty">ist nicht leer</option>
-                  <option value="contains">enthält</option>
-                  <option value="equals">ist gleich</option>
+                  <option value="notEmpty">{tr('ist nicht leer')}</option>
+                  <option value="contains">{tr('enthält')}</option>
+                  <option value="equals">{tr('ist gleich')}</option>
                 </select>
               </Field>
               {auto.condition.operator !== 'notEmpty' && (
-                <Field label="Wert" hint="Gross-/Kleinschreibung egal">
+                <Field label={tr('Wert')} hint={tr('Gross-/Kleinschreibung egal')}>
                   <input type="text" value={auto.condition.value} onChange={(e) => setCond({ value: e.target.value })} />
                 </Field>
               )}
@@ -119,7 +118,7 @@ export function AutoStreamCard<T extends FormWithAuto>({
           tool="livestream"
           form={form}
           onSaved={onSaved}
-          labels={{ plural: 'Livestream(s)', source: 'Plan', target: 'Livestream', empty: 'Keine Pläne im gewählten Zeitraum.' }}
+          labels={{ plural: tr('Livestream(s)'), source: tr('Plan'), target: tr('Livestream'), empty: tr('Keine Pläne im gewählten Zeitraum.') }}
         />
       </div>
     </Card>

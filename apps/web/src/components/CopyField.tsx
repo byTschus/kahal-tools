@@ -1,3 +1,4 @@
+import { tr } from '../lib/i18n';
 import { Check, Copy } from 'lucide-react';
 import { useState } from 'react';
 
@@ -10,8 +11,8 @@ export function CopyField({ value }: { value: string }) {
       <button
         type="button"
         className="btn icon-only"
-        title="Kopieren"
-        aria-label="Kopieren"
+        title={tr('Kopieren')}
+        aria-label={tr('Kopieren')}
         onClick={async () => {
           await navigator.clipboard.writeText(value);
           setCopied(true);

@@ -1,3 +1,4 @@
+import { tr } from './i18n.js';
 import type { NextFunction, Request, Response } from 'express';
 import { createHash } from 'node:crypto';
 import { SignJWT, jwtVerify } from 'jose';
@@ -75,7 +76,7 @@ export async function readOperatorSession(req: Request): Promise<string | null> 
 
 export async function requireOperator(req: Request, _res: Response, next: NextFunction) {
   const email = await readOperatorSession(req);
-  if (!email) throw new HttpError(401, 'Nicht als Betreiber angemeldet', 'unauthenticated');
+  if (!email) throw new HttpError(401, tr('Nicht als Betreiber angemeldet'), 'unauthenticated');
   req.operatorEmail = email;
   next();
 }

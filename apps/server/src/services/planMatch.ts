@@ -1,3 +1,4 @@
+import { tr } from '../lib/i18n.js';
 import type { User } from '@prisma/client';
 import { formatDate } from '../lib/template.js';
 import type { PlanningEventSummary } from '../providers/planning/types.js';
@@ -45,7 +46,7 @@ const TITLE_HINT = 0.35;
 const AMBIGUITY = 5;
 const DAY = 86400_000;
 
-const STOPWORDS = new Set(['der', 'die', 'das', 'und', 'mit', 'im', 'in', 'am', 'an', 'zu', 'zum', 'zur', 'von', 'vom', 'ein', 'eine', 'des', 'den', 'dem', 'teil', 'the', 'and', 'of']);
+const STOPWORDS = new Set(['der', 'die', 'das', 'und', 'mit', 'im', 'in', 'am', 'an', 'zu', 'zum', 'zur', 'von', 'vom', 'ein', 'eine', 'des', 'den', 'dem', 'teil', 'the', 'and', 'of', 'a', 'to', 'with', 'part']);
 
 function normalize(s: string) {
   return s
@@ -126,7 +127,7 @@ export async function matchPlans(
       limit: 3000,
     });
   } catch (err) {
-    result.error = `Pläne konnten nicht geladen werden: ${err instanceof Error ? err.message : String(err)}`;
+    result.error = tr('Pläne konnten nicht geladen werden: {text}', { text: err instanceof Error ? err.message : String(err) });
     return result;
   }
   const taken = await linkedEntries(tool, user.tenantId, plans.map((p) => p.id));

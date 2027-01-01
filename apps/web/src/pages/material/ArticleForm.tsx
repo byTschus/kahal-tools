@@ -1,3 +1,4 @@
+import { locale, tr } from '../../lib/i18n';
 import { FileText, Plus, Wand2, X } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { Alert, Button, Field } from '../../components/ui';
@@ -127,7 +128,7 @@ export function ArticleForm({
   const [saved, setSaved] = useState(snapshot);
   const dirty = snapshot !== saved || Boolean(image);
   const close = () => {
-    if (!dirty || window.confirm('Änderungen verwerfen?')) onClose();
+    if (!dirty || window.confirm(tr('Änderungen verwerfen?'))) onClose();
   };
 
   const set = <K extends keyof FormState>(key: K, value: FormState[K]) => setForm((f) => ({ ...f, [key]: value }));
@@ -150,7 +151,7 @@ export function ArticleForm({
         const text = fold(`${a.name} ${a.brand ?? ''} ${a.model ?? ''}`);
         return words.every((w) => text.includes(w));
       })
-      .sort((a, b) => Number(fold(b.name).startsWith(words[0]!)) - Number(fold(a.name).startsWith(words[0]!)) || a.name.localeCompare(b.name, 'de'))
+      .sort((a, b) => Number(fold(b.name).startsWith(words[0]!)) - Number(fold(a.name).startsWith(words[0]!)) || a.name.localeCompare(b.name, locale()))
       .slice(0, 6);
   })();
 
@@ -167,7 +168,7 @@ export function ArticleForm({
       description: a.description ?? f.description,
       imageUrl: /^https?:\/\//.test(a.imageUrl ?? '') ? a.imageUrl! : '',
     }));
-    setInfo(`Angaben von „${a.name}“ übernommen. Passe den Namen an, falls es ein anderes Gerät ist.`);
+    setInfo(tr('Angaben von „{name}“ übernommen. Passe den Namen an, falls es ein anderes Gerät ist.', { name: a.name }));
     // Nach dem Neuzeichnen markieren: so lässt sich der Name direkt überschreiben
     requestAnimationFrame(() => {
       nameInput.current?.focus();
@@ -186,8 +187,8 @@ export function ArticleForm({
     label: a.name,
     sub: [a.brand, a.model, a.category].filter(Boolean).join(' · ') || undefined,
     extra: (
-      <Button size="small" icon={Plus} title={`Bei „${a.name}“ einen weiteren Kauf erfassen`} onClick={() => onOpenPurchase(a.id)}>
-        Kauf
+      <Button size="small" icon={Plus} title={tr('Bei „{name}“ einen weiteren Kauf erfassen', { name: a.name })} onClick={() => onOpenPurchase(a.id)}>
+        {tr('Kauf')}
       </Button>
     ),
   }));
@@ -231,20 +232,20 @@ export function ArticleForm({
       found.push(label);
       if (!form[key]) next[key] = value;
     };
-    fill('name', 'Name');
-    fill('brand', 'Marke');
-    fill('model', 'Modell');
-    fill('category', 'Kategorie');
-    fill('description', 'Beschreibung');
-    fill('imageUrl', 'Bild');
+    fill('name', tr('Name'));
+    fill('brand', tr('Marke'));
+    fill('model', tr('Modell'));
+    fill('category', tr('Kategorie'));
+    fill('description', tr('Beschreibung'));
+    fill('imageUrl', tr('Bild'));
     // Preis aus dem Shop nur als Vorschlag für einen leeren Stückpreis (erster Kauf)
     const first = purchases[0];
     if (res.price != null && first) {
-      found.push('Preis');
+      found.push(tr('Preis'));
       if (!first.price) setPurchase(first.key, { price: String(res.price), ...(res.currency ? { currency: res.currency } : {}) });
     }
     setForm(next);
-    setInfo(found.length ? `Übernommen: ${found.join(', ')}. Bereits ausgefüllte Felder wurden nicht überschrieben.` : 'Auf dieser Seite wurden keine Produktangaben gefunden.');
+    setInfo(found.length ? tr('Übernommen: {value}. Bereits ausgefüllte Felder wurden nicht überschrieben.', { value: found.join(', ') }) : tr('Auf dieser Seite wurden keine Produktangaben gefunden.'));
   };
 
   const submit = async (another = false) => {
@@ -271,7 +272,7 @@ export function ArticleForm({
       const result = article ? await api.patch<Saved>(`/api/material/articles/${article.id}`, body) : await api.post<Saved>('/api/material/articles', body);
       // Der Artikel ist schon gespeichert: ein Fehler ab hier darf ihn nicht ein zweites Mal anlegen
       const note = (name: string) => (e: Error) => void failed.push(`${name}: ${e.message}`);
-      if (image) await api.upload(`/api/material/articles/${result.id}/image`, image).catch(note('Bild'));
+      if (image) await api.upload(`/api/material/articles/${result.id}/image`, image).catch(note(tr('Bild')));
       for (const [i, p] of realPurchases.entries()) {
         const purchaseId = result.purchaseIds[i];
         for (const file of p.uploads) await uploadReceipt(result.id, file, purchaseId).catch(note(file.name));
@@ -280,7 +281,8 @@ export function ArticleForm({
       return result;
     });
     if (!res) return;
-    if (failed.length) window.alert(`Der Artikel ist gespeichert, aber diese Dateien konnten nicht hinzugefügt werden:\n${failed.join('\n')}`);
+    if (failed.length) window.alert(tr(`Der Artikel ist gespeichert, aber diese Dateien konnten nicht hinzugefügt werden:
+{value}`, { value: failed.join('\n') }));
     onChanged();
     if (!another) return onSaved(res.id);
     // Nächster Artikel: Kategorie und Baugruppe bleiben stehen
@@ -290,26 +292,26 @@ export function ArticleForm({
     setPurchases(rows);
     setImage(null);
     setSaved(snapshotOf(next, rows));
-    setInfo(`„${res.name}“ ist erfasst. Kategorie und Baugruppe sind für den nächsten Artikel übernommen.`);
+    setInfo(tr('„{name}“ ist erfasst. Kategorie und Baugruppe sind für den nächsten Artikel übernommen.', { name: res.name }));
     nameInput.current?.focus();
   };
 
   return (
     <Panel
-      title={article ? `${article.name} bearbeiten` : 'Neuer Artikel'}
+      title={article ? tr('{name} bearbeiten', { name: article.name }) : tr('Neuer Artikel')}
       dirty={dirty}
       onClose={onClose}
       wide
       footer={
         <>
-          <Button onClick={close}>Abbrechen</Button>
+          <Button onClick={close}>{tr('Abbrechen')}</Button>
           {!article && (
             <Button busy={save.busy} disabled={save.busy || imageBusy || !name} onClick={() => void submit(true)}>
-              Erstellen und weiteren erfassen
+              {tr('Erstellen und weiteren erfassen')}
             </Button>
           )}
           <Button variant="primary" busy={save.busy} disabled={save.busy || imageBusy || !name} onClick={() => void submit()}>
-            {article ? 'Speichern' : 'Erstellen'}
+            {article ? tr('Speichern') : tr('Erstellen')}
           </Button>
         </>
       }
@@ -333,7 +335,7 @@ export function ArticleForm({
         />
         <div className="grid grid-2" style={{ flex: 1, width: '100%' }}>
           <div style={{ gridColumn: '1 / -1' }}>
-            <Field label="Name *">
+            <Field label={tr('Name *')}>
               {article ? (
                 <input ref={nameInput} type="text" value={form.name} onChange={(e) => set('name', e.target.value)} />
               ) : (
@@ -346,8 +348,8 @@ export function ArticleForm({
                     const a = articles.find((x) => x.id === id);
                     if (a) void useTemplate(a);
                   }}
-                  placeholder="z.B. SM58 – Vorschläge aus dem bestehenden Material erscheinen beim Tippen"
-                  aria-label="Name"
+                  placeholder={tr('z.B. SM58 – Vorschläge aus dem bestehenden Material erscheinen beim Tippen')}
+                  aria-label={tr('Name')}
                 />
               )}
             </Field>
@@ -356,9 +358,9 @@ export function ArticleForm({
             <div style={{ gridColumn: '1 / -1' }}>
               <Alert kind="warning">
                 <span>
-                  „{duplicate.name}“ gibt es schon. Gleiches Gerät nochmals gekauft?{' '}
+                  {tr('„{name}“ gibt es schon. Gleiches Gerät nochmals gekauft?', { name: duplicate.name })}{' '}
                   <button type="button" className="link-button accent-text" onClick={() => onOpenPurchase(duplicate.id)}>
-                    Dort einen Kauf erfassen
+                    {tr('Dort einen Kauf erfassen')}
                   </button>
                 </span>
               </Alert>
@@ -372,20 +374,20 @@ export function ArticleForm({
             groups={groups}
             disabled={false}
           />
-          <Field label="Marke">
-            <SuggestInput value={form.brand} onChange={(v) => set('brand', v)} suggestions={brands.map((b) => ({ key: b, label: b }))} onPick={(b) => set('brand', b)} openOnFocus aria-label="Marke" />
+          <Field label={tr('Marke')}>
+            <SuggestInput value={form.brand} onChange={(v) => set('brand', v)} suggestions={brands.map((b) => ({ key: b, label: b }))} onPick={(b) => set('brand', b)} openOnFocus aria-label={tr('Marke')} />
           </Field>
-          <Field label="Modell / Artikelnummer">
-            <SuggestInput value={form.model} onChange={(v) => set('model', v)} suggestions={modelSuggestions} onPick={pickModel} aria-label="Modell / Artikelnummer" />
+          <Field label={tr('Modell / Artikelnummer')}>
+            <SuggestInput value={form.model} onChange={(v) => set('model', v)} suggestions={modelSuggestions} onPick={pickModel} aria-label={tr('Modell / Artikelnummer')} />
           </Field>
         </div>
       </div>
 
       <div className="section">
         <div className="row between">
-          <h3>{purchases.length > 1 ? 'Käufe' : 'Kauf'}</h3>
+          <h3>{purchases.length > 1 ? tr('Käufe') : tr('Kauf')}</h3>
           <Button size="small" icon={Plus} onClick={() => setPurchases((list) => [...list, emptyPurchase(list.length ? '1' : form.quantity)])}>
-            {purchases.length ? 'Weiterer Kauf' : 'Kauf hinzufügen'}
+            {purchases.length ? tr('Weiterer Kauf') : tr('Kauf hinzufügen')}
           </Button>
         </div>
         {purchases.map((p) => (
@@ -400,7 +402,7 @@ export function ArticleForm({
           />
         ))}
         {purchases.length === 0 && (
-          <Field label="Anzahl">
+          <Field label={tr('Anzahl')}>
             <input type="number" min={0} style={{ maxWidth: 120 }} value={form.quantity} onChange={(e) => set('quantity', e.target.value)} />
           </Field>
         )}
@@ -408,9 +410,9 @@ export function ArticleForm({
       </div>
 
       <div>
-        <Disclosure title="Status und Zuordnung" summary={[ARTICLE_STATUS[form.status].label, group && `Baugruppe ${group.name}`, form.inventoryNumber && `Nr. ${form.inventoryNumber}`].filter(Boolean).join(' · ')}>
+        <Disclosure title={tr('Status und Zuordnung')} summary={[ARTICLE_STATUS[form.status].label, group && tr('Baugruppe {name}', { name: group.name }), form.inventoryNumber && tr('Nr. {inventoryNumber}', { inventoryNumber: form.inventoryNumber })].filter(Boolean).join(' · ')}>
           <div className="grid grid-3">
-            <Field label="Status">
+            <Field label={tr('Status')}>
               <select value={form.status} onChange={(e) => set('status', e.target.value as ArticleStatus)}>
                 {Object.entries(ARTICLE_STATUS).map(([k, v]) => (
                   <option key={k} value={k}>
@@ -419,9 +421,9 @@ export function ArticleForm({
                 ))}
               </select>
             </Field>
-            <Field label="Baugruppe">
+            <Field label={tr('Baugruppe')}>
               <select value={form.groupId} onChange={(e) => set('groupId', e.target.value)}>
-                <option value="">Keine</option>
+                <option value="">{tr('Keine')}</option>
                 {[...groups].sort(byName).map((g) => (
                   <option key={g.id} value={g.id}>
                     {g.name}
@@ -429,36 +431,36 @@ export function ArticleForm({
                 ))}
               </select>
             </Field>
-            <Field label="Inventar-Nr.">
+            <Field label={tr('Inventar-Nr.')}>
               <input type="text" value={form.inventoryNumber} onChange={(e) => set('inventoryNumber', e.target.value)} />
             </Field>
           </div>
         </Disclosure>
-        <Disclosure title="Beschreibung und Notizen" summary={form.notes || form.description || 'leer'}>
-          <Field label="Beschreibung">
+        <Disclosure title={tr('Beschreibung und Notizen')} summary={form.notes || form.description || tr('leer')}>
+          <Field label={tr('Beschreibung')}>
             <textarea className="prose" rows={4} value={form.description} onChange={(e) => set('description', e.target.value)} />
           </Field>
-          <Field label="Notizen (intern)">
+          <Field label={tr('Notizen (intern)')}>
             <textarea className="prose" rows={2} value={form.notes} onChange={(e) => set('notes', e.target.value)} />
           </Field>
         </Disclosure>
-        <Disclosure title="Vermietung" summary={form.rentalPrice ? `Mietpreis CHF ${form.rentalPrice}` : 'Mietpreis nach Prozentsatz'}>
-          <Field label="Eigener Mietpreis pro Stück (CHF)" hint="Leer lassen, damit der Prozentsatz des Neupreises aus den Einstellungen gilt. 0 = gratis.">
+        <Disclosure title={tr('Vermietung')} summary={form.rentalPrice ? tr('Mietpreis CHF {rentalPrice}', { rentalPrice: form.rentalPrice }) : tr('Mietpreis nach Prozentsatz')}>
+          <Field label={tr('Eigener Mietpreis pro Stück (CHF)')} hint={tr('Leer lassen, damit der Prozentsatz des Neupreises aus den Einstellungen gilt. 0 = gratis.')}>
             <input type="number" min={0} step="0.05" style={{ maxWidth: 160 }} value={form.rentalPrice} onChange={(e) => set('rentalPrice', e.target.value)} />
           </Field>
         </Disclosure>
-        <Disclosure title="Link und Bild" summary={form.productUrl || 'leer'}>
-          <Field label="Link zum Artikel">
+        <Disclosure title={tr('Link und Bild')} summary={form.productUrl || tr('leer')}>
+          <Field label={tr('Link zum Artikel')}>
             <div className="row" style={{ flexWrap: 'nowrap' }}>
               <input type="text" value={form.productUrl} onChange={(e) => set('productUrl', e.target.value)} />
               {article && (
-                <Button icon={Wand2} busy={meta.busy} disabled={meta.busy || !form.productUrl.trim()} title="Leere Felder mit Angaben von dieser Seite füllen" onClick={readLink}>
-                  Ausfüllen
+                <Button icon={Wand2} busy={meta.busy} disabled={meta.busy || !form.productUrl.trim()} title={tr('Leere Felder mit Angaben von dieser Seite füllen')} onClick={readLink}>
+                  {tr('Ausfüllen')}
                 </Button>
               )}
             </div>
           </Field>
-          <Field label="Bild von einem Link" hint="Nur nötig, wenn du kein eigenes Bild hochlädst.">
+          <Field label={tr('Bild von einem Link')} hint={tr('Nur nötig, wenn du kein eigenes Bild hochlädst.')}>
             <input
               type="text"
               placeholder="https://…"
@@ -494,19 +496,19 @@ function PurchaseFields({
   return (
     <div className="purchase-block">
       <div className="purchase-row">
-        <Field label="Kaufdatum">
-          <input type="date" aria-label="Kaufdatum" value={p.date} onChange={(e) => onChange({ date: e.target.value })} />
+        <Field label={tr('Kaufdatum')}>
+          <input type="date" aria-label={tr('Kaufdatum')} value={p.date} onChange={(e) => onChange({ date: e.target.value })} />
         </Field>
-        <Field label="Anzahl">
-          <input type="number" min={0} aria-label="Anzahl" value={p.quantity} onChange={(e) => onChange({ quantity: e.target.value })} />
+        <Field label={tr('Anzahl')}>
+          <input type="number" min={0} aria-label={tr('Anzahl')} value={p.quantity} onChange={(e) => onChange({ quantity: e.target.value })} />
         </Field>
-        <Field label="Stückpreis">
+        <Field label={tr('Stückpreis')}>
           <div className="price-input">
-            <input type="text" aria-label="Währung" value={p.currency} maxLength={8} onChange={(e) => onChange({ currency: e.target.value.toUpperCase() })} />
-            <input type="number" min={0} step="0.05" aria-label="Stückpreis" value={p.price} onChange={(e) => onChange({ price: e.target.value })} />
+            <input type="text" aria-label={tr('Währung')} value={p.currency} maxLength={8} onChange={(e) => onChange({ currency: e.target.value.toUpperCase() })} />
+            <input type="number" min={0} step="0.05" aria-label={tr('Stückpreis')} value={p.price} onChange={(e) => onChange({ price: e.target.value })} />
           </div>
         </Field>
-        <Button variant="ghost" icon={X} title="Kauf entfernen" aria-label="Kauf entfernen" onClick={onRemove} />
+        <Button variant="ghost" icon={X} title={tr('Kauf entfernen')} aria-label={tr('Kauf entfernen')} onClick={onRemove} />
       </div>
       <div className="row">
         {files.map((f) => (
@@ -537,7 +539,7 @@ function FileChip({ name, onRemove }: { name: string; onRemove: () => void }) {
   return (
     <span className="file-chip">
       <FileText size={14} /> <span>{name}</span>
-      <Button size="small" variant="ghost" icon={X} aria-label={`${name} entfernen`} onClick={onRemove} />
+      <Button size="small" variant="ghost" icon={X} aria-label={tr('{name} entfernen', { name })} onClick={onRemove} />
     </span>
   );
 }
@@ -550,7 +552,7 @@ function PurchaseSum({ purchases }: { purchases: PurchaseRow[] }) {
   for (const p of purchases) if (p.price !== '') sum.set(p.currency || 'CHF', (sum.get(p.currency || 'CHF') ?? 0) + Number(p.price) * toCount(p.quantity));
   return (
     <small className="muted">
-      Zusammen {count} Stück{sum.size ? `, ${[...sum].map(([c, v]) => fmtMoney(v, c)).join(' + ')}` : ''}
+      {tr('Zusammen {count} Stück{text}', { count, text: sum.size ? `, ${[...sum].map(([c, v]) => fmtMoney(v, c)).join(' + ')}` : '' })}
     </small>
   );
 }

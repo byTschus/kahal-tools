@@ -1,3 +1,4 @@
+import { tr } from '../lib/i18n';
 import { Check, Link2, Search } from 'lucide-react';
 import { useState } from 'react';
 import { useApi } from '../lib/api';
@@ -38,23 +39,23 @@ export function EventPicker({
       <div className="row between">
         <Tabs
           tabs={[
-            { key: 'upcoming', label: 'Kommende' },
-            { key: 'past', label: 'Vergangene' },
+            { key: 'upcoming', label: tr('Kommende') },
+            { key: 'past', label: tr('Vergangene') },
           ]}
           value={range}
           onChange={setRange}
         />
         <div className="search" style={{ maxWidth: 240, flex: 1 }}>
           <Search size={15} />
-          <input type="search" placeholder="Suchen" value={filter} onChange={(e) => setFilter(e.target.value)} />
+          <input type="search" placeholder={tr('Suchen')} value={filter} onChange={(e) => setFilter(e.target.value)} />
         </div>
       </div>
       {error && <Alert>{error.message}</Alert>}
       {loading ? (
-        <Spinner label="Pläne werden geladen …" />
+        <Spinner label={tr('Pläne werden geladen …')} />
       ) : (
         <div className="scroll-list">
-          {list.length === 0 && <div className="empty">Keine Pläne gefunden</div>}
+          {list.length === 0 && <div className="empty">{tr('Keine Pläne gefunden')}</div>}
           {list.map((e) => {
             const taken = e.linked && e.linked.id !== ownId && e.id !== ownPlanId ? e.linked : null;
             return (
@@ -73,7 +74,7 @@ export function EventPicker({
                   </div>
                   {taken && (
                     <div className="cell-sub row" style={{ gap: 4 }}>
-                      <Link2 size={12} /> Bereits verknüpft: {taken.title}
+                      <Link2 size={12} />{' '}{tr('Bereits verknüpft: {title}', { title: taken.title })}
                     </div>
                   )}
                 </div>

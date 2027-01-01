@@ -1,3 +1,4 @@
+import { currentLanguage, msg, tr, withLanguage, type Language } from '../lib/i18n.js';
 import { z } from 'zod';
 import { config } from '../config.js';
 import { prisma } from '../db.js';
@@ -32,175 +33,176 @@ interface MailDefinition {
   defaults: MailTemplate;
 }
 
-const gemeinde = { label: 'Name der Gemeinde', sample: 'Beispielgemeinde' };
-const vorname = { label: 'Vorname der Empfängerin oder des Empfängers', sample: 'Anna' };
+const gemeinde = { label: msg('Name der Gemeinde'), sample: msg('Beispielgemeinde') };
+const vorname = { label: msg('Vorname der Empfängerin oder des Empfängers'), sample: msg('Anna') };
 
 const DEFINITIONS = {
   inactivityWarning: {
-    label: 'Warnung bei Inaktivität',
-    description: 'An alle Administratoren, wenn eine Gemeinde lange nicht benutzt wurde. Erst nach dieser E-Mail beginnt die Frist bis zur Löschung.',
+    label: msg('Warnung bei Inaktivität'),
+    description: msg('An alle Administratoren, wenn eine Gemeinde lange nicht benutzt wurde. Erst nach dieser E-Mail beginnt die Frist bis zur Löschung.'),
     variables: {
       vorname,
       gemeinde,
-      inaktivSeit: { label: 'Datum der letzten Benutzung', sample: '12. September 2026' },
-      loeschdatum: { label: 'Datum der Löschung', sample: '12. Januar 2027' },
-      tage: { label: 'Tage bis zur Löschung', sample: '30' },
+      inaktivSeit: { label: msg('Datum der letzten Benutzung'), sample: msg('12. September 2026') },
+      loeschdatum: { label: msg('Datum der Löschung'), sample: msg('12. Januar 2027') },
+      tage: { label: msg('Tage bis zur Löschung'), sample: '30' },
     },
     required: ['loeschdatum'],
     sampleLink: '/login/beispielgemeinde',
     defaults: {
-      subject: '{{gemeinde}}: Konto bei kahal.tools wird am {{loeschdatum}} gelöscht',
-      heading: 'Benutzt ihr kahal.tools noch?',
-      body: `Hallo {{vorname}}
+      subject: msg('{{gemeinde}}: Konto bei kahal.tools wird am {{loeschdatum}} gelöscht'),
+      heading: msg('Benutzt ihr kahal.tools noch?'),
+      body: msg(`Hallo {{vorname}}
 
 Bei kahal.tools hat sich für {{gemeinde}} seit dem {{inaktivSeit}} niemand mehr angemeldet. Das Konto wird deshalb in {{tage}} Tagen, am {{loeschdatum}}, gelöscht. Danach sind alle Daten der Gemeinde auf kahal.tools endgültig weg.
 
 Wollt ihr das Konto behalten? Dann genügt es, wenn sich vorher jemand aus der Gemeinde anmeldet.
 
-Podcast-Dateien auf eurem eigenen Speicherplatz und Videos auf YouTube bleiben bestehen.`,
-      button: 'Anmelden und Konto behalten',
+Podcast-Dateien auf eurem eigenen Speicherplatz und Videos auf YouTube bleiben bestehen.`),
+      button: msg('Anmelden und Konto behalten'),
     },
   },
   tenantDeleted: {
-    label: 'Gemeinde gelöscht',
-    description: 'An alle Administratoren, sobald eine Gemeinde gelöscht wurde. Sie lässt sich bis zum genannten Datum wiederherstellen.',
+    label: msg('Gemeinde gelöscht'),
+    description: msg('An alle Administratoren, sobald eine Gemeinde gelöscht wurde. Sie lässt sich bis zum genannten Datum wiederherstellen.'),
     variables: {
       vorname,
       gemeinde,
-      person: { label: 'Wer gelöscht hat', sample: 'Max Muster' },
-      loeschdatum: { label: 'Datum der endgültigen Löschung', sample: '15. Januar 2027' },
-      tage: { label: 'Tage bis zur endgültigen Löschung', sample: '30' },
+      person: { label: msg('Wer gelöscht hat'), sample: msg('Max Muster') },
+      loeschdatum: { label: msg('Datum der endgültigen Löschung'), sample: msg('15. Januar 2027') },
+      tage: { label: msg('Tage bis zur endgültigen Löschung'), sample: '30' },
     },
     required: ['loeschdatum'],
     sampleLink: '/login/beispielgemeinde',
     defaults: {
-      subject: '{{gemeinde}} wurde bei kahal.tools gelöscht',
-      heading: '{{gemeinde}} wurde gelöscht',
-      body: `Hallo {{vorname}}
+      subject: msg('{{gemeinde}} wurde bei kahal.tools gelöscht'),
+      heading: msg('{{gemeinde}} wurde gelöscht'),
+      body: msg(`Hallo {{vorname}}
 
 {{person}} hat {{gemeinde}} bei kahal.tools gelöscht. Ab sofort ist das Konto gesperrt, und es läuft nichts mehr automatisch.
 
 Bis zum {{loeschdatum}} kann ein Administrator die Gemeinde wiederherstellen: anmelden und „Wiederherstellen“ wählen. Danach werden alle Daten endgültig gelöscht.
 
-Podcast-Dateien auf eurem eigenen Speicherplatz und Videos auf YouTube bleiben bestehen.`,
-      button: 'Anmelden und wiederherstellen',
+Podcast-Dateien auf eurem eigenen Speicherplatz und Videos auf YouTube bleiben bestehen.`),
+      button: msg('Anmelden und wiederherstellen'),
     },
   },
   invite: {
-    label: 'Einladung',
-    description: 'An Personen, die ein Administrator in seine Gemeinde einlädt.',
+    label: msg('Einladung'),
+    description: msg('An Personen, die ein Administrator in seine Gemeinde einlädt.'),
     variables: {
       vorname,
       gemeinde,
-      person: { label: 'Wer einlädt', sample: 'Max Muster' },
-      planungstool: { label: 'Planungstool der Gemeinde', sample: 'Planning Center' },
+      person: { label: msg('Wer einlädt'), sample: msg('Max Muster') },
+      planungstool: { label: msg('Planungstool der Gemeinde'), sample: 'Planning Center' },
     },
     sampleLink: '/login/beispielgemeinde',
     defaults: {
-      subject: 'Einladung zu kahal.tools – {{gemeinde}}',
-      heading: 'Du wurdest eingeladen',
-      body: `Hallo {{vorname}}
+      subject: msg('Einladung zu kahal.tools – {{gemeinde}}'),
+      heading: msg('Du wurdest eingeladen'),
+      body: msg(`Hallo {{vorname}}
 
 {{person}} hat dich zu kahal.tools für {{gemeinde}} eingeladen.
 
-Du meldest dich mit deinem Konto bei {{planungstool}} an, ein eigenes Passwort brauchst du nicht.`,
-      button: 'Jetzt anmelden',
+Du meldest dich mit deinem Konto bei {{planungstool}} an, ein eigenes Passwort brauchst du nicht.`),
+      button: msg('Jetzt anmelden'),
     },
   },
   defect: {
-    label: 'Defektmeldung',
-    description: 'An die Verantwortlichen für Material, wenn ein Defekt gemeldet wird. Fotos hängen an der E-Mail.',
+    label: msg('Defektmeldung'),
+    description: msg('An die Verantwortlichen für Material, wenn ein Defekt gemeldet wird. Fotos hängen an der E-Mail.'),
     variables: {
       gemeinde,
-      artikel: { label: 'Artikel oder beschriebenes Gerät', sample: 'Funkmikrofon' },
-      artikelinfo: { label: 'Angaben zum Artikel', sample: 'Shure · SLXD2\nInventar-Nr. 42' },
-      kontakt: { label: 'Name und Kontakt der meldenden Person', sample: 'Lea Beispiel · lea@example.org' },
-      beschreibung: { label: 'Beschreibung des Defekts', sample: 'Schaltet nach ein paar Minuten aus.' },
-      fotos: { label: 'Hinweis auf Fotos (leer, wenn keine)', sample: '2 Fotos im Anhang' },
+      artikel: { label: msg('Artikel oder beschriebenes Gerät'), sample: msg('Funkmikrofon') },
+      artikelinfo: { label: msg('Angaben zum Artikel'), sample: msg('Shure · SLXD2\nInventar-Nr. 42') },
+      kontakt: { label: msg('Name und Kontakt der meldenden Person'), sample: msg('Lea Beispiel · lea@example.org') },
+      beschreibung: { label: msg('Beschreibung des Defekts'), sample: msg('Schaltet nach ein paar Minuten aus.') },
+      fotos: { label: msg('Hinweis auf Fotos (leer, wenn keine)'), sample: msg('2 Fotos im Anhang') },
     },
     required: ['beschreibung'],
     sampleLink: '/material?tab=reports',
     defaults: {
-      subject: 'Defekt gemeldet: {{artikel}}',
-      heading: 'Defekt gemeldet: {{artikel}}',
-      body: `{{artikelinfo}}
+      subject: msg('Defekt gemeldet: {{artikel}}'),
+      heading: msg('Defekt gemeldet: {{artikel}}'),
+      body: msg(`{{artikelinfo}}
 
 Gemeldet von: {{kontakt}}
 
 {{beschreibung}}
 
-{{fotos}}`,
-      button: 'Meldung öffnen',
+{{fotos}}`),
+      button: msg('Meldung öffnen'),
     },
   },
   rental: {
-    label: 'Vermietung von Material',
-    description: 'An die Verantwortlichen, wenn eine Vermietung definitiv wird und wenn eine definitive geändert oder abgesagt wird.',
+    label: msg('Vermietung von Material'),
+    description: msg('An die Verantwortlichen, wenn eine Vermietung definitiv wird und wenn eine definitive geändert oder abgesagt wird.'),
     variables: {
       vorname,
       gemeinde,
-      was: { label: 'Was passiert ist', sample: 'Material ist vermietet' },
-      titel: { label: 'Titel der Vermietung', sample: 'Sommerfest' },
-      kunde: { label: 'Kundin oder Kunde', sample: 'Verein Beispiel' },
-      zeitraum: { label: 'Zeitraum, in dem das Material fehlt', sample: '12.03.2027 bis 14.03.2027' },
-      material: { label: 'Liste des Materials', sample: '- 2 × Funkmikrofon\n- 1 × Mischpult' },
+      was: { label: msg('Was passiert ist'), sample: msg('Material ist vermietet') },
+      titel: { label: msg('Titel der Vermietung'), sample: msg('Sommerfest') },
+      kunde: { label: msg('Kundin oder Kunde'), sample: msg('Verein Beispiel') },
+      zeitraum: { label: msg('Zeitraum, in dem das Material fehlt'), sample: msg('12.03.2027 bis 14.03.2027') },
+      material: { label: msg('Liste des Materials'), sample: msg('- 2 × Funkmikrofon\n- 1 × Mischpult') },
     },
     required: ['zeitraum', 'material'],
     sampleLink: '/material?tab=rentals',
     defaults: {
       subject: '{{was}}: {{titel}} ({{zeitraum}})',
       heading: '{{was}}: {{titel}}',
-      body: `Hallo {{vorname}}
+      body: msg(`Hallo {{vorname}}
 
 Zeitraum: {{zeitraum}}
 Kunde: {{kunde}}
 
-{{material}}`,
-      button: 'Vermietung ansehen',
+{{material}}`),
+      button: msg('Vermietung ansehen'),
     },
   },
   automationError: {
-    label: 'Fehler einer Automatik',
-    description: 'An die Person, die die Automatik für Livestreams oder Podcasts eingeschaltet hat.',
+    label: msg('Fehler einer Automatik'),
+    description: msg('An die Person, die die Automatik für Livestreams oder Podcasts eingeschaltet hat.'),
     variables: {
       vorname,
       gemeinde,
-      was: { label: 'Livestreams oder Podcasts', sample: 'Livestreams' },
-      fehler: { label: 'Fehlermeldung', sample: '1 Livestream(s) konnten nicht erstellt werden' },
-      details: { label: 'Betroffene Einträge', sample: '- Gottesdienst: Keine Verbindung zu YouTube' },
+      was: { label: msg('Livestreams oder Podcasts'), sample: msg('Livestreams') },
+      fehler: { label: msg('Fehlermeldung'), sample: msg('1 Livestream(s) konnten nicht erstellt werden') },
+      details: { label: msg('Betroffene Einträge'), sample: msg('- Gottesdienst: Keine Verbindung zu YouTube') },
     },
     required: ['fehler'],
     sampleLink: '/settings/livestream',
     defaults: {
-      subject: 'kahal.tools: Fehler beim automatischen Erstellen der {{was}}',
-      heading: 'Fehler beim automatischen Erstellen der {{was}}',
-      body: `Hallo {{vorname}}
+      subject: msg('kahal.tools: Fehler beim automatischen Erstellen der {{was}}'),
+      heading: msg('Fehler beim automatischen Erstellen der {{was}}'),
+      body: msg(`Hallo {{vorname}}
 
 Beim automatischen Erstellen der {{was}} ist ein Fehler aufgetreten:
 
 {{fehler}}
-{{details}}`,
-      button: 'Details ansehen',
+{{details}}`),
+      button: msg('Details ansehen'),
     },
   },
   libraryAlert: {
-    label: 'Sicherheitslücke in einer Library',
-    description: 'An den Betreiber, wenn in einer installierten Library oder in Node.js eine neue Sicherheitslücke bekannt wird. Jede Lücke wird einmal gemeldet.',
+    label: msg('Sicherheitslücke in einer Library'),
+    description: msg('An den Betreiber, wenn in einer installierten Library oder in Node.js eine neue Sicherheitslücke bekannt wird. Jede Lücke wird einmal gemeldet.'),
     variables: {
-      anzahl: { label: 'Anzahl neuer Meldungen', sample: '2' },
-      details: { label: 'Liste der Meldungen', sample: '- beispiel 1.2.3 (hoch): Beschreibung der Lücke\n- paket 4.5.6 (mittel, über beispiel): Beschreibung der Lücke' },
+      anzahl: { label: msg('Anzahl neuer Meldungen'), sample: '2' },
+      details: { label: msg('Liste der Meldungen'), sample: msg(`- beispiel 1.2.3 (hoch): Beschreibung der Lücke
+- paket 4.5.6 (mittel, über beispiel): Beschreibung der Lücke`) },
     },
     required: ['details'],
     sampleLink: '/operator/libraries',
     defaults: {
-      subject: 'kahal.tools: neue Sicherheitslücken in Libraries ({{anzahl}})',
-      heading: 'Neue Sicherheitslücken in Libraries',
-      body: `In Libraries, die auf deinem kahal.tools-Server installiert sind, wurden Sicherheitslücken bekannt:
+      subject: msg('kahal.tools: neue Sicherheitslücken in Libraries ({{anzahl}})'),
+      heading: msg('Neue Sicherheitslücken in Libraries'),
+      body: msg(`In Libraries, die auf deinem kahal.tools-Server installiert sind, wurden Sicherheitslücken bekannt:
 
 {{details}}
 
-Nicht jede Lücke betrifft kahal.tools. Die verlinkten Meldungen auf der Seite „Libraries“ zeigen, worum es geht.`,
-      button: 'Libraries ansehen',
+Nicht jede Lücke betrifft kahal.tools. Die verlinkten Meldungen auf der Seite „Libraries“ zeigen, worum es geht.`),
+      button: msg('Libraries ansehen'),
     },
   },
 } satisfies Record<string, MailDefinition>;
@@ -229,14 +231,14 @@ export function layoutMail(m: { subject: string; heading: string; body: string; 
     .map((part) => `<p style="margin:0 0 16px;font-size:15px;line-height:1.5">${esc(part).replace(/\n/g, '<br>')}</p>`)
     .join('\n      ');
   const html = `<!doctype html>
-<html lang="de"><body style="margin:0;padding:24px;background:#f6f6f3;font-family:system-ui,-apple-system,'Segoe UI',Roboto,Arial,sans-serif;color:#1c1f1e">
+<html lang="${currentLanguage()}"><body style="margin:0;padding:24px;background:#f6f6f3;font-family:system-ui,-apple-system,'Segoe UI',Roboto,Arial,sans-serif;color:#1c1f1e">
   <table role="presentation" width="100%" style="max-width:560px;margin:0 auto;background:#fff;border:1px solid #e4e6e3;border-radius:14px">
     <tr><td style="padding:28px">
       <p style="margin:0 0 20px;font-weight:700;font-size:15px">kahal.tools</p>
       <h1 style="margin:0 0 12px;font-size:20px;line-height:1.3">${esc(m.heading)}</h1>
       ${p}
       <p style="margin:24px 0"><a href="${esc(m.link)}" style="display:inline-block;background:#1f6f5c;color:#fff;text-decoration:none;font-weight:600;padding:12px 20px;border-radius:9px">${esc(m.button)}</a></p>
-      <p style="margin:0;font-size:13px;line-height:1.5;color:#69706d">Falls der Knopf nicht funktioniert:<br><a href="${esc(m.link)}" style="color:#1f6f5c;word-break:break-all">${esc(m.link)}</a></p>
+      <p style="margin:0;font-size:13px;line-height:1.5;color:#69706d">${esc(tr('Falls der Knopf nicht funktioniert:'))}<br><a href="${esc(m.link)}" style="color:#1f6f5c;word-break:break-all">${esc(m.link)}</a></p>
     </td></tr>
   </table>
 </body></html>`;
@@ -251,18 +253,23 @@ export function checkTemplate(key: MailKey, input: unknown): MailTemplate {
   const tpl = mailTemplateSchema.parse(input);
   const def = MAILS[key];
   for (const text of Object.values(tpl)) {
-    if ((text.match(/\{\{/g)?.length ?? 0) !== (text.match(/\}\}/g)?.length ?? 0)) throw new HttpError(400, 'Ein Platzhalter ist nicht richtig geschlossen. Richtig ist z.B. {{gemeinde}}.');
+    if ((text.match(/\{\{/g)?.length ?? 0) !== (text.match(/\}\}/g)?.length ?? 0)) throw new HttpError(400, tr('Ein Platzhalter ist nicht richtig geschlossen. Richtig ist z.B. {{gemeinde}}.'));
     const unknown = placeholders(text).find((name) => !Object.hasOwn(def.variables, name));
-    if (unknown !== undefined) throw new HttpError(400, `Den Platzhalter {{${unknown}}} gibt es bei dieser E-Mail nicht`);
+    if (unknown !== undefined) throw new HttpError(400, tr('Den Platzhalter {tag} gibt es bei dieser E-Mail nicht', { tag: `{{${unknown}}}` }));
   }
   const used = new Set(placeholders(tpl.body));
   const missing = def.required?.find((name) => !used.has(name));
-  if (missing) throw new HttpError(400, `Der Platzhalter {{${missing}}} muss im Text vorkommen`);
+  if (missing) throw new HttpError(400, tr('Der Platzhalter {tag} muss im Text vorkommen', { tag: `{{${missing}}}` }));
   return tpl;
 }
 
-async function storedTemplate(key: MailKey): Promise<MailTemplate | null> {
-  const parsed = mailTemplateSchema.safeParse(await readOperatorSetting(`mail.${key}`));
+/** Jede Sprache hat ihre eigene Vorlage; Deutsch ohne Zusatz, wie schon immer */
+const settingKey = (key: MailKey, language: Language) => `mail.${key}${language === 'de' ? '' : `.${language}`}`;
+
+const defaultsOf = (key: MailKey, language: Language) => Object.fromEntries(Object.entries(MAILS[key].defaults).map(([k, v]) => [k, tr(v, undefined, language)])) as MailTemplate;
+
+async function storedTemplate(key: MailKey, language: Language): Promise<MailTemplate | null> {
+  const parsed = mailTemplateSchema.safeParse(await readOperatorSetting(settingKey(key, language)));
   return parsed.success ? parsed.data : null;
 }
 
@@ -271,34 +278,38 @@ function fill(tpl: MailTemplate, vars: Record<string, string>, link: string) {
   return layoutMail({ subject: r(tpl.subject), heading: r(tpl.heading), body: r(tpl.body), button: r(tpl.button), link });
 }
 
-/** E-Mail nach der (evtl. angepassten) Vorlage erstellen */
+/** E-Mail nach der (evtl. angepassten) Vorlage erstellen, in der laufenden Sprache (siehe withLanguage) */
 export async function composeMail(key: MailKey, vars: Record<string, string>, link: string): Promise<Mail> {
-  return fill((await storedTemplate(key)) ?? MAILS[key].defaults, vars, link);
+  const language = currentLanguage();
+  return fill((await storedTemplate(key, language)) ?? defaultsOf(key, language), vars, link);
 }
 
 /** Vorschau mit Beispielangaben */
-export function previewMail(key: MailKey, input: unknown): Mail {
+export function previewMail(key: MailKey, input: unknown, language: Language): Mail {
   const def = MAILS[key];
-  const sample = Object.fromEntries(Object.entries(def.variables).map(([k, v]) => [k, v.sample]));
-  return fill(checkTemplate(key, input), sample, `${config.appUrl}${def.sampleLink}`);
+  const sample = Object.fromEntries(Object.entries(def.variables).map(([k, v]) => [k, tr(v.sample, undefined, language)]));
+  const tpl = checkTemplate(key, input);
+  return withLanguage(language, () => fill(tpl, sample, `${config.appUrl}${def.sampleLink}`));
 }
 
-export async function listMailTemplates() {
+/** language: Sprache der Vorlagen; die Beschreibungen erscheinen in der Sprache der Oberfläche */
+export async function listMailTemplates(language: Language) {
   return Promise.all(
     (Object.keys(MAILS) as MailKey[]).map(async (key) => {
-      const { label, description, variables, required, defaults } = MAILS[key];
-      const stored = await storedTemplate(key);
-      return { key, label, description, required: required ?? [], variables: Object.entries(variables).map(([name, v]) => ({ name, ...v })), template: stored ?? defaults, defaults, customized: Boolean(stored) };
+      const { label, description, variables, required } = MAILS[key];
+      const defaults = defaultsOf(key, language);
+      const stored = await storedTemplate(key, language);
+      return { key, language, label: tr(label), description: tr(description), required: required ?? [], variables: Object.entries(variables).map(([name, v]) => ({ name, label: tr(v.label), sample: tr(v.sample, undefined, language) })), template: stored ?? defaults, defaults, customized: Boolean(stored) };
     }),
   );
 }
 
-export async function saveMailTemplate(key: MailKey, input: unknown) {
-  await writeOperatorSetting(`mail.${key}`, checkTemplate(key, input));
+export async function saveMailTemplate(key: MailKey, input: unknown, language: Language) {
+  await writeOperatorSetting(settingKey(key, language), checkTemplate(key, input));
 }
 
-export async function resetMailTemplate(key: MailKey) {
-  await prisma.operatorSetting.deleteMany({ where: { key: `mail.${key}` } });
+export async function resetMailTemplate(key: MailKey, language: Language) {
+  await prisma.operatorSetting.deleteMany({ where: { key: settingKey(key, language) } });
 }
 
 export const firstNameOf = (name: string) => name.trim().split(/\s+/)[0] ?? '';

@@ -1,3 +1,4 @@
+import { locale, tr } from '../../lib/i18n';
 import { ArrowDown, ArrowUp, Boxes, Check, CheckSquare, ChevronRight, Columns3, FileText, HandCoins, Package, Pencil, Search } from 'lucide-react';
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Alert, Button, Card, Checkbox, Empty, Spinner } from '../../components/ui';
@@ -35,15 +36,15 @@ const amount = (e: Entry) => e.articles.flatMap((a) => a.purchases).reduce((sum,
 const STATUS_ORDER: Record<ArticleStatus, number> = { defect: 0, repair: 1, ok: 2, retired: 3 };
 
 const COLUMNS: Column[] = [
-  { key: 'model', label: 'Marke / Modell', cell: (e) => [single(e)?.brand, single(e)?.model].filter(Boolean).join(' '), sort: (e) => [single(e)?.brand, single(e)?.model].filter(Boolean).join(' ') || null },
-  { key: 'category', label: 'Kategorie', cell: (e) => [e.category, e.subcategory].filter(Boolean).join(' › '), sort: (e) => [e.category, e.subcategory].filter(Boolean).join(' › ') || null },
-  { key: 'quantity', label: 'Anzahl', num: true, cell: (e) => single(e)?.quantity, sort: (e) => single(e)?.quantity ?? null },
-  { key: 'inventory', label: 'Inventar-Nr.', cell: (e) => single(e)?.inventoryNumber, sort: (e) => single(e)?.inventoryNumber ?? null },
-  { key: 'purchased', label: 'Letzter Kauf', cell: (e) => date(single(e) && lastPurchaseOf(single(e)!)), sort: (e) => single(e) && lastPurchaseOf(single(e)!) },
-  { key: 'value', label: 'Kaufwert', num: true, cell: (e) => totals(e.articles), sort: (e) => amount(e) || null },
-  { key: 'files', label: 'Quittung', cell: (e) => <ReceiptInfo article={single(e)} />, sort: (e) => single(e)?.fileCount || null },
-  { key: 'notes', label: 'Notizen', cell: (e) => <span className="note-cell">{e.group ? e.group.description : e.articles[0]?.notes}</span>, sort: (e) => (e.group ? e.group.description : e.articles[0]?.notes) ?? null },
-  { key: 'status', label: 'Status', cell: (e) => <StatusLabel status={e.status} openReports={openReports(e)} />, sort: (e) => STATUS_ORDER[e.status] },
+  { key: 'model', label: tr('Marke / Modell'), cell: (e) => [single(e)?.brand, single(e)?.model].filter(Boolean).join(' '), sort: (e) => [single(e)?.brand, single(e)?.model].filter(Boolean).join(' ') || null },
+  { key: 'category', label: tr('Kategorie'), cell: (e) => [e.category, e.subcategory].filter(Boolean).join(' › '), sort: (e) => [e.category, e.subcategory].filter(Boolean).join(' › ') || null },
+  { key: 'quantity', label: tr('Anzahl'), num: true, cell: (e) => single(e)?.quantity, sort: (e) => single(e)?.quantity ?? null },
+  { key: 'inventory', label: tr('Inventar-Nr.'), cell: (e) => single(e)?.inventoryNumber, sort: (e) => single(e)?.inventoryNumber ?? null },
+  { key: 'purchased', label: tr('Letzter Kauf'), cell: (e) => date(single(e) && lastPurchaseOf(single(e)!)), sort: (e) => single(e) && lastPurchaseOf(single(e)!) },
+  { key: 'value', label: tr('Kaufwert'), num: true, cell: (e) => totals(e.articles), sort: (e) => amount(e) || null },
+  { key: 'files', label: tr('Quittung'), cell: (e) => <ReceiptInfo article={single(e)} />, sort: (e) => single(e)?.fileCount || null },
+  { key: 'notes', label: tr('Notizen'), cell: (e) => <span className="note-cell">{e.group ? e.group.description : e.articles[0]?.notes}</span>, sort: (e) => (e.group ? e.group.description : e.articles[0]?.notes) ?? null },
+  { key: 'status', label: tr('Status'), cell: (e) => <StatusLabel status={e.status} openReports={openReports(e)} />, sort: (e) => STATUS_ORDER[e.status] },
 ];
 
 const openReports = (e: Entry) => e.articles.reduce((sum, a) => sum + (a.openReports ?? 0), 0);
@@ -57,10 +58,10 @@ function ReceiptInfo({ article: a }: { article: Article | null | undefined }) {
   const done = a.purchases.filter((p) => p.fileCount).length;
   return (
     <span className="receipt-info">
-      <FileText size={15} aria-label="Quittung vorhanden" />
+      <FileText size={15} aria-label={tr('Quittung vorhanden')} />
       {done < a.purchases.length && (
         <small className="muted">
-          {done} von {a.purchases.length}
+          {tr('{done} von {n}', { done, n: a.purchases.length })}
         </small>
       )}
     </span>
@@ -69,10 +70,10 @@ function ReceiptInfo({ article: a }: { article: Article | null | undefined }) {
 
 type FilterKey = 'active' | 'problem' | 'noFile' | 'retired';
 const FILTERS: { key: FilterKey; label: string; test: (a: Article) => boolean }[] = [
-  { key: 'active', label: 'Alle', test: (a) => a.status !== 'retired' },
-  { key: 'problem', label: 'Defekt / Meldungen', test: (a) => a.status === 'defect' || a.status === 'repair' || Boolean(a.openReports) },
-  { key: 'noFile', label: 'Quittung fehlt', test: (a) => a.status !== 'retired' && receiptMissing(a) },
-  { key: 'retired', label: 'Ausgemustert', test: (a) => a.status === 'retired' },
+  { key: 'active', label: tr('Alle'), test: (a) => a.status !== 'retired' },
+  { key: 'problem', label: tr('Defekt / Meldungen'), test: (a) => a.status === 'defect' || a.status === 'repair' || Boolean(a.openReports) },
+  { key: 'noFile', label: tr('Quittung fehlt'), test: (a) => a.status !== 'retired' && receiptMissing(a) },
+  { key: 'retired', label: tr('Ausgemustert'), test: (a) => a.status === 'retired' },
 ];
 
 interface Sort {
@@ -147,8 +148,8 @@ export function ArticleList({
   if (!entries.length)
     return (
       <Card>
-        <Empty icon={Package} title="Noch kein Material erfasst">
-          Mit „Neuer Artikel“ das erste Gerät erfassen oder eine Liste über „Import / Export“ einlesen.
+        <Empty icon={Package} title={tr('Noch kein Material erfasst')}>
+          {tr('Mit „Neuer Artikel“ das erste Gerät erfassen oder eine Liste über „Import / Export“ einlesen.')}
         </Empty>
       </Card>
     );
@@ -189,7 +190,7 @@ export function ArticleList({
   const compare = (x: Entry, y: Entry) => {
     const [a, b] = [sortValue(x), sortValue(y)];
     if (a == null || b == null) return a == null && b == null ? byName(x, y) : a == null ? 1 : -1;
-    const diff = typeof a === 'number' && typeof b === 'number' ? a - b : String(a).localeCompare(String(b), 'de', { numeric: true });
+    const diff = typeof a === 'number' && typeof b === 'number' ? a - b : String(a).localeCompare(String(b), locale(), { numeric: true });
     return (sort.desc ? -diff : diff) || byName(x, y);
   };
   list.sort(compare);
@@ -220,7 +221,7 @@ export function ArticleList({
     setSelected(next);
   };
   const check = (ids: string[], label: string) => (
-    <input type="checkbox" aria-label={`${label} auswählen`} checked={ids.length > 0 && ids.every((id) => selected!.has(id))} disabled={!ids.length} onClick={(ev) => ev.stopPropagation()} onChange={() => select(ids)} />
+    <input type="checkbox" aria-label={tr('{label} auswählen', { label })} checked={ids.length > 0 && ids.every((id) => selected!.has(id))} disabled={!ids.length} onClick={(ev) => ev.stopPropagation()} onChange={() => select(ids)} />
   );
 
   const articleRow = (a: Article, member = false) => {
@@ -249,27 +250,27 @@ export function ArticleList({
   const active = articles.filter((a) => a.status !== 'retired');
   const inCategory = (cat: string, sub?: string) => active.filter((a) => (a.category ?? '') === cat && (sub === undefined || a.subcategory === sub)).length;
   const rail: RailItem[] = [
-    { key: '', label: 'Alles', count: active.length },
+    { key: '', label: tr('Alles'), count: active.length },
     ...categories.flatMap(([c, subs]) => [
-      { key: c || NO_CATEGORY, label: c || 'Ohne Kategorie', count: inCategory(c) },
+      { key: c || NO_CATEGORY, label: c || tr('Ohne Kategorie'), count: inCategory(c) },
       ...subs.map((sub) => ({ key: `${c}\u0000${sub}`, label: sub, count: inCategory(c, sub), nested: true })),
     ]),
   ];
 
   return (
     <div className={categories.length > 1 ? 'with-rail' : undefined}>
-      {categories.length > 1 && <Rail label="Kategorien" items={rail} value={category} onChange={setCategory} />}
+      {categories.length > 1 && <Rail label={tr('Kategorien')} items={rail} value={category} onChange={setCategory} />}
       <Card>
         <div className="list-toolbar">
           <div className="search-field">
             <Search size={16} />
-            <input type="search" placeholder="Suchen" aria-label="Material suchen" value={query} onChange={(e) => setQuery(e.target.value)} />
+            <input type="search" placeholder={tr('Suchen')} aria-label={tr('Material suchen')} value={query} onChange={(e) => setQuery(e.target.value)} />
           </div>
-          <select className={categories.length > 1 ? 'rail-alternative' : undefined} aria-label="Kategorie" value={category} onChange={(e) => setCategory(e.target.value)}>
-            <option value="">Alle Kategorien</option>
+          <select className={categories.length > 1 ? 'rail-alternative' : undefined} aria-label={tr('Kategorie')} value={category} onChange={(e) => setCategory(e.target.value)}>
+            <option value="">{tr('Alle Kategorien')}</option>
             {categories.map(([c, subs]) => [
               <option key={c} value={c || NO_CATEGORY}>
-                {c || 'Ohne Kategorie'}
+                {c || tr('Ohne Kategorie')}
               </option>,
               ...subs.map((sub) => (
                 <option key={`${c}\u0000${sub}`} value={`${c}\u0000${sub}`}>
@@ -280,8 +281,8 @@ export function ArticleList({
           </select>
           {!compact && <ColumnMenu columns={columnKeys} onColumns={setColumnKeys} sections={sections} onSections={setSections} />}
           {(can('material', 'edit') || onRent) && (
-            <Button icon={CheckSquare} aria-pressed={Boolean(selected)} aria-label={selected ? 'Auswahl beenden' : 'Auswählen'} onClick={() => setSelected(selected ? null : new Set())}>
-              <span className="label-wide">{selected ? 'Auswahl beenden' : 'Auswählen'}</span>
+            <Button icon={CheckSquare} aria-pressed={Boolean(selected)} aria-label={selected ? tr('Auswahl beenden') : tr('Auswählen')} onClick={() => setSelected(selected ? null : new Set())}>
+              <span className="label-wide">{selected ? tr('Auswahl beenden') : tr('Auswählen')}</span>
             </Button>
           )}
         </div>
@@ -297,25 +298,25 @@ export function ArticleList({
           })}
           {showSections && blocks.length > 1 && (
             <button type="button" className="link-button chips-end" onClick={() => setClosed(allClosed ? [] : categories.map(([c]) => c))}>
-              {allClosed ? 'Alle aufklappen' : 'Alle zuklappen'}
+              {allClosed ? tr('Alle aufklappen') : tr('Alle zuklappen')}
             </button>
           )}
         </div>
         {selected && (
           <div className="selection-bar">
-            <span>{selected.size ? `${selected.size} Artikel ausgewählt` : 'Artikel anklicken, um sie auszuwählen'}</span>
+            <span>{selected.size ? tr('{n} Artikel ausgewählt', { n: selected.size }) : tr('Artikel anklicken, um sie auszuwählen')}</span>
             <div className="row">
               <Button size="small" onClick={() => select(shownArticles.map((a) => a.id))}>
-                Alle {shownArticles.length} an/ab
+                {tr('Alle {n} an/ab', { n: shownArticles.length })}
               </Button>
               {onRent && (
                 <Button size="small" icon={HandCoins} disabled={!selected.size} onClick={() => onRent([...selected])}>
-                  Vermieten
+                  {tr('Vermieten')}
                 </Button>
               )}
               {can('material', 'edit') && (
                 <Button size="small" variant="primary" icon={Pencil} disabled={!selected.size} onClick={() => setBulk(true)}>
-                  Gemeinsam ändern
+                  {tr('Gemeinsam ändern')}
                 </Button>
               )}
             </div>
@@ -325,11 +326,11 @@ export function ArticleList({
           <table className="material-table">
             <thead>
               <tr>
-                <SortHeader label="Artikel" active={sort.key === 'name'} desc={sort.desc} onClick={() => setSort({ key: 'name', desc: sort.key === 'name' && !sort.desc })} />
+                <SortHeader label={tr('Artikel')} active={sort.key === 'name'} desc={sort.desc} onClick={() => setSort({ key: 'name', desc: sort.key === 'name' && !sort.desc })} />
                 {columns.map((c) => (
                   <SortHeader
                     key={c.key}
-                    label={c.key === 'category' && showSections ? 'Unterkategorie' : c.label}
+                    label={c.key === 'category' && showSections ? tr('Unterkategorie') : c.label}
                     num={c.num}
                     active={sort.key === c.key}
                     desc={sort.desc}
@@ -349,7 +350,7 @@ export function ArticleList({
                         <td colSpan={width}>
                           <button type="button" aria-expanded={open} disabled={narrowed} onClick={() => setClosed(open ? [...closed, b.category!] : closed.filter((c) => c !== b.category))}>
                             <ChevronRight size={15} className={`chevron ${open ? 'open' : ''}`} />
-                            {b.category || 'Ohne Kategorie'}
+                            {b.category || tr('Ohne Kategorie')}
                             <span className="muted">{b.entries.length}</span>
                           </button>
                         </td>
@@ -369,14 +370,14 @@ export function ArticleList({
                                     <button type="button" className="link-button cell-title" aria-expanded={e.open}>
                                       {e.name}
                                     </button>
-                                    <span className="muted nowrap">{e.articles.length} Artikel</span>
+                                    <span className="muted nowrap">{tr('{n} Artikel', { n: e.articles.length })}</span>
                                   </span>
                                   <Button
                                     size="small"
                                     variant="ghost"
                                     icon={Pencil}
-                                    title="Baugruppe öffnen"
-                                    aria-label={`Baugruppe ${e.name} öffnen`}
+                                    title={tr('Baugruppe öffnen')}
+                                    aria-label={tr('Baugruppe {name} öffnen', { name: e.name })}
                                     onClick={(ev) => {
                                       ev.stopPropagation();
                                       onOpen(e.id);
@@ -394,7 +395,7 @@ export function ArticleList({
                             {e.open && !e.shown.length && (
                               <tr className="member-row">
                                 <td colSpan={width} className="muted">
-                                  Noch keine Artikel in dieser Baugruppe.
+                                  {tr('Noch keine Artikel in dieser Baugruppe.')}
                                 </td>
                               </tr>
                             )}
@@ -409,10 +410,10 @@ export function ArticleList({
             </tbody>
           </table>
         </div>
-        {!list.length && <p className="muted list-foot">Nichts gefunden.</p>}
+        {!list.length && <p className="muted list-foot">{tr('Nichts gefunden.')}</p>}
         {list.length > 0 && (
           <p className="muted list-foot">
-            {shownArticles.length} Artikel{value ? ` · Kaufwert ${value}` : ''}
+            {tr('{n} Artikel{text}', { n: shownArticles.length, text: value ? ` ${tr('· Kaufwert {value}', { value })}` : '' })}
           </p>
         )}
         {bulk && selected && (
@@ -462,8 +463,8 @@ function ColumnMenu({ columns, onColumns, sections, onSections }: { columns: Col
   }, [open]);
   return (
     <div className="menu-anchor" ref={ref}>
-      <Button icon={Columns3} aria-label="Spalten" aria-expanded={open} onClick={() => setOpen(!open)}>
-        <span className="label-wide">Spalten</span>
+      <Button icon={Columns3} aria-label={tr('Spalten')} aria-expanded={open} onClick={() => setOpen(!open)}>
+        <span className="label-wide">{tr('Spalten')}</span>
       </Button>
       {open && (
         <div className="menu">
@@ -471,7 +472,7 @@ function ColumnMenu({ columns, onColumns, sections, onSections }: { columns: Col
             <Checkbox key={c.key} label={c.label} checked={columns.includes(c.key)} onChange={(on) => onColumns(on ? [...columns, c.key] : columns.filter((k) => k !== c.key))} />
           ))}
           <hr />
-          <Checkbox label="Nach Kategorie gliedern" checked={sections} onChange={onSections} />
+          <Checkbox label={tr('Nach Kategorie gliedern')} checked={sections} onChange={onSections} />
           <Button
             size="small"
             variant="ghost"
@@ -481,7 +482,7 @@ function ColumnMenu({ columns, onColumns, sections, onSections }: { columns: Col
               onSections(true);
             }}
           >
-            Standard wiederherstellen
+            {tr('Standard wiederherstellen')}
           </Button>
         </div>
       )}

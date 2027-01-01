@@ -1,3 +1,4 @@
+import { tr } from '../../lib/i18n.js';
 import { config } from '../../config.js';
 import { globalApp } from '../../services/oauthApps.js';
 import { HttpError } from '../../lib/http.js';
@@ -26,6 +27,6 @@ export const findPlanningProvider = (key: string) => providers.find((p) => p.key
 
 export function getPlanningProvider(key: string): PlanningProvider {
   const provider = findPlanningProvider(key);
-  if (!provider) throw new HttpError(400, `Planungstool "${key}" ist nicht verfügbar`);
+  if (!provider) throw new HttpError(400, tr('Planungstool "{key}" ist nicht verfügbar', { key }));
   return provider;
 }

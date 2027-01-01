@@ -1,3 +1,4 @@
+import { msg, tr } from '../lib/i18n.js';
 import express, { Router, type Request } from 'express';
 import type { Prisma } from '@prisma/client';
 import { z } from 'zod';
@@ -28,18 +29,18 @@ const optText = (max: number) =>
 
 const day = z
   .string()
-  .regex(/^\d{4}-\d{2}-\d{2}$/, 'Ungültiges Datum')
+  .regex(/^\d{4}-\d{2}-\d{2}$/, msg('Ungültiges Datum'))
   .transform((v, ctx) => {
     const d = new Date(`${v}T00:00:00Z`);
     if (isNaN(d.getTime()) || d.toISOString().slice(0, 10) !== v) {
-      ctx.addIssue({ code: 'custom', message: 'Ungültiges Datum' });
+      ctx.addIssue({ code: 'custom', message: tr('Ungültiges Datum') });
       return z.NEVER;
     }
     return d;
   });
 
 const DAY = 86_400_000;
-const rangeSchema = z.object({ from: day, to: day }).refine((r) => r.to >= r.from && r.to.getTime() - r.from.getTime() <= 800 * DAY, 'Ungültiger Zeitraum');
+const rangeSchema = z.object({ from: day, to: day }).refine((r) => r.to >= r.from && r.to.getTime() - r.from.getTime() <= 800 * DAY, msg('Ungültiger Zeitraum'));
 
 // ----- Material mit Mietpreis und Verfügbarkeit -----
 
@@ -77,7 +78,7 @@ rentalsRouter.get('/api/rental/availability', requirePerm('rental', 'view'), asy
 
 /** Kalender: wann welches Material weg ist. Auch für Personen, die nur das Material sehen (darum ohne Kunden und Preise). */
 rentalsRouter.get('/api/rental/calendar', requireUser, async (req, res) => {
-  if (!can(req.perms!, 'material', 'view') && !can(req.perms!, 'rental', 'view')) throw new HttpError(403, 'Keine Berechtigung');
+  if (!can(req.perms!, 'material', 'view') && !can(req.perms!, 'rental', 'view')) throw new HttpError(403, tr('Keine Berechtigung'));
   const { from, to } = rangeSchema.parse(req.query);
   const article = typeof req.query.article === 'string' ? req.query.article : undefined;
   const rentals = await prisma.rental.findMany({
@@ -93,7 +94,7 @@ rentalsRouter.get('/api/rental/calendar', requireUser, async (req, res) => {
 
 const customerSchema = z.object({
   externalId: optText(190),
-  name: z.string().trim().min(1, 'Name fehlt').max(190),
+  name: z.string().trim().min(1, msg('Name fehlt')).max(190),
   contact: optText(190),
   address: optText(190),
   zip: optText(16),
@@ -102,7 +103,7 @@ const customerSchema = z.object({
     .string()
     .trim()
     .toUpperCase()
-    .regex(/^[A-Z]{2}$/, 'Ländercode mit zwei Buchstaben, z.B. CH')
+    .regex(/^[A-Z]{2}$/, msg('Ländercode mit zwei Buchstaben, z.B. CH'))
     .default('CH'),
   email: optText(190),
   phone: optText(60),
@@ -111,7 +112,7 @@ const customerSchema = z.object({
 
 async function findCustomer(req: Request) {
   const customer = await prisma.customer.findFirst({ where: { id: String(req.params.id), tenantId: tid(req) } });
-  if (!customer) throw notFound('Kunde');
+  if (!customer) throw notFound(tr('Kunde'));
   return customer;
 }
 
@@ -131,7 +132,7 @@ rentalsRouter.put('/api/rental/customers/:id', requirePerm('rental', 'edit'), as
 
 rentalsRouter.delete('/api/rental/customers/:id', requirePerm('rental', 'delete'), async (req, res) => {
   const customer = await findCustomer(req);
-  if (await prisma.rental.count({ where: { customerId: customer.id } })) throw new HttpError(409, 'Zu diesem Kunden gibt es Vermietungen');
+  if (await prisma.rental.count({ where: { customerId: customer.id } })) throw new HttpError(409, tr('Zu diesem Kunden gibt es Vermietungen'));
   await prisma.customer.delete({ where: { id: customer.id } });
   res.json({ ok: true });
 });
@@ -166,11 +167,11 @@ const LOGO_TYPES = ['image/png', 'image/jpeg'];
 const MAX_LOGO = 2 * 1024 * 1024;
 
 async function saveLogo(tenantId: string, data: Buffer, mimeType: string) {
-  if (!LOGO_TYPES.includes(mimeType)) throw new HttpError(400, 'Das Logo muss ein PNG oder JPG sein');
+  if (!LOGO_TYPES.includes(mimeType)) throw new HttpError(400, tr('Das Logo muss ein PNG oder JPG sein'));
   try {
     checkLogo(data);
   } catch {
-    throw new HttpError(400, 'Dieses Bild lässt sich nicht in ein PDF einfügen. Bitte als normales PNG oder JPG speichern.');
+    throw new HttpError(400, tr('Dieses Bild lässt sich nicht in ein PDF einfügen. Bitte als normales PNG oder JPG speichern.'));
   }
   const file = { mimeType, data: new Uint8Array(data) };
   await prisma.rentalLogo.upsert({ where: { tenantId }, create: { tenantId, ...file }, update: file });
@@ -178,7 +179,7 @@ async function saveLogo(tenantId: string, data: Buffer, mimeType: string) {
 
 rentalsRouter.get('/api/rental/logo', requirePerm('rental', 'view'), async (req, res) => {
   const logo = await prisma.rentalLogo.findUnique({ where: { tenantId: tid(req) } });
-  if (!logo) throw notFound('Logo');
+  if (!logo) throw notFound(tr('Logo'));
   res.setHeader('Content-Type', logo.mimeType);
   res.setHeader('Cache-Control', 'private, no-cache');
   res.send(Buffer.from(logo.data));
@@ -186,14 +187,14 @@ rentalsRouter.get('/api/rental/logo', requirePerm('rental', 'view'), async (req,
 
 rentalsRouter.put('/api/rental/logo', requirePerm('rental', 'settings'), express.raw({ type: () => true, limit: MAX_LOGO }), async (req, res) => {
   const data = req.body as Buffer;
-  if (!Buffer.isBuffer(data) || !data.length) throw new HttpError(400, 'Die Datei ist leer');
+  if (!Buffer.isBuffer(data) || !data.length) throw new HttpError(400, tr('Die Datei ist leer'));
   await saveLogo(tid(req), data, String(req.headers['content-type'] ?? '').split(';')[0]!.trim().toLowerCase());
   res.json({ ok: true });
 });
 
 rentalsRouter.post('/api/rental/logo/from-planning', requirePerm('rental', 'settings'), async (req, res) => {
   const { logoUrl } = await (await planningClientFor(req.user!)).getOrgContact();
-  if (!logoUrl) throw new HttpError(404, 'Im Planungstool ist kein Logo hinterlegt');
+  if (!logoUrl) throw new HttpError(404, tr('Im Planungstool ist kein Logo hinterlegt'));
   const img = await safeFetchImage(logoUrl, { maxBytes: MAX_LOGO });
   await saveLogo(tid(req), img.data, img.contentType);
   res.json({ ok: true });
@@ -212,16 +213,16 @@ rentalsRouter.get('/api/rental/recipients', requirePerm('rental', 'view'), async
 
 const itemSchema = z.object({
   articleId: z.string().max(40).nullish().transform((v) => v || null),
-  name: z.string().trim().min(1, 'Bezeichnung fehlt').max(255),
+  name: z.string().trim().min(1, msg('Bezeichnung fehlt')).max(255),
   description: optText(500),
-  quantity: z.coerce.number().int().min(1, 'Die Anzahl muss mindestens 1 sein').max(100_000),
+  quantity: z.coerce.number().int().min(1, msg('Die Anzahl muss mindestens 1 sein')).max(100_000),
   unitPrice: z.coerce.number().min(0).max(1_000_000),
   perDay: z.boolean(),
 });
 
 const rentalSchema = z
   .object({
-    title: z.string().trim().min(1, 'Titel fehlt').max(190),
+    title: z.string().trim().min(1, msg('Titel fehlt')).max(190),
     customerId: z.string().max(40).nullish().transform((v) => v || null),
     startDate: day,
     endDate: day,
@@ -230,13 +231,13 @@ const rentalSchema = z
     notes: optText(10_000),
     items: z.array(itemSchema).max(500),
   })
-  .refine((r) => r.endDate >= r.startDate, { message: 'Das Ende liegt vor dem Beginn', path: ['endDate'] });
+  .refine((r) => r.endDate >= r.startDate, { message: msg('Das Ende liegt vor dem Beginn'), path: ['endDate'] });
 
 /** Kunde und Artikel müssen zur Gemeinde gehören */
 async function checkRefs(tenantId: string, body: z.output<typeof rentalSchema>) {
-  if (body.customerId && !(await prisma.customer.count({ where: { id: body.customerId, tenantId } }))) throw new HttpError(400, 'Kunde nicht gefunden');
+  if (body.customerId && !(await prisma.customer.count({ where: { id: body.customerId, tenantId } }))) throw new HttpError(400, tr('Kunde nicht gefunden'));
   const ids = [...new Set(body.items.map((i) => i.articleId).filter((id): id is string => Boolean(id)))];
-  if (ids.length && (await prisma.article.count({ where: { tenantId, id: { in: ids } } })) !== ids.length) throw new HttpError(400, 'Ein Artikel der Liste existiert nicht mehr');
+  if (ids.length && (await prisma.article.count({ where: { tenantId, id: { in: ids } } })) !== ids.length) throw new HttpError(400, tr('Ein Artikel der Liste existiert nicht mehr'));
 }
 
 const present = async (r: FullRental) => ({ ...presentRental(r, await getSettings(r.tenantId, 'rental')), shortages: r.status === 'cancelled' ? [] : await shortages(r) });
@@ -276,7 +277,7 @@ rentalsRouter.put('/api/rental/rentals/:id', requirePerm('rental', 'edit'), asyn
   await prisma.$transaction(async (tx) => {
     // Bedingung in derselben Abfrage: eine gleichzeitig erstellte Rechnung bleibt unverändert
     const { count } = await tx.rental.updateMany({ where: { id: before.id, tenantId, invoiceNumber: null }, data });
-    if (!count) throw new HttpError(409, 'Die Rechnung ist schon erstellt. Zum Ändern bitte zuerst die Rechnung stornieren.');
+    if (!count) throw new HttpError(409, tr('Die Rechnung ist schon erstellt. Zum Ändern bitte zuerst die Rechnung stornieren.'));
     await tx.rentalItem.deleteMany({ where: { rentalId: before.id } });
     await tx.rentalItem.createMany({ data: items.map((i, position) => ({ ...i, position, rentalId: before.id })) });
   });
@@ -291,7 +292,7 @@ rentalsRouter.patch('/api/rental/rentals/:id/texts', requirePerm('rental', 'edit
   const text = z.string().max(5000).nullable().optional();
   const data = z.object({ offerIntro: text, offerTerms: text, invoiceIntro: text, invoiceTerms: text }).parse(req.body);
   const rental = await findRental(tid(req), String(req.params.id));
-  if (rental.invoiceNumber) throw new HttpError(409, 'Die Rechnung ist schon erstellt');
+  if (rental.invoiceNumber) throw new HttpError(409, tr('Die Rechnung ist schon erstellt'));
   await prisma.rental.update({ where: { id: rental.id }, data });
   res.json(await present(await findRental(rental.tenantId, rental.id)));
 });
@@ -300,11 +301,11 @@ rentalsRouter.post('/api/rental/rentals/:id/status', requirePerm('rental', 'edit
   const { status, force } = z.object({ status: z.enum(['draft', 'confirmed', 'cancelled']), force: z.boolean().default(false) }).parse(req.body);
   const rental = await findRental(tid(req), String(req.params.id));
   if (rental.status === status) return void res.json({ ...(await present(rental)), notified: null });
-  if (rental.invoiceNumber) throw new HttpError(409, 'Bitte zuerst die Rechnung stornieren');
+  if (rental.invoiceNumber) throw new HttpError(409, tr('Bitte zuerst die Rechnung stornieren'));
   if (status === 'confirmed') {
-    if (!rental.items.length) throw new HttpError(400, 'Die Materialliste ist leer');
+    if (!rental.items.length) throw new HttpError(400, tr('Die Materialliste ist leer'));
     const missing = await shortages(rental);
-    if (missing.length && !force) throw new HttpError(409, `Nicht genug vorhanden: ${missing.map((m) => `${m.name} (${m.wanted} gewünscht, ${m.free} frei)`).join(', ')}`, 'shortage');
+    if (missing.length && !force) throw new HttpError(409, tr('Nicht genug vorhanden: {value}', { value: missing.map((m) => tr('{name} ({wanted} gewünscht, {free} frei)', { name: m.name, wanted: m.wanted, free: m.free })).join(', ') }), 'shortage');
   }
   // Nur wer den Status wirklich ändert, löst die E-Mail aus (Doppelklick)
   const { count } = await prisma.rental.updateMany({ where: { id: rental.id, status: rental.status, invoiceNumber: null }, data: { status: status === 'draft' && rental.offerNumber ? 'offered' : status } });
@@ -315,7 +316,7 @@ rentalsRouter.post('/api/rental/rentals/:id/status', requirePerm('rental', 'edit
 
 rentalsRouter.delete('/api/rental/rentals/:id', requirePerm('rental', 'delete'), async (req, res) => {
   const rental = await findRental(tid(req), String(req.params.id));
-  if (rental.documents.some((d) => d.kind === 'invoice')) throw new HttpError(409, 'Zu dieser Vermietung gibt es eine Rechnung. Rechnungen müssen aufbewahrt werden; die Vermietung lässt sich stattdessen absagen.');
+  if (rental.documents.some((d) => d.kind === 'invoice')) throw new HttpError(409, tr('Zu dieser Vermietung gibt es eine Rechnung. Rechnungen müssen aufbewahrt werden; die Vermietung lässt sich stattdessen absagen.'));
   await prisma.rental.delete({ where: { id: rental.id } });
   if (rental.status === 'confirmed') await notifyRental(rental, 'cancelled');
   res.json({ ok: true });
@@ -332,7 +333,7 @@ function sendPdf(res: express.Response, pdf: Buffer, name: string) {
 
 rentalsRouter.get('/api/rental/rentals/:id/preview', requirePerm('rental', 'view'), async (req, res) => {
   const kind = kindSchema.parse(req.query.kind);
-  sendPdf(res, await previewDocument(await findRental(tid(req), String(req.params.id)), kind), 'Vorschau');
+  sendPdf(res, await previewDocument(await findRental(tid(req), String(req.params.id)), kind), tr('Vorschau'));
 });
 
 rentalsRouter.post('/api/rental/rentals/:id/documents', requirePerm('rental', 'edit'), async (req, res) => {
@@ -343,15 +344,15 @@ rentalsRouter.post('/api/rental/rentals/:id/documents', requirePerm('rental', 'e
 
 rentalsRouter.get('/api/rental/documents/:id', requirePerm('rental', 'view'), async (req, res) => {
   const doc = await prisma.rentalDocument.findFirst({ where: { id: String(req.params.id), tenantId: tid(req) } });
-  if (!doc) throw notFound('Dokument');
+  if (!doc) throw notFound(tr('Dokument'));
   sendPdf(res, Buffer.from(doc.data), doc.number);
 });
 
 /** Rechnung stornieren: das PDF bleibt erhalten, danach lässt sich alles wieder ändern und neu verrechnen */
 rentalsRouter.post('/api/rental/rentals/:id/void-invoice', requirePerm('rental', 'edit'), async (req, res) => {
   const rental = await findRental(tid(req), String(req.params.id));
-  if (!rental.invoiceNumber) throw new HttpError(409, 'Es gibt keine gültige Rechnung');
-  if (rental.paidAt) throw new HttpError(409, 'Die Rechnung ist als bezahlt markiert');
+  if (!rental.invoiceNumber) throw new HttpError(409, tr('Es gibt keine gültige Rechnung'));
+  if (rental.paidAt) throw new HttpError(409, tr('Die Rechnung ist als bezahlt markiert'));
   await prisma.$transaction([
     prisma.rentalDocument.updateMany({ where: { rentalId: rental.id, kind: 'invoice', voidedAt: null }, data: { voidedAt: new Date() } }),
     prisma.rental.update({ where: { id: rental.id }, data: { invoiceNumber: null, invoiceDue: null } }),
@@ -362,7 +363,7 @@ rentalsRouter.post('/api/rental/rentals/:id/void-invoice', requirePerm('rental',
 rentalsRouter.post('/api/rental/rentals/:id/paid', requirePerm('rental', 'edit'), async (req, res) => {
   const { paid } = z.object({ paid: z.boolean() }).parse(req.body);
   const rental = await findRental(tid(req), String(req.params.id));
-  if (!rental.invoiceNumber) throw new HttpError(409, 'Es gibt keine gültige Rechnung');
+  if (!rental.invoiceNumber) throw new HttpError(409, tr('Es gibt keine gültige Rechnung'));
   await prisma.rental.update({ where: { id: rental.id }, data: { paidAt: paid ? new Date() : null } satisfies Prisma.RentalUpdateInput });
   res.json(await present(await findRental(rental.tenantId, rental.id)));
 });

@@ -1,3 +1,5 @@
+import { tr, withLanguage } from '../lib/i18n.js';
+import { LANGUAGE_FIELDS, tenantLanguage } from './language.js';
 import type { Prisma } from '@prisma/client';
 import { prisma } from '../db.js';
 import { HttpError } from '../lib/http.js';
@@ -30,7 +32,7 @@ export function conditionFails(event: PlanningEventDetail, auto: AutoSettings, t
   if (c.mode === 'item') {
     const needle = c.itemTitle.trim().toLowerCase();
     if (!needle) return null;
-    return event.items.some((i) => i.title.toLowerCase().includes(needle)) ? null : `Kein Item „${c.itemTitle.trim()}“ im Plan`;
+    return event.items.some((i) => i.title.toLowerCase().includes(needle)) ? null : tr('Kein Item „{value}“ im Plan', { value: c.itemTitle.trim() });
   }
   if (c.mode === 'variable') {
     if (!c.template.trim()) return null;
@@ -39,8 +41,8 @@ export function conditionFails(event: PlanningEventDetail, auto: AutoSettings, t
     const expected = c.value.trim().toLowerCase();
     const ok = c.operator === 'notEmpty' ? actual !== '' : c.operator === 'contains' ? actual.includes(expected) : actual === expected;
     if (ok) return null;
-    const shown = raw ? `„${raw.slice(0, 60)}“` : 'leer';
-    return c.operator === 'notEmpty' ? `${c.template.trim()} ist leer` : `${c.template.trim()} ist ${shown}`;
+    const shown = raw ? tr('„{text}“', { text: raw.slice(0, 60) }) : tr('leer');
+    return c.operator === 'notEmpty' ? tr('{value} ist leer', { value: c.template.trim() }) : tr('{value} ist {shown}', { value: c.template.trim(), shown });
   }
   return null;
 }
@@ -50,12 +52,12 @@ async function setThumbnailFromUrl(client: Awaited<ReturnType<typeof requireStre
   try {
     // Die Adresse stammt aus dem Plan: geschützt laden (keine internen Adressen, Grössenlimit)
     const img = await safeFetchImage(url, { maxBytes: 20 * 1024 * 1024, types: ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/avif'] });
-    if (img.contentType !== 'image/jpeg' && img.contentType !== 'image/png') return 'Thumbnail nicht gesetzt (nur JPEG/PNG möglich)';
-    if (img.data.length > MAX_THUMBNAIL) return 'Thumbnail nicht gesetzt (Bild grösser als 2 MB)';
+    if (img.contentType !== 'image/jpeg' && img.contentType !== 'image/png') return tr('Thumbnail nicht gesetzt (nur JPEG/PNG möglich)');
+    if (img.data.length > MAX_THUMBNAIL) return tr('Thumbnail nicht gesetzt (Bild grösser als 2 MB)');
     await client.setThumbnail(videoId, img.data, img.contentType);
     return undefined;
   } catch (err) {
-    return `Thumbnail nicht gesetzt: ${err instanceof Error ? err.message : err}`;
+    return tr('Thumbnail nicht gesetzt: {text}', { text: err instanceof Error ? err.message : err });
   }
 }
 
@@ -64,7 +66,7 @@ async function setThumbnailFromUrl(client: Awaited<ReturnType<typeof requireStre
  */
 export async function runAutoLivestreams(tenantId: string, opts: { dryRun?: boolean; manual?: boolean } = {}): Promise<AutoRunResult> {
   if (opts.dryRun) return runOnce(tenantId, opts);
-  if (running.has(tenantId)) throw new HttpError(409, 'Die Automatik läuft gerade, bitte kurz warten');
+  if (running.has(tenantId)) throw new HttpError(409, tr('Die Automatik läuft gerade, bitte kurz warten'));
   running.add(tenantId);
   try {
     return await runOnce(tenantId, opts);
@@ -80,13 +82,13 @@ async function runOnce(tenantId: string, opts: { dryRun?: boolean; manual?: bool
   const auto = settings.auto;
   const run = opts.dryRun ? null : await prisma.automationRun.create({ data: { tenantId, tool: TOOL, manual: Boolean(opts.manual) } });
   const result: AutoRunResult = { created: 0, skipped: 0, log: [] };
-  let responsible: { name: string; email: string | null } | null = null;
+  let responsible: { name: string; email: string | null; language: string | null } | null = null;
 
   try {
     const who = await responsibleUser(tenantId, auto.userId, 'livestream');
     if ('error' in who) throw new Error(who.error);
     const user = who.user;
-    responsible = { name: user.name, email: user.email };
+    responsible = { name: user.name, email: user.email, language: user.language };
     const timeZone = user.tenant.timeZone;
     await requireStreaming(tenantId);
     const planning = await planningClientFor(user);
@@ -106,11 +108,11 @@ async function runOnce(tenantId: string, opts: { dryRun?: boolean; manual?: bool
       result.log.push(entry);
       const link = linked.get(summary.id);
       if (link) {
-        entry.reason = `Hat schon einen Livestream („${link.title}“)`;
+        entry.reason = tr('Hat schon einen Livestream („{title}“)', { title: link.title });
         continue;
       }
       if (done.has(summary.id)) {
-        entry.reason = 'Wurde schon einmal automatisch erstellt (danach gelöscht)';
+        entry.reason = tr('Wurde schon einmal automatisch erstellt (danach gelöscht)');
         continue;
       }
       try {
@@ -124,15 +126,15 @@ async function runOnce(tenantId: string, opts: { dryRun?: boolean; manual?: bool
         entry.streamTitle = draft.title;
         entry.scheduledStart = draft.scheduledStart;
         if (!draft.scheduledStart) {
-          entry.reason = 'Keine Startzeit im Plan';
+          entry.reason = tr('Keine Startzeit im Plan');
           continue;
         }
         if (new Date(draft.scheduledStart).getTime() < Date.now()) {
-          entry.reason = 'Startzeit liegt in der Vergangenheit';
+          entry.reason = tr('Startzeit liegt in der Vergangenheit');
           continue;
         }
         if (!draft.title) {
-          entry.reason = 'Titel aus der Vorlage ist leer';
+          entry.reason = tr('Titel aus der Vorlage ist leer');
           continue;
         }
         if (opts.dryRun) {
@@ -198,7 +200,7 @@ async function runOnce(tenantId: string, opts: { dryRun?: boolean; manual?: bool
 
 /** Vom Scheduler aufgerufen: alle Gemeinden, deren tägliche Zeit erreicht ist und die heute noch nicht gelaufen sind */
 export async function dueAutoLivestreams() {
-  const rows = await prisma.toolSetting.findMany({ where: { tool: 'livestream', tenant: LIVE_TENANT }, include: { tenant: { select: { timeZone: true } } } });
+  const rows = await prisma.toolSetting.findMany({ where: { tool: 'livestream', tenant: LIVE_TENANT }, include: { tenant: { select: LANGUAGE_FIELDS } } });
   const now = new Date();
   for (const row of rows) {
     const auto = (row.data as { auto?: { enabled?: boolean; time?: string } } | null)?.auto;
@@ -212,7 +214,7 @@ export async function dueAutoLivestreams() {
       select: { startedAt: true },
     });
     if (last && formatDate(last.startedAt, 'yyyy-MM-dd', tz) === today) continue;
-    const r = await runAutoLivestreams(row.tenantId);
+    const r = await withLanguage(tenantLanguage(row.tenant), () => runAutoLivestreams(row.tenantId));
     console.log(`[auto-livestreams] ${row.tenantId}: ${r.created} erstellt, ${r.skipped} übersprungen${r.error ? ` – ${r.error}` : ''}`);
   }
 }

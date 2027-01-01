@@ -1,3 +1,5 @@
+import { msg, tr } from '../lib/i18n.js';
+import { chosenLanguage } from '../services/language.js';
 import { Router } from 'express';
 import { z } from 'zod';
 import { config } from '../config.js';
@@ -35,7 +37,7 @@ authRouter.get('/auth/providers', (_req, res) => {
 /** Öffentliche Infos für die Login-Seite einer Gemeinde */
 authRouter.get('/auth/tenant/:slug', async (req, res) => {
   const tenant = await prisma.tenant.findUnique({ where: { slug: String(req.params.slug) } });
-  if (!tenant) throw new HttpError(404, 'Gemeinde nicht gefunden');
+  if (!tenant) throw new HttpError(404, tr('Gemeinde nicht gefunden'));
   const provider = getPlanningProvider(tenant.planningProvider);
   res.json({
     name: tenant.name,
@@ -51,7 +53,7 @@ authRouter.get('/auth/tenant/:slug', async (req, res) => {
 const loginPage = (slug?: string) => (slug ? `/login/${encodeURIComponent(slug)}` : '/login');
 
 // Beide Aufrufe verbinden sich mit einer frei wählbaren Adresse: enger begrenzen als die übrige Anmeldung
-const churchToolsLimit = rateLimit({ max: 20, windowMs: 5 * 60_000, message: 'Zu viele Versuche. Bitte in ein paar Minuten erneut versuchen.' });
+const churchToolsLimit = rateLimit({ max: 20, windowMs: 5 * 60_000, message: msg('Zu viele Versuche. Bitte in ein paar Minuten erneut versuchen.') });
 
 const findChurchToolsTenant = (host: string) =>
   prisma.tenant.findUnique({ where: { planningProvider_externalOrgId: { planningProvider: CHURCHTOOLS, externalOrgId: host } } });
@@ -106,7 +108,7 @@ async function assertMaySetUp(host: string, externalPersonId: string) {
   const admins = users.filter((u) => u.isAdmin && u.status === 'active');
   const known = users.some((u) => u.externalPersonId === externalPersonId);
   if (admins.some((u) => u.externalPersonId === externalPersonId) || (!admins.length && !known)) return;
-  throw new HttpError(403, `„${tenant.name}“ ist bereits eingerichtet. Die ChurchTools-Zugangsdaten kann nur ein Administrator der Gemeinde ersetzen.`);
+  throw new HttpError(403, tr('„{name}“ ist bereits eingerichtet. Die ChurchTools-Zugangsdaten kann nur ein Administrator der Gemeinde ersetzen.', { name: tenant.name }));
 }
 
 authRouter.get('/auth/:provider/login', async (req, res) => {
@@ -114,7 +116,7 @@ authRouter.get('/auth/:provider/login', async (req, res) => {
   const slug = req.query.tenant ? String(req.query.tenant) : undefined;
   const tenant = slug ? await prisma.tenant.findUnique({ where: { slug } }) : null;
   if (slug && !tenant) {
-    res.redirect(`/login?error=${encodeURIComponent('Gemeinde nicht gefunden')}`);
+    res.redirect(`/login?error=${encodeURIComponent(tr('Gemeinde nicht gefunden'))}`);
     return;
   }
   if (tenant && tenant.planningProvider !== provider.key) {
@@ -132,7 +134,7 @@ authRouter.get('/auth/:provider/login', async (req, res) => {
     return;
   }
   if (provider.requiresApp && !app) {
-    res.redirect(`${loginPage(slug)}?error=${encodeURIComponent(`Für ${provider.label} sind auf dem Server noch keine Zugangsdaten hinterlegt. Bitte den Betreiber von kahal.tools kontaktieren.`)}`);
+    res.redirect(`${loginPage(slug)}?error=${encodeURIComponent(tr('Für {label} sind auf dem Server noch keine Zugangsdaten hinterlegt. Bitte den Betreiber von kahal.tools kontaktieren.', { label: provider.label }))}`);
     return;
   }
   const verifier = randomToken(48);
@@ -150,10 +152,10 @@ authRouter.get('/auth/mock/choose', (req, res) => {
   const links = MOCK_PEOPLE.map(
     (p) => `<li><a href="/auth/mock/callback?code=${p.externalId}&state=${state}">${p.name}</a> <small>${p.email}</small></li>`,
   ).join('');
-  res.type('html').send(`<!doctype html><meta charset="utf-8"><title>Demo-Login</title>
+  res.type('html').send(`<!doctype html><meta charset="utf-8"><title>${tr('Demo-Login')}</title>
 <body style="font-family:system-ui;max-width:420px;margin:60px auto;line-height:1.6">
-<h2>Demo-Login</h2><p>Als welche Person der <b>Demo-Gemeinde</b> möchtest du dich anmelden?</p><ul>${links}</ul>
-<p><small>Die erste Person, die sich anmeldet, wird Administrator.</small></p></body>`);
+<h2>${tr('Demo-Login')}</h2><p>${tr('Als welche Person der Demo-Gemeinde möchtest du dich anmelden?')}</p><ul>${links}</ul>
+<p><small>${tr('Die erste Person, die sich anmeldet, wird Administrator.')}</small></p></body>`);
 });
 
 authRouter.get('/auth/:provider/callback', async (req, res) => {
@@ -166,26 +168,29 @@ authRouter.get('/auth/:provider/callback', async (req, res) => {
     else if (setup) back = `/login?${CHURCHTOOLS}=${encodeURIComponent(setup.host)}&setup=1`;
     if (req.query.error) return fail(String(req.query.error_description ?? req.query.error));
     const provider = getPlanningProvider(String(req.params.provider));
-    if (state.purpose !== 'login' || state.provider !== provider.key) return fail('Ungültiger Login-Status');
+    if (state.purpose !== 'login' || state.provider !== provider.key) return fail(tr('Ungültiger Login-Status'));
 
     const tenant = state.tenant ? await prisma.tenant.findUnique({ where: { slug: state.tenant } }) : null;
     const app: OAuthAppCreds | null = setup ? { clientId: setup.clientId, clientSecret: setup.clientSecret, baseUrl: baseUrlOf(setup.host) } : await planningAppFor(provider, tenant);
-    if (provider.requiresApp && !app) return fail('Zugangsdaten fehlen');
+    if (provider.requiresApp && !app) return fail(tr('Zugangsdaten fehlen'));
 
     const tokens = await provider.exchangeCode(String(req.query.code ?? ''), redirectUriFor(provider.key), app, decryptJson<string>(state.pkce) ?? undefined);
     const identity = await provider.createClient(tokens).getIdentity();
 
     if (tenant && tenant.externalOrgId !== identity.org.externalId) {
-      return fail(identity.org.name ? `Dieses ${provider.label}-Konto gehört zu „${identity.org.name}“, nicht zu „${tenant.name}“.` : `Dieses ${provider.label}-Konto gehört nicht zu „${tenant.name}“.`);
+      return fail(identity.org.name ? tr('Dieses {label}-Konto gehört zu „{name}“, nicht zu „{name2}“.', { label: provider.label, name: identity.org.name, name2: tenant.name }) : tr('Dieses {label}-Konto gehört nicht zu „{name}“.', { label: provider.label, name: tenant.name }));
     }
     if (setup) await assertMaySetUp(setup.host, identity.person.externalId);
     const user = await loginUser(provider.key, identity, tokens);
     if (setup && app) await saveTenantApp(user.tenantId, provider.key, app);
+    // Wer vor dem Anmelden ausdrücklich eine Sprache gewählt hat, behält sie. Sonst gilt danach die Sprache der Gemeinde.
+    const chosen = chosenLanguage(req);
+    if (chosen && !user.language) await prisma.user.update({ where: { id: user.id }, data: { language: chosen } });
     await setSession(res, { uid: user.id, tid: user.tenantId });
     res.redirect(user.status === 'active' ? '/' : '/pending');
   } catch (err) {
     console.error('Login fehlgeschlagen', err);
-    fail(err instanceof Error ? publicMessage(err) : 'Login fehlgeschlagen');
+    fail(err instanceof Error ? publicMessage(err) : tr('Login fehlgeschlagen'));
   }
 });
 
@@ -193,6 +198,8 @@ authRouter.post('/auth/logout', (_req, res) => {
   clearSession(res);
   res.json({ ok: true });
 });
+
+const countryCode = (v: string | undefined) => (/^[A-Za-z]{2}$/.test(v ?? '') ? v!.toUpperCase() : null);
 
 async function uniqueSlug(name: string) {
   const base = slugify(name, 40) || 'gemeinde';
@@ -226,10 +233,11 @@ export async function loginUser(providerKey: string, identity: PlanningIdentity,
     const created = await prisma.tenant.create({
       data: {
         slug: await uniqueSlug(identity.org.name ?? 'gemeinde'),
-        name: identity.org.name ?? 'Gemeinde',
+        name: identity.org.name ?? tr('Gemeinde'),
         planningProvider: providerKey,
         externalOrgId: identity.org.externalId,
         timeZone: identity.org.timeZone ?? 'Europe/Zurich',
+        country: countryCode(identity.org.country),
         avatarUrl: identity.org.avatarUrl ?? null,
         users: { create: { externalPersonId: identity.person.externalId, isAdmin: true, status: 'active', ...profile } },
       },
@@ -239,12 +247,12 @@ export async function loginUser(providerKey: string, identity: PlanningIdentity,
   }
 
   // Gelöscht oder gesperrt: Bekannte Personen dürfen sich anmelden (ein Administrator kann wiederherstellen), neue nicht
-  if (tenant.purgeStartedAt) throw new HttpError(403, `„${tenant.name}“ wird gerade endgültig gelöscht. Bitte in ein paar Minuten erneut versuchen.`);
+  if (tenant.purgeStartedAt) throw new HttpError(403, tr('„{name}“ wird gerade endgültig gelöscht. Bitte in ein paar Minuten erneut versuchen.', { name: tenant.name }));
   const live = isLive(tenant);
 
   await prisma.tenant.update({
     where: { id: tenant.id },
-    data: { name: identity.org.name ?? tenant.name, timeZone: identity.org.timeZone ?? tenant.timeZone, avatarUrl: identity.org.avatarUrl ?? tenant.avatarUrl },
+    data: { name: identity.org.name ?? tenant.name, timeZone: identity.org.timeZone ?? tenant.timeZone, country: countryCode(identity.org.country) ?? tenant.country, avatarUrl: identity.org.avatarUrl ?? tenant.avatarUrl },
   });
 
   const existing = await prisma.user.findUnique({
@@ -256,7 +264,7 @@ export async function loginUser(providerKey: string, identity: PlanningIdentity,
       data: { ...profile, status: live && existing.status === 'invited' ? 'active' : existing.status },
     });
   }
-  if (!live) throw new HttpError(403, `„${tenant.name}“ ist bei kahal.tools ${tenant.deletedAt ? 'gelöscht. Ein Administrator kann die Gemeinde noch wiederherstellen' : 'gesperrt'}.`);
+  if (!live) throw new HttpError(403, tr('„{name}“ ist bei kahal.tools {text}.', { name: tenant.name, text: tenant.deletedAt ? tr('gelöscht. Ein Administrator kann die Gemeinde noch wiederherstellen') : tr('gesperrt') }));
   // Gemeinde ohne aktiven Admin (z.B. alle gelöscht) -> neuer Benutzer wird Admin
   const hasAdmin = await prisma.user.count({ where: { tenantId: tenant.id, isAdmin: true, status: 'active' } });
   return prisma.user.create({

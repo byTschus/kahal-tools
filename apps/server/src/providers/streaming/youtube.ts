@@ -1,3 +1,4 @@
+import { tr } from '../../lib/i18n.js';
 import { fetchJson, HttpError } from '../../lib/http.js';
 import type { Broadcast, BroadcastInput, BroadcastStatus, OAuthAppCreds, Privacy, StreamingClient, StreamingProvider, StreamingSecrets, VideoStats } from './types.js';
 
@@ -96,7 +97,7 @@ class YouTubeClient implements StreamingClient {
 
   private async token(): Promise<string> {
     if (this.secrets.expiresAt && this.secrets.expiresAt > Date.now()) return this.secrets.accessToken;
-    if (!this.secrets.refreshToken || !this.app) throw new HttpError(400, 'YouTube-Verbindung abgelaufen – bitte in den Einstellungen neu verbinden', 'reconnect');
+    if (!this.secrets.refreshToken || !this.app) throw new HttpError(400, tr('YouTube-Verbindung abgelaufen – bitte in den Einstellungen neu verbinden'), 'reconnect');
     try {
       const body = await fetchJson('https://oauth2.googleapis.com/token', {
         service: 'Google',
@@ -118,7 +119,7 @@ class YouTubeClient implements StreamingClient {
       await this.onTokens(this.secrets);
       return this.secrets.accessToken;
     } catch (err) {
-      throw new HttpError(400, 'YouTube-Verbindung ungültig – bitte in den Einstellungen neu verbinden', 'reconnect');
+      throw new HttpError(400, tr('YouTube-Verbindung ungültig – bitte in den Einstellungen neu verbinden'), 'reconnect');
     }
   }
 
@@ -135,7 +136,7 @@ class YouTubeClient implements StreamingClient {
   async getAccount() {
     const res = await this.call('GET', 'channels', { part: 'snippet', mine: 'true' });
     const ch = res.items?.[0];
-    if (!ch) throw new HttpError(400, 'Mit diesem Google-Konto ist kein YouTube-Kanal verbunden');
+    if (!ch) throw new HttpError(400, tr('Mit diesem Google-Konto ist kein YouTube-Kanal verbunden'));
     return { id: ch.id, name: ch.snippet.title, avatarUrl: ch.snippet.thumbnails?.default?.url };
   }
 
@@ -182,9 +183,9 @@ class YouTubeClient implements StreamingClient {
       const body = await res.json().catch(() => ({}));
       const reason = body?.error?.errors?.[0]?.reason;
       if (res.status === 403 || reason === 'forbidden') {
-        throw new HttpError(400, 'YouTube erlaubt für diesen Kanal keine eigenen Thumbnails. Der Kanal muss dafür bestätigt sein: youtube.com/verify');
+        throw new HttpError(400, tr('YouTube erlaubt für diesen Kanal keine eigenen Thumbnails. Der Kanal muss dafür bestätigt sein: youtube.com/verify'));
       }
-      throw new HttpError(502, `YouTube (Thumbnail): ${body?.error?.message ?? res.statusText}`);
+      throw new HttpError(502, tr('YouTube (Thumbnail): {message}', { message: body?.error?.message ?? res.statusText }));
     }
   }
 
@@ -227,7 +228,7 @@ class YouTubeClient implements StreamingClient {
 
   async updateBroadcast(id: string, input: Partial<BroadcastInput>) {
     const current = await this.getBroadcast(id);
-    if (!current) throw new HttpError(404, 'Livestream auf YouTube nicht gefunden');
+    if (!current) throw new HttpError(404, tr('Livestream auf YouTube nicht gefunden'));
     const updated = await this.call('PUT', 'liveBroadcasts', { part: 'snippet,status' }, {
       id,
       snippet: {
@@ -250,7 +251,7 @@ class YouTubeClient implements StreamingClient {
     });
     if (!res.ok && res.status !== 404) {
       const body = await res.json().catch(() => ({}));
-      throw new HttpError(502, `YouTube: ${body?.error?.message ?? res.statusText}`);
+      throw new HttpError(502, tr('YouTube: {message}', { message: body?.error?.message ?? res.statusText }));
     }
   }
 

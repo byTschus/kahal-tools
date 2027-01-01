@@ -1,3 +1,4 @@
+import { tr } from './i18n.js';
 import { safeFetch, safeFetchImage } from './safeFetch.js';
 
 /**
@@ -22,7 +23,7 @@ const MAX_BYTES = 3 * 1024 * 1024;
 
 async function fetchPage(input: string): Promise<{ html: string; url: string }> {
   const res = await safeFetch(input, {
-    what: 'Die Seite',
+    what: tr('Die Seite'),
     maxBytes: MAX_BYTES,
     headers: {
       // Viele Shops liefern Bots ohne Browser-Kennung nichts aus

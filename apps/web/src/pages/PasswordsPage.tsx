@@ -1,3 +1,4 @@
+import { tr } from '../lib/i18n';
 import { Check, Copy, Dices, ExternalLink, Eye, EyeOff, KeyRound, Lock, Plus, Search, Settings2, Trash2 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
@@ -50,18 +51,18 @@ interface LogEntry {
 }
 
 const COLORS: { key: Color; label: string }[] = [
-  { key: 'blue', label: 'Blau' },
-  { key: 'green', label: 'Grün' },
-  { key: 'yellow', label: 'Gelb' },
-  { key: 'red', label: 'Rot' },
-  { key: 'gray', label: 'Grau' },
+  { key: 'blue', label: tr('Blau') },
+  { key: 'green', label: tr('Grün') },
+  { key: 'yellow', label: tr('Gelb') },
+  { key: 'red', label: tr('Rot') },
+  { key: 'gray', label: tr('Grau') },
 ];
 
 const ACTION_LABEL: Record<LogEntry['action'], string> = {
   reveal: 'angezeigt/kopiert',
-  create: 'erstellt',
-  update: 'geändert',
-  delete: 'gelöscht',
+  create: tr('erstellt'),
+  update: tr('geändert'),
+  delete: tr('gelöscht'),
 };
 
 const secretOf = (id: string) => api.get<Secret>(`/api/passwords/${id}/secret`);
@@ -104,14 +105,14 @@ async function copyLater(text: Promise<string>) {
   await navigator.clipboard.writeText(await text);
 }
 
-function CopyButton({ value, title = 'Kopieren', size = 'small' }: { value: () => Promise<string> | string; title?: string; size?: 'small' }) {
+function CopyButton({ value, title = tr('Kopieren'), size = 'small' }: { value: () => Promise<string> | string; title?: string; size?: 'small' }) {
   const [state, setState] = useState<'idle' | 'done' | 'error'>('idle');
   return (
     <Button
       size={size}
       variant="ghost"
       icon={state === 'done' ? Check : Copy}
-      title={state === 'error' ? 'Kopieren fehlgeschlagen' : title}
+      title={state === 'error' ? tr('Kopieren fehlgeschlagen') : title}
       aria-label={title}
       onClick={async (e) => {
         e.stopPropagation();
@@ -142,7 +143,7 @@ function CategoryBadge({ category }: { category?: Category }) {
   return (
     <Badge color={category.color === 'gray' ? undefined : category.color}>
       {category.name}
-      {category.groupIds.length > 0 && <Lock size={11} aria-label="eingeschränkt" />}
+      {category.groupIds.length > 0 && <Lock size={11} aria-label={tr('eingeschränkt')} />}
     </Badge>
   );
 }
@@ -159,15 +160,15 @@ export function PasswordsPage() {
 
   return (
     <>
-      <PageHeader title="Passwörter" description="Zugangsdaten der Gemeinde sicher ablegen und teilen.">
+      <PageHeader title={tr('Passwörter')} description={tr('Zugangsdaten der Gemeinde sicher ablegen und teilen.')}>
         {can('passwords', 'settings') && (
           <Button icon={Settings2} onClick={() => setManage(true)}>
-            Kategorien
+            {tr('Kategorien')}
           </Button>
         )}
         {can('passwords', 'create') && (
           <Button variant="primary" icon={Plus} onClick={() => show('new')}>
-            Neuer Eintrag
+            {tr('Neuer Eintrag')}
           </Button>
         )}
       </PageHeader>
@@ -182,8 +183,8 @@ export function PasswordsPage() {
               setTab(t);
             }}
             tabs={[
-              { key: 'entries', label: 'Einträge' },
-              { key: 'log', label: 'Protokoll' },
+              { key: 'entries', label: tr('Einträge') },
+              { key: 'log', label: tr('Protokoll') },
             ]}
           />
         </div>
@@ -242,8 +243,8 @@ function EntryList({
   if (!data.entries.length)
     return (
       <Card>
-        <Empty icon={KeyRound} title="Noch keine Passwörter">
-          Mit „Neuer Eintrag“ die ersten Zugangsdaten ablegen. Mit Kategorien lassen sich Einträge ordnen und auf bestimmte Gruppen einschränken.
+        <Empty icon={KeyRound} title={tr('Noch keine Passwörter')}>
+          {tr('Mit „Neuer Eintrag“ die ersten Zugangsdaten ablegen. Mit Kategorien lassen sich Einträge ordnen und auf bestimmte Gruppen einschränken.')}
         </Empty>
       </Card>
     );
@@ -259,13 +260,13 @@ function EntryList({
     <div className={hasRail ? 'with-rail' : undefined}>
       {hasRail && (
         <Rail
-          label="Kategorien"
+          label={tr('Kategorien')}
           value={category}
           onChange={setCategory}
           items={[
-            { key: '', label: 'Alle', count: data.entries.length },
+            { key: '', label: tr('Alle'), count: data.entries.length },
             ...data.categories.map((c) => ({ key: c.id, label: c.name, count: c.count, icon: c.groupIds.length ? Lock : undefined })),
-            ...(uncategorized ? [{ key: '-', label: 'Ohne Kategorie', count: uncategorized }] : []),
+            ...(uncategorized ? [{ key: '-', label: tr('Ohne Kategorie'), count: uncategorized }] : []),
           ]}
         />
       )}
@@ -273,31 +274,31 @@ function EntryList({
         <div className="list-toolbar" style={{ marginBottom: 10 }}>
           <div className="search-field">
             <Search size={16} />
-            <input type="search" placeholder="Suchen (Titel, Benutzername, Adresse …)" aria-label="Passwörter suchen" value={query} onChange={(e) => setQuery(e.target.value)} autoFocus={!compact} />
+            <input type="search" placeholder={tr('Suchen (Titel, Benutzername, Adresse …)')} aria-label={tr('Passwörter suchen')} value={query} onChange={(e) => setQuery(e.target.value)} autoFocus={!compact} />
           </div>
-          <select className={hasRail ? 'rail-alternative' : undefined} aria-label="Kategorie" value={category} onChange={(e) => setCategory(e.target.value)}>
-            <option value="">Alle Kategorien ({data.entries.length})</option>
+          <select className={hasRail ? 'rail-alternative' : undefined} aria-label={tr('Kategorie')} value={category} onChange={(e) => setCategory(e.target.value)}>
+            <option value="">{tr('Alle Kategorien ({n})', { n: data.entries.length })}</option>
             {data.categories.map((c) => (
               <option key={c.id} value={c.id}>
                 {c.name} ({c.count})
               </option>
             ))}
-            {uncategorized > 0 && <option value="-">Ohne Kategorie ({uncategorized})</option>}
+            {uncategorized > 0 && <option value="-">{tr('Ohne Kategorie ({uncategorized})', { uncategorized })}</option>}
           </select>
         </div>
         {!list.length ? (
-          <p className="muted">Keine Treffer.</p>
+          <p className="muted">{tr('Keine Treffer.')}</p>
         ) : (
           <div className="table-wrap">
             <table>
               <thead>
                 <tr>
-                  <th>Titel</th>
-                  <th>Benutzername</th>
-                  <th>Passwort</th>
-                  {!compact && <th>Adresse</th>}
-                  {!compact && <th>Kategorie</th>}
-                  {!compact && <th>Passwort geändert</th>}
+                  <th>{tr('Titel')}</th>
+                  <th>{tr('Benutzername')}</th>
+                  <th>{tr('Passwort')}</th>
+                  {!compact && <th>{tr('Adresse')}</th>}
+                  {!compact && <th>{tr('Kategorie')}</th>}
+                  {!compact && <th>{tr('Passwort geändert')}</th>}
                 </tr>
               </thead>
               <tbody>
@@ -313,7 +314,7 @@ function EntryList({
                       {e.username ? (
                         <span className="secret-cell">
                           <span className="truncate">{e.username}</span>
-                          <CopyButton value={() => e.username!} title="Benutzername kopieren" />
+                          <CopyButton value={() => e.username!} title={tr('Benutzername kopieren')} />
                         </span>
                       ) : (
                         <span className="muted">–</span>
@@ -322,7 +323,7 @@ function EntryList({
                     <td>
                       <span className="secret-cell">
                         <span className="muted">••••••••</span>
-                        <CopyButton value={() => secretOf(e.id).then((s) => s.password)} title="Passwort kopieren" />
+                        <CopyButton value={() => secretOf(e.id).then((s) => s.password)} title={tr('Passwort kopieren')} />
                       </span>
                     </td>
                     {!compact && (
@@ -372,7 +373,7 @@ function EntryPanel({ entry, categories, onClose, onSaved }: { entry: Entry | nu
 
   const dirty = changed || JSON.stringify(form) !== JSON.stringify(initial);
   const close = () => {
-    if (!dirty || window.confirm('Änderungen verwerfen?')) onClose();
+    if (!dirty || window.confirm(tr('Änderungen verwerfen?'))) onClose();
   };
 
   const reveal = () =>
@@ -399,7 +400,7 @@ function EntryPanel({ entry, categories, onClose, onSaved }: { entry: Entry | nu
 
   return (
     <Panel
-      title={isNew ? 'Neuer Eintrag' : entry.title}
+      title={isNew ? tr('Neuer Eintrag') : entry.title}
       dirty={dirty && !save.busy}
       onClose={onClose}
       footer={
@@ -407,7 +408,7 @@ function EntryPanel({ entry, categories, onClose, onSaved }: { entry: Entry | nu
           {!isNew && can('passwords', 'delete') && (
             <ConfirmButton
               icon={Trash2}
-              question={`„${entry.title}“ wirklich löschen? Das Passwort lässt sich nicht wiederherstellen.`}
+              question={tr('„{title}“ wirklich löschen? Das Passwort lässt sich nicht wiederherstellen.', { title: entry.title })}
               onConfirm={async () => {
                 await api.del(`/api/passwords/${entry.id}`);
                 onSaved();
@@ -415,10 +416,10 @@ function EntryPanel({ entry, categories, onClose, onSaved }: { entry: Entry | nu
               style={{ marginRight: 'auto' }}
             />
           )}
-          <Button onClick={close}>{readOnly ? 'Schliessen' : 'Abbrechen'}</Button>
+          <Button onClick={close}>{readOnly ? tr('Schliessen') : tr('Abbrechen')}</Button>
           {!readOnly && (
             <Button variant="primary" busy={save.busy} onClick={submit} disabled={!form.title.trim()}>
-              {isNew ? 'Erstellen' : 'Speichern'}
+              {isNew ? tr('Erstellen') : tr('Speichern')}
             </Button>
           )}
         </>
@@ -426,12 +427,12 @@ function EntryPanel({ entry, categories, onClose, onSaved }: { entry: Entry | nu
     >
       <div className="stack">
         <div className="grid grid-2">
-          <Field label="Titel *">
-            <input type="text" value={form.title} onChange={set('title')} readOnly={readOnly} placeholder="z.B. YouTube-Konto, WLAN Saal" autoFocus={isNew} />
+          <Field label={tr('Titel *')}>
+            <input type="text" value={form.title} onChange={set('title')} readOnly={readOnly} placeholder={tr('z.B. YouTube-Konto, WLAN Saal')} autoFocus={isNew} />
           </Field>
-          <Field label="Kategorie">
+          <Field label={tr('Kategorie')}>
             <select value={form.categoryId} onChange={set('categoryId')} disabled={readOnly}>
-              <option value="">Ohne Kategorie (für alle sichtbar)</option>
+              <option value="">{tr('Ohne Kategorie (für alle sichtbar)')}</option>
               {categories.map((c) => (
                 <option key={c.id} value={c.id}>
                   {c.name}
@@ -440,13 +441,13 @@ function EntryPanel({ entry, categories, onClose, onSaved }: { entry: Entry | nu
               ))}
             </select>
           </Field>
-          <Field label="Benutzername / E-Mail">
+          <Field label={tr('Benutzername / E-Mail')}>
             <div className="row" style={{ flexWrap: 'nowrap' }}>
               <input type="text" value={form.username} onChange={set('username')} readOnly={readOnly} autoComplete="off" />
-              {form.username && <CopyButton value={() => form.username} title="Benutzername kopieren" />}
+              {form.username && <CopyButton value={() => form.username} title={tr('Benutzername kopieren')} />}
             </div>
           </Field>
-          <Field label="Passwort">
+          <Field label={tr('Passwort')}>
             {secret ? (
               <div className="row" style={{ flexWrap: 'nowrap' }}>
                 <input
@@ -457,15 +458,15 @@ function EntryPanel({ entry, categories, onClose, onSaved }: { entry: Entry | nu
                   autoComplete="new-password"
                   style={{ fontFamily: show ? 'ui-monospace, monospace' : undefined }}
                 />
-                <Button size="small" variant="ghost" icon={show ? EyeOff : Eye} title={show ? 'Verbergen' : 'Anzeigen'} aria-label={show ? 'Verbergen' : 'Anzeigen'} onClick={() => setShow(!show)} />
-                <CopyButton value={() => secret.password} title="Passwort kopieren" />
+                <Button size="small" variant="ghost" icon={show ? EyeOff : Eye} title={show ? tr('Verbergen') : tr('Anzeigen')} aria-label={show ? tr('Verbergen') : tr('Anzeigen')} onClick={() => setShow(!show)} />
+                <CopyButton value={() => secret.password} title={tr('Passwort kopieren')} />
                 {!readOnly && (
                   <Button
                     size="small"
                     variant="ghost"
                     icon={Dices}
-                    title="Sicheres Passwort erzeugen"
-                    aria-label="Sicheres Passwort erzeugen"
+                    title={tr('Sicheres Passwort erzeugen')}
+                    aria-label={tr('Sicheres Passwort erzeugen')}
                     onClick={() => {
                       setSecretField('password', generatePassword());
                       setShow(true);
@@ -477,35 +478,35 @@ function EntryPanel({ entry, categories, onClose, onSaved }: { entry: Entry | nu
               <div className="row" style={{ flexWrap: 'nowrap' }}>
                 <input type="password" value="••••••••••" readOnly disabled />
                 <Button size="small" icon={Eye} busy={load.busy} onClick={reveal}>
-                  Anzeigen
+                  {tr('Anzeigen')}
                 </Button>
               </div>
             )}
           </Field>
         </div>
-        <Field label="Adresse (Login-Seite)">
+        <Field label={tr('Adresse (Login-Seite)')}>
           <div className="row" style={{ flexWrap: 'nowrap' }}>
             <input type="text" value={form.url} onChange={set('url')} readOnly={readOnly} placeholder="https://…" />
             {form.url && (
-              <a className="btn small icon-only ghost" href={hrefOf(form.url)} target="_blank" rel="noreferrer noopener" title="Öffnen" aria-label="Öffnen">
+              <a className="btn small icon-only ghost" href={hrefOf(form.url)} target="_blank" rel="noreferrer noopener" title={tr('Öffnen')} aria-label={tr('Öffnen')}>
                 <ExternalLink size={15} />
               </a>
             )}
           </div>
         </Field>
-        <Field label="Notizen" hint={secret ? 'Werden wie das Passwort verschlüsselt gespeichert, z.B. für Wiederherstellungscodes oder PIN.' : undefined}>
+        <Field label={tr('Notizen')} hint={secret ? tr('Werden wie das Passwort verschlüsselt gespeichert, z.B. für Wiederherstellungscodes oder PIN.') : undefined}>
           {secret ? (
             <textarea rows={4} value={secret.notes} onChange={(e) => setSecretField('notes', e.target.value)} readOnly={readOnly} />
           ) : (
             <p className="muted" style={{ margin: 0 }}>
-              Verschlüsselt – mit „Anzeigen“ beim Passwort einblenden.
+              {tr('Verschlüsselt – mit „Anzeigen“ beim Passwort einblenden.')}
             </p>
           )}
         </Field>
         <Alert>{load.error ?? save.error}</Alert>
         {!isNew && (
           <div className="section">
-            <h3>Verlauf</h3>
+            <h3>{tr('Verlauf')}</h3>
             {!log ? (
               <Spinner />
             ) : (
@@ -531,19 +532,19 @@ function AuditLog() {
   return (
     <Card>
       <p className="muted" style={{ marginTop: 0 }}>
-        Die letzten 200 Aktionen. Mehrfaches Anzeigen desselben Eintrags innert 10 Minuten wird einmal erfasst.
+        {tr('Die letzten 200 Aktionen. Mehrfaches Anzeigen desselben Eintrags innert 10 Minuten wird einmal erfasst.')}
       </p>
       {!data.length ? (
-        <p className="muted">Noch keine Einträge.</p>
+        <p className="muted">{tr('Noch keine Einträge.')}</p>
       ) : (
         <div className="table-wrap">
           <table>
             <thead>
               <tr>
-                <th>Zeit</th>
-                <th>Person</th>
-                <th>Aktion</th>
-                <th>Eintrag</th>
+                <th>{tr('Zeit')}</th>
+                <th>{tr('Person')}</th>
+                <th>{tr('Aktion')}</th>
+                <th>{tr('Eintrag')}</th>
               </tr>
             </thead>
             <tbody>
@@ -566,7 +567,7 @@ function AuditLog() {
 function CategoryModal({ data, onClose, onChanged }: { data: Overview; onClose: () => void; onChanged: () => void }) {
   const [editing, setEditing] = useState<Category | 'new' | null>(data.categories.length ? null : 'new');
   return (
-    <Modal title="Kategorien" onClose={onClose}>
+    <Modal title={tr('Kategorien')} onClose={onClose}>
       {editing ? (
         <CategoryForm
           category={editing === 'new' ? null : editing}
@@ -580,23 +581,23 @@ function CategoryModal({ data, onClose, onChanged }: { data: Overview; onClose: 
       ) : (
         <div className="stack">
           <p className="muted" style={{ margin: 0 }}>
-            Kategorien ordnen die Einträge. Ist eine Kategorie auf Gruppen eingeschränkt, sehen ihre Einträge nur Mitglieder dieser Gruppen und Administratoren.
+            {tr('Kategorien ordnen die Einträge. Ist eine Kategorie auf Gruppen eingeschränkt, sehen ihre Einträge nur Mitglieder dieser Gruppen und Administratoren.')}
           </p>
           {data.categories.map((c) => (
             <div key={c.id} className="row file-row" style={{ flexWrap: 'nowrap' }}>
               <CategoryBadge category={c} />
               <span className="muted" style={{ flex: 1 }}>
-                {c.count} {c.count === 1 ? 'Eintrag' : 'Einträge'}
-                {c.groupIds.length > 0 && ` · nur ${c.groupIds.map((g) => data.groups.find((x) => x.id === g)?.name ?? '?').join(', ')}`}
+                {c.count} {c.count === 1 ? tr('Eintrag') : tr('Einträge')}
+                {c.groupIds.length > 0 && ` · ${tr('nur {names}', { names: c.groupIds.map((g) => data.groups.find((x) => x.id === g)?.name ?? '?').join(', ') })}`}
               </span>
               <Button size="small" onClick={() => setEditing(c)}>
-                Bearbeiten
+                {tr('Bearbeiten')}
               </Button>
             </div>
           ))}
           <div>
             <Button icon={Plus} onClick={() => setEditing('new')}>
-              Neue Kategorie
+              {tr('Neue Kategorie')}
             </Button>
           </div>
         </div>
@@ -620,10 +621,10 @@ function CategoryForm({ category, groups, onDone, onCancel }: { category: Catego
   return (
     <div className="stack">
       <div className="grid grid-2">
-        <Field label="Name *">
-          <input type="text" value={name} onChange={(e) => setName(e.target.value)} placeholder="z.B. Technik, Social Media" autoFocus />
+        <Field label={tr('Name *')}>
+          <input type="text" value={name} onChange={(e) => setName(e.target.value)} placeholder={tr('z.B. Technik, Social Media')} autoFocus />
         </Field>
-        <Field label="Farbe">
+        <Field label={tr('Farbe')}>
           <select value={color} onChange={(e) => setColor(e.target.value as Color)}>
             {COLORS.map((c) => (
               <option key={c.key} value={c.key}>
@@ -633,16 +634,16 @@ function CategoryForm({ category, groups, onDone, onCancel }: { category: Catego
           </select>
         </Field>
       </div>
-      <Field label="Wer sieht die Einträge?" hint="Keine Gruppe gewählt = alle mit dem Recht „Passwörter ansehen“.">
+      <Field label={tr('Wer sieht die Einträge?')} hint={tr('Keine Gruppe gewählt = alle mit dem Recht „Passwörter ansehen“.')}>
         {groups.length ? (
           <div className="stack" style={{ gap: 6 }}>
             {groups.map((g) => (
-              <Checkbox key={g.id} checked={groupIds.includes(g.id)} onChange={(on) => setGroupIds((ids) => (on ? [...ids, g.id] : ids.filter((x) => x !== g.id)))} label={`Nur Gruppe ${g.name}`} />
+              <Checkbox key={g.id} checked={groupIds.includes(g.id)} onChange={(on) => setGroupIds((ids) => (on ? [...ids, g.id] : ids.filter((x) => x !== g.id)))} label={tr('Nur Gruppe {name}', { name: g.name })} />
             ))}
           </div>
         ) : (
           <p className="muted" style={{ margin: 0 }}>
-            Es gibt noch keine Gruppen. Unter Einstellungen → Gruppen anlegen, um Kategorien einzuschränken.
+            {tr('Es gibt noch keine Gruppen. Unter Einstellungen → Gruppen anlegen, um Kategorien einzuschränken.')}
           </p>
         )}
       </Field>
@@ -651,7 +652,7 @@ function CategoryForm({ category, groups, onDone, onCancel }: { category: Catego
         {category && (
           <ConfirmButton
             icon={Trash2}
-            question={`Kategorie „${category.name}“ löschen?`}
+            question={tr('Kategorie „{name}“ löschen?', { name: category.name })}
             onConfirm={() =>
               action.run(async () => {
                 await api.del(`/api/passwords-categories/${category.id}`);
@@ -661,9 +662,9 @@ function CategoryForm({ category, groups, onDone, onCancel }: { category: Catego
             style={{ marginRight: 'auto' }}
           />
         )}
-        <Button onClick={onCancel}>Zurück</Button>
+        <Button onClick={onCancel}>{tr('Zurück')}</Button>
         <Button variant="primary" busy={action.busy} disabled={!name.trim()} onClick={submit}>
-          Speichern
+          {tr('Speichern')}
         </Button>
       </div>
     </div>

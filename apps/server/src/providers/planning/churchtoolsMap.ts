@@ -1,3 +1,4 @@
+import { tr } from '../../lib/i18n.js';
 import type { PlanningContact, PlanningEventDetail, PlanningEventSummary, PlanningItem, PlanningPerson } from './types.js';
 
 /**
@@ -113,7 +114,7 @@ const calendarName = (event: CtEvent) => text(event.calendar?.title);
 export function toSummary(event: CtEvent): PlanningEventSummary {
   return {
     id: String(event.id),
-    title: text(event.name) || calendarName(event) || 'Ohne Titel',
+    title: text(event.name) || calendarName(event) || tr('Ohne Titel'),
     sourceName: calendarName(event) || undefined,
     startsAt: event.startDate ?? null,
   };
@@ -159,7 +160,7 @@ export function toDetail(event: CtEvent, agenda: CtAgenda | null, services: CtSe
     const name = es.person ? personName(es.person) : text(es.name);
     if (!name) continue;
     const service = serviceById.get(es.serviceId);
-    add(people, text(es.serviceName) || text(service?.name) || 'Ohne Dienst', name);
+    add(people, text(es.serviceName) || text(service?.name) || tr('Ohne Dienst'), name);
     const group = service?.serviceGroupId != null ? groupNames.get(service.serviceGroupId) : undefined;
     if (group) add(teams, group, name);
   }
@@ -181,7 +182,7 @@ export function toDetail(event: CtEvent, agenda: CtAgenda | null, services: CtSe
     for (const n of it.serviceGroupNotes ?? []) {
       const value = text(n.note);
       if (!value) continue;
-      const group = groupNames.get(n.serviceGroupId) || `Dienstgruppe ${n.serviceGroupId}`;
+      const group = groupNames.get(n.serviceGroupId) || tr('Dienstgruppe {serviceGroupId}', { serviceGroupId: n.serviceGroupId });
       itemNotes[group] = value;
       (groupNotes[group] ??= []).push(value);
     }
@@ -232,7 +233,7 @@ export function toDetail(event: CtEvent, agenda: CtAgenda | null, services: CtSe
 export function toPerson(p: CtPerson): PlanningPerson {
   return {
     externalId: String(p.id),
-    name: [text(p.firstName), text(p.lastName)].filter(Boolean).join(' ') || `Person ${p.id}`,
+    name: [text(p.firstName), text(p.lastName)].filter(Boolean).join(' ') || tr('Person {id}', { id: p.id }),
     email: text(p.email) || undefined,
     avatarUrl: httpUrl(p.imageUrl),
   };

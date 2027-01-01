@@ -1,3 +1,4 @@
+import { tr } from '../lib/i18n';
 import { Check, Code, Copy, Mic, Plus, RotateCcw, Search, Trash2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
@@ -12,10 +13,10 @@ import { confirmLeave } from '../lib/unsaved';
 import { useWide } from '../lib/useWide';
 
 const STATUS: Record<Podcast['status'], { label: string; color?: 'green' | 'red' | 'blue' | 'yellow' }> = {
-  queued: { label: 'In Warteschlange', color: 'yellow' },
-  processing: { label: 'Wird verarbeitet', color: 'blue' },
-  published: { label: 'Veröffentlicht', color: 'green' },
-  failed: { label: 'Fehlgeschlagen', color: 'red' },
+  queued: { label: tr('In Warteschlange'), color: 'yellow' },
+  processing: { label: tr('Wird verarbeitet'), color: 'blue' },
+  published: { label: tr('Veröffentlicht'), color: 'green' },
+  failed: { label: tr('Fehlgeschlagen'), color: 'red' },
 };
 
 const durationOf = (p: Podcast) => p.durationSec ?? (p.endSec != null && p.startSec != null ? p.endSec - p.startSec : null);
@@ -42,7 +43,7 @@ export function PodcastPage() {
 
   const remove = async (p: Podcast) => {
     const res = await api.del<{ warning?: string }>(`/api/podcasts/${p.id}`);
-    setMessage(res.warning ? { kind: 'warning', text: res.warning } : { kind: 'success', text: `„${p.title}“ wurde gelöscht.` });
+    setMessage(res.warning ? { kind: 'warning', text: res.warning } : { kind: 'success', text: tr('„{title}“ wurde gelöscht.', { title: p.title }) });
     setOpenId(null);
     void reload();
   };
@@ -53,10 +54,10 @@ export function PodcastPage() {
   };
 
   const FILTERS: { key: typeof filter; label: string; test: (p: Podcast) => boolean }[] = [
-    { key: 'all', label: 'Alle', test: () => true },
-    { key: 'working', label: 'In Arbeit', test: (p) => p.status === 'queued' || p.status === 'processing' },
-    { key: 'failed', label: 'Fehlgeschlagen', test: (p) => p.status === 'failed' },
-    { key: 'noplan', label: 'Ohne Plan', test: (p) => !p.planId },
+    { key: 'all', label: tr('Alle'), test: () => true },
+    { key: 'working', label: tr('In Arbeit'), test: (p) => p.status === 'queued' || p.status === 'processing' },
+    { key: 'failed', label: tr('Fehlgeschlagen'), test: (p) => p.status === 'failed' },
+    { key: 'noplan', label: tr('Ohne Plan'), test: (p) => !p.planId },
   ];
   const q = query.trim().toLowerCase();
   const list = (data ?? []).filter((p) => FILTERS.find((f) => f.key === filter)!.test(p) && (!q || [p.title, p.speaker, p.scripture, p.planTitle].some((v) => v?.toLowerCase().includes(q))));
@@ -64,21 +65,21 @@ export function PodcastPage() {
 
   return (
     <>
-      <PageHeader title="Podcast" description="Predigten aus vergangenen Streams schneiden und veröffentlichen.">
-        {integrations && <CopyButton text={integrations.feedUrl} label="RSS-Feed kopieren" size={undefined} title={`Adresse für Apple Podcasts, Spotify & Co.: ${integrations.feedUrl}`} />}
+      <PageHeader title={tr('Podcast')} description={tr('Predigten aus vergangenen Streams schneiden und veröffentlichen.')}>
+        {integrations && <CopyButton text={integrations.feedUrl} label={tr('RSS-Feed kopieren')} size={undefined} title={tr('Adresse für Apple Podcasts, Spotify & Co.: {feedUrl}', { feedUrl: integrations.feedUrl })} />}
         <Button icon={Code} onClick={() => setEmbedding(true)}>
-          Einbetten
+          {tr('Einbetten')}
         </Button>
         {can('podcast', 'create') && (
           <Link to="/podcast/new" className="btn primary">
-            <Plus size={16} /> Neuer Podcast
+            <Plus size={16} />{' '}{tr('Neuer Podcast')}
           </Link>
         )}
       </PageHeader>
       {message && <Alert kind={message.kind}>{message.text}</Alert>}
       {integrations && !integrations.podcastHost && (
         <Alert kind="warning">
-          Es ist noch kein Podcast-Hosting (FTP) eingerichtet. <Link to="/settings/podcast">Einstellungen öffnen</Link>
+          {tr('Es ist noch kein Podcast-Hosting (FTP) eingerichtet.')}{' '}<Link to="/settings/podcast">{tr('Einstellungen öffnen')}</Link>
         </Alert>
       )}
       <Workspace>
@@ -88,13 +89,13 @@ export function PodcastPage() {
           ) : loading && !data ? (
             <Spinner />
           ) : !data?.length ? (
-            <Empty icon={Mic} title="Noch keine Podcasts">Erstelle den ersten Podcast aus einem vergangenen Livestream oder importiere einen bestehenden Feed.</Empty>
+            <Empty icon={Mic} title={tr('Noch keine Podcasts')}>{tr('Erstelle den ersten Podcast aus einem vergangenen Livestream oder importiere einen bestehenden Feed.')}</Empty>
           ) : (
             <>
               <div className="list-toolbar">
                 <div className="search-field">
                   <Search size={16} />
-                  <input type="search" placeholder="Suchen (Titel, Sprecher, Bibelstelle)" aria-label="Podcasts suchen" value={query} onChange={(e) => setQuery(e.target.value)} />
+                  <input type="search" placeholder={tr('Suchen (Titel, Sprecher, Bibelstelle)')} aria-label={tr('Podcasts suchen')} value={query} onChange={(e) => setQuery(e.target.value)} />
                 </div>
                 <div className="chips" style={{ margin: 0 }}>
                   {FILTERS.map((f) => {
@@ -113,14 +114,14 @@ export function PodcastPage() {
                   <thead>
                     <tr>
                       <th></th>
-                      <th>Titel</th>
-                      {!compact && <th>Sprecher</th>}
-                      {!compact && <th>Bibelstelle</th>}
-                      <th>Veröffentlicht</th>
-                      {!compact && <th>Plan</th>}
-                      <th className="num">Dauer</th>
-                      {!compact && <th className="num">Grösse</th>}
-                      <th>Status</th>
+                      <th>{tr('Titel')}</th>
+                      {!compact && <th>{tr('Sprecher')}</th>}
+                      {!compact && <th>{tr('Bibelstelle')}</th>}
+                      <th>{tr('Veröffentlicht')}</th>
+                      {!compact && <th>{tr('Plan')}</th>}
+                      <th className="num">{tr('Dauer')}</th>
+                      {!compact && <th className="num">{tr('Grösse')}</th>}
+                      <th>{tr('Status')}</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -139,7 +140,7 @@ export function PodcastPage() {
                         {!compact && <td>{p.speaker}</td>}
                         {!compact && <td>{p.scripture}</td>}
                         <td className="nowrap">{fmtDate(p.publishedAt ?? p.createdAt, false)}</td>
-                        {!compact && <td>{p.planTitle ?? <span className="muted">{p.imported ? 'Importiert' : '–'}</span>}</td>}
+                        {!compact && <td>{p.planTitle ?? <span className="muted">{p.imported ? tr('Importiert') : '–'}</span>}</td>}
                         <td className="num">{fmtDuration(durationOf(p))}</td>
                         {!compact && <td className="num nowrap">{fmtBytes(p.fileSize)}</td>}
                         <td>
@@ -150,7 +151,7 @@ export function PodcastPage() {
                     ))}
                   </tbody>
                 </table>
-                {!list.length && <p className="muted">Nichts gefunden.</p>}
+                {!list.length && <p className="muted">{tr('Nichts gefunden.')}</p>}
               </div>
             </>
           )}
@@ -164,7 +165,7 @@ export function PodcastPage() {
             onClose={() => setOpenId(null)}
             onSaved={() => {
               setOpenId(null);
-              setMessage({ kind: 'success', text: 'Podcast wurde gespeichert.' });
+              setMessage({ kind: 'success', text: tr('Podcast wurde gespeichert.') });
               void reload();
             }}
           />
@@ -175,7 +176,7 @@ export function PodcastPage() {
   );
 }
 
-function CopyButton({ text, label = 'Kopieren', size = 'small', title }: { text: string; label?: string; size?: 'small' | undefined; title?: string }) {
+function CopyButton({ text, label = tr('Kopieren'), size = 'small', title }: { text: string; label?: string; size?: 'small' | undefined; title?: string }) {
   const [copied, setCopied] = useState(false);
   return (
     <Button
@@ -188,7 +189,7 @@ function CopyButton({ text, label = 'Kopieren', size = 'small', title }: { text:
         setTimeout(() => setCopied(false), 2000);
       }}
     >
-      {copied ? 'Kopiert' : label}
+      {copied ? tr('Kopiert') : label}
     </Button>
   );
 }
@@ -233,18 +234,18 @@ function PodcastPanel({ podcast, onRetry, onDelete, onClose, onSaved }: { podcas
             <ConfirmButton
               icon={Trash2}
               style={{ marginRight: 'auto' }}
-              question={podcast.imported ? `Importierte Episode „${podcast.title}“ entfernen? Die Audiodatei beim bisherigen Anbieter bleibt bestehen.` : `Podcast „${podcast.title}“ inkl. Audiodatei löschen?`}
+              question={podcast.imported ? tr('Importierte Episode „{title}“ entfernen? Die Audiodatei beim bisherigen Anbieter bleibt bestehen.', { title: podcast.title }) : tr('Podcast „{title}“ inkl. Audiodatei löschen?', { title: podcast.title })}
               onConfirm={onDelete}
             />
           )}
           {podcast.status === 'failed' && can('podcast', 'create') && (
             <Button icon={RotateCcw} onClick={onRetry}>
-              Neu versuchen
+              {tr('Neu versuchen')}
             </Button>
           )}
           {editable && (
             <Button variant="primary" busy={save.busy} disabled={save.busy || !dirty} onClick={submit}>
-              Speichern
+              {tr('Speichern')}
             </Button>
           )}
         </>
@@ -257,32 +258,32 @@ function PodcastPanel({ podcast, onRetry, onDelete, onClose, onSaved }: { podcas
         </Alert>
       )}
       <Alert>{save.error}</Alert>
-      <Field label="Plan">
-        <PlanLink tool="podcast" ownId={podcast.id} value={plan} onChange={setPlan} locked={podcast.planLocked ? 'vom Livestream' : editable ? undefined : 'nur ansehen'} />
+      <Field label={tr('Plan')}>
+        <PlanLink tool="podcast" ownId={podcast.id} value={plan} onChange={setPlan} locked={podcast.planLocked ? tr('vom Livestream') : editable ? undefined : tr('nur ansehen')} />
       </Field>
-      <Field label="Titel">
+      <Field label={tr('Titel')}>
         <input type="text" value={form.title} readOnly={!editable} onChange={set('title')} />
       </Field>
       <div className="grid grid-2">
-        <Field label="Sprecher">
+        <Field label={tr('Sprecher')}>
           <input type="text" value={form.speaker} readOnly={!editable} onChange={set('speaker')} />
         </Field>
-        <Field label="Bibelstelle">
+        <Field label={tr('Bibelstelle')}>
           <input type="text" value={form.scripture} readOnly={!editable} onChange={set('scripture')} />
         </Field>
       </div>
-      <Field label="Beschreibung">
+      <Field label={tr('Beschreibung')}>
         <textarea className="prose" rows={6} value={form.description} readOnly={!editable} onChange={set('description')} />
       </Field>
-      <Field label="Bild-URL">
+      <Field label={tr('Bild-URL')}>
         <input type="text" value={form.imageUrl} readOnly={!editable} onChange={set('imageUrl')} />
       </Field>
       {podcast.status === 'published' && (
-        <Field label="Veröffentlicht am" hint="Bestimmt die Reihenfolge im Feed">
+        <Field label={tr('Veröffentlicht am')} hint={tr('Bestimmt die Reihenfolge im Feed')}>
           <input type="datetime-local" value={form.publishedAt} readOnly={!editable} onChange={set('publishedAt')} />
         </Field>
       )}
-      <small>Hinweis: Änderungen wirken sich auf den Feed aus. Die ID3-Tags in der bereits hochgeladenen MP3-Datei bleiben unverändert.</small>
+      <small>{tr('Hinweis: Änderungen wirken sich auf den Feed aus. Die ID3-Tags in der bereits hochgeladenen MP3-Datei bleiben unverändert.')}</small>
     </Panel>
   );
 }
@@ -307,7 +308,7 @@ function EmbedModal({ onClose }: { onClose: () => void }) {
     return q ? `${base}?${q}` : base;
   };
   const src = url(accent);
-  const code = `<iframe src="${src}" title="Predigten" width="100%" height="200" style="max-width:560px;border:0" loading="lazy"></iframe>`;
+  const code = `<iframe src="${src}" title="${tr('Predigten')}" width="100%" height="200" style="max-width:560px;border:0" loading="lazy"></iframe>`;
 
   const pick = (color: string | null) => {
     setAccent(color);
@@ -315,30 +316,29 @@ function EmbedModal({ onClose }: { onClose: () => void }) {
   };
 
   return (
-    <Modal title="Podcast einbetten" wide onClose={onClose}>
+    <Modal title={tr('Podcast einbetten')} wide onClose={onClose}>
       <p className="muted">
-        Zeigt die neueste Predigt mit Player und Video-Link auf eurer Webseite. Mit den Pfeilen lässt sich durch ältere Predigten blättern. Den Code einfach in
-        die Webseite einfügen.
+        {tr('Zeigt die neueste Predigt mit Player und Video-Link auf eurer Webseite. Mit den Pfeilen lässt sich durch ältere Predigten blättern. Den Code einfach in die Webseite einfügen.')}
       </p>
       <div className="grid grid-2">
-        <Field label="Darstellung">
+        <Field label={tr('Darstellung')}>
           <Tabs
             tabs={[
-              { key: 'auto', label: 'Automatisch' },
-              { key: 'light', label: 'Hell' },
-              { key: 'dark', label: 'Dunkel' },
+              { key: 'auto', label: tr('Automatisch') },
+              { key: 'light', label: tr('Hell') },
+              { key: 'dark', label: tr('Dunkel') },
             ]}
             value={theme}
             onChange={setTheme}
           />
         </Field>
-        <Field label="Akzentfarbe" hint="Für Play-Knopf, Fortschritt, Monat und Symbole">
+        <Field label={tr('Akzentfarbe')} hint={tr('Für Play-Knopf, Fortschritt, Monat und Symbole')}>
           <div className="row" style={{ flexWrap: 'nowrap' }}>
             <input
               type="color"
               value={accent ?? DEFAULT_ACCENT}
               onChange={(e) => pick(e.target.value)}
-              aria-label="Akzentfarbe wählen"
+              aria-label={tr('Akzentfarbe wählen')}
               style={{ width: 44, height: 36, padding: 2, flex: 'none', cursor: 'pointer' }}
             />
             <input
@@ -356,7 +356,7 @@ function EmbedModal({ onClose }: { onClose: () => void }) {
             />
             {accent && (
               <Button size="small" variant="ghost" onClick={() => pick(null)}>
-                Standard
+                {tr('Standard')}
               </Button>
             )}
           </div>
@@ -367,9 +367,9 @@ function EmbedModal({ onClose }: { onClose: () => void }) {
         <CopyButton text={code} />
       </div>
       <div className="label" style={{ marginTop: 8 }}>
-        Vorschau
+        {tr('Vorschau')}
       </div>
-      <iframe key={url(previewAccent)} src={url(previewAccent)} title="Vorschau" width="100%" height="200" style={{ maxWidth: 560, border: 0 }} />
+      <iframe key={url(previewAccent)} src={url(previewAccent)} title={tr('Vorschau')} width="100%" height="200" style={{ maxWidth: 560, border: 0 }} />
     </Modal>
   );
 }

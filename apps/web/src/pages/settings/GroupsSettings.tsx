@@ -1,3 +1,4 @@
+import { tr } from '../../lib/i18n';
 import { Pencil, Plus, Trash2, UsersRound } from 'lucide-react';
 import { useState } from 'react';
 import { Alert, Button, Card, Checkbox, ConfirmButton, Empty, Field, Spinner } from '../../components/ui';
@@ -21,29 +22,29 @@ export function GroupsSettings() {
     me.tools
       .filter((t) => p[t.key]?.length)
       .map((t) => `${t.label} (${p[t.key]!.length})`)
-      .join(', ') || 'keine Rechte';
+      .join(', ') || tr('keine Rechte');
 
   return (
     <Card
-      title="Gruppen"
+      title={tr('Gruppen')}
       actions={
         <Button variant="primary" icon={Plus} onClick={() => open('new')}>
-          Neue Gruppe
+          {tr('Neue Gruppe')}
         </Button>
       }
     >
-      <p className="muted">Gruppen bündeln Rechte, z.B. „Technik-Team“ oder „Empfang“. Mitglieder erhalten alle Rechte ihrer Gruppen.</p>
+      <p className="muted">{tr('Gruppen bündeln Rechte, z.B. „Technik-Team“ oder „Empfang“. Mitglieder erhalten alle Rechte ihrer Gruppen.')}</p>
       {loading && !groups ? (
         <Spinner />
       ) : !groups?.length ? (
-        <Empty icon={UsersRound} title="Noch keine Gruppen" />
+        <Empty icon={UsersRound} title={tr('Noch keine Gruppen')} />
       ) : (
         <table>
           <thead>
             <tr>
-              <th>Name</th>
-              <th>Rechte</th>
-              <th>Mitglieder</th>
+              <th>{tr('Name')}</th>
+              <th>{tr('Rechte')}</th>
+              <th>{tr('Mitglieder')}</th>
               <th></th>
             </tr>
           </thead>
@@ -66,13 +67,13 @@ export function GroupsSettings() {
                 <td onClick={(e) => e.stopPropagation()}>
                   <div className="actions">
                     <Button size="small" className="wide-only" icon={Pencil} onClick={() => open(g)}>
-                      Bearbeiten
+                      {tr('Bearbeiten')}
                     </Button>
                     <ConfirmButton
                       icon={Trash2}
-                      title="Löschen"
-                      aria-label="Löschen"
-                      question={`Gruppe „${g.name}“ löschen?`}
+                      title={tr('Löschen')}
+                      aria-label={tr('Löschen')}
+                      question={tr('Gruppe „{name}“ löschen?', { name: g.name })}
                       onConfirm={async () => {
                         await api.del(`/api/groups/${g.id}`);
                         void reload();
@@ -123,23 +124,23 @@ function GroupPanel({ group, users, onClose, onSaved }: { group: GroupRow | null
   return (
     <Panel
       dirty={dirty && !save.busy}
-      title={group ? `Gruppe: ${group.name}` : 'Neue Gruppe'}
+      title={group ? tr('Gruppe: {name}', { name: group.name }) : tr('Neue Gruppe')}
       onClose={onClose}
       wide
       footer={
         <Button variant="primary" busy={save.busy} onClick={submit} disabled={!name.trim()}>
-          Speichern
+          {tr('Speichern')}
         </Button>
       }
     >
       <Alert>{save.error}</Alert>
-      <Field label="Name">
+      <Field label={tr('Name')}>
         <input type="text" value={name} onChange={(e) => setName(e.target.value)} />
       </Field>
-      <Field label="Rechte">
+      <Field label={tr('Rechte')}>
         <PermissionMatrix value={perms} onChange={setPerms} />
       </Field>
-      <Field label="Mitglieder" hint="Administratoren haben ohnehin alle Rechte und werden hier nicht angezeigt.">
+      <Field label={tr('Mitglieder')} hint={tr('Administratoren haben ohnehin alle Rechte und werden hier nicht angezeigt.')}>
         <div className="grid grid-3" style={{ gap: 6 }}>
           {users.map((u) => (
             <Checkbox key={u.id} checked={memberIds.includes(u.id)} onChange={(on) => setMemberIds(on ? [...memberIds, u.id] : memberIds.filter((id) => id !== u.id))} label={u.name} />

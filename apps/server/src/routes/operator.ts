@@ -1,5 +1,7 @@
+import { isLanguage, msg, tr, type Language } from '../lib/i18n.js';
+import { storedText } from '../services/storedTexts.js';
 import type { Prisma, Tenant } from '@prisma/client';
-import { Router } from 'express';
+import { Router, type Request } from 'express';
 import { z } from 'zod';
 import { config } from '../config.js';
 import { prisma } from '../db.js';
@@ -43,7 +45,7 @@ operatorRouter.use(BASE, (_req, res, next) => {
 // ----- Anmeldung -----
 
 const FIFTEEN_MIN = 15 * 60_000;
-const tooMany = 'Zu viele Versuche. Bitte in einer Viertelstunde erneut versuchen.';
+const tooMany = msg('Zu viele Versuche. Bitte in einer Viertelstunde erneut versuchen.');
 /** Pro Adresse, unabhängig von der IP: schützt das Postfach des Betreibers */
 const mailLimit = createLimiter({ max: 5, windowMs: FIFTEEN_MIN });
 
@@ -63,10 +65,12 @@ async function sendLoginLink(email: string) {
   try {
     const link = await createOperatorLink(email);
     const mail = layoutMail({
-      subject: 'Anmeldung als Betreiber von kahal.tools',
-      heading: 'Anmeldung als Betreiber',
-      body: `Mit diesem Link meldest du dich in der Verwaltung von kahal.tools an. Er gilt ${LINK_MINUTES} Minuten und nur einmal.\n\nHast du ihn nicht angefordert? Dann ignoriere diese E-Mail.`,
-      button: 'Anmelden',
+      subject: tr('Anmeldung als Betreiber von kahal.tools'),
+      heading: tr('Anmeldung als Betreiber'),
+      body: tr(`Mit diesem Link meldest du dich in der Verwaltung von kahal.tools an. Er gilt {LINK_MINUTES} Minuten und nur einmal.
+
+Hast du ihn nicht angefordert? Dann ignoriere diese E-Mail.`, { LINK_MINUTES }),
+      button: tr('Anmelden'),
       link,
     });
     await sendMail({ to: email, ...mail });
@@ -78,7 +82,7 @@ async function sendLoginLink(email: string) {
 operatorRouter.post(`${BASE}/login`, rateLimit({ max: 20, windowMs: FIFTEEN_MIN, message: tooMany }), async (req, res) => {
   const { token } = z.object({ token: z.string().min(1).max(200) }).parse(req.body);
   const email = await redeemOperatorToken(token);
-  if (!email) throw new HttpError(400, 'Der Link ist abgelaufen oder wurde schon benutzt. Bitte einen neuen anfordern.');
+  if (!email) throw new HttpError(400, tr('Der Link ist abgelaufen oder wurde schon benutzt. Bitte einen neuen anfordern.'));
   await setOperatorSession(res, email);
   console.log('[operator] Anmeldung');
   res.json({ email });
@@ -116,11 +120,11 @@ const userSelect = { id: true, tenantId: true, name: true, email: true, isAdmin:
 
 async function findTenant(id: unknown) {
   const tenant = await prisma.tenant.findUnique({ where: { id: String(id) } });
-  if (!tenant) throw notFound('Gemeinde');
+  if (!tenant) throw notFound(tr('Gemeinde'));
   return tenant;
 }
 
-const purging = () => new HttpError(409, 'Die Gemeinde wird gerade endgültig gelöscht');
+const purging = () => new HttpError(409, tr('Die Gemeinde wird gerade endgültig gelöscht'));
 
 operatorRouter.get(`${BASE}/tenants`, async (_req, res) => {
   const tenants = await prisma.tenant.findMany({ include: { _count: { select: { users: true } } }, orderBy: { name: 'asc' } });
@@ -139,13 +143,13 @@ operatorRouter.get(`${BASE}/tenants/:id`, async (req, res) => {
     ...presentTenant(tenant),
     users,
     counts: [
-      { label: 'Livestreams', value: c.livestreams },
-      { label: 'Podcasts', value: c.podcasts },
-      { label: 'Besuchererfassungen', value: c.visitorCounts },
-      { label: 'Artikel', value: c.articles },
-      { label: 'Defektmeldungen', value: c.defectReports },
-      { label: 'Wiki-Seiten', value: c.wikiPages },
-      { label: 'Passwörter', value: c.passwords },
+      { label: tr('Livestreams'), value: c.livestreams },
+      { label: tr('Podcasts'), value: c.podcasts },
+      { label: tr('Besuchererfassungen'), value: c.visitorCounts },
+      { label: tr('Artikel'), value: c.articles },
+      { label: tr('Defektmeldungen'), value: c.defectReports },
+      { label: tr('Wiki-Seiten'), value: c.wikiPages },
+      { label: tr('Passwörter'), value: c.passwords },
     ],
     streaming: integrations.some((i) => i.kind === 'streaming'),
     podcastHost: integrations.some((i) => i.kind === 'podcastHost'),
@@ -168,15 +172,15 @@ operatorRouter.post(`${BASE}/tenants/:id/unsuspend`, async (req, res) => {
 operatorRouter.post(`${BASE}/tenants/:id/delete`, async (req, res) => {
   const { name } = z.object({ name: z.string() }).parse(req.body);
   const tenant = await findTenant(req.params.id);
-  if (name.trim() !== tenant.name.trim()) throw new HttpError(400, 'Der eingegebene Name stimmt nicht überein');
-  const result = await deleteTenant(tenant.id, 'Der Betreiber von kahal.tools');
-  if (!result) throw new HttpError(409, 'Die Gemeinde ist bereits gelöscht');
+  if (name.trim() !== tenant.name.trim()) throw new HttpError(400, tr('Der eingegebene Name stimmt nicht überein'));
+  const result = await deleteTenant(tenant.id, tr('Der Betreiber von kahal.tools'));
+  if (!result) throw new HttpError(409, tr('Die Gemeinde ist bereits gelöscht'));
   res.json({ purgeAt: result.purgeAt, mailsSent: result.mail.sent, mailError: result.mail.error });
 });
 
 operatorRouter.post(`${BASE}/tenants/:id/restore`, async (req, res) => {
   const tenant = await findTenant(req.params.id);
-  if (!(await restoreTenant(tenant.id))) throw new HttpError(409, 'Die Frist zum Wiederherstellen ist abgelaufen');
+  if (!(await restoreTenant(tenant.id))) throw new HttpError(409, tr('Die Frist zum Wiederherstellen ist abgelaufen'));
   res.json({ ok: true });
 });
 
@@ -197,7 +201,7 @@ operatorRouter.get(`${BASE}/users`, async (req, res) => {
 
 async function findUser(id: unknown) {
   const user = await prisma.user.findUnique({ where: { id: String(id) }, select: { id: true, tenantId: true, isAdmin: true } });
-  if (!user) throw notFound('Benutzer');
+  if (!user) throw notFound(tr('Benutzer'));
   return user;
 }
 
@@ -227,8 +231,12 @@ operatorRouter.put(`${BASE}/lifecycle`, async (req, res) => {
 
 // ----- Libraries -----
 
+/** Die Ergebnisse der Prüfung sind auf Deutsch gespeichert */
+const translateFindings = <T extends Awaited<ReturnType<typeof libraryState>>>(state: T): T =>
+  state && { ...state, findings: state.findings?.map((f) => ({ ...f, name: storedText(f.name), title: storedText(f.title) })) };
+
 operatorRouter.get(`${BASE}/libraries`, async (_req, res) => {
-  res.json(await libraryState());
+  res.json(translateFindings(await libraryState()));
 });
 
 // ----- Worker-Server: Status, von Hand starten und stoppen (nur hier, nicht für Gemeinden) -----
@@ -238,7 +246,7 @@ operatorRouter.get(`${BASE}/worker-server`, async (_req, res) => {
 });
 
 const requireWorkerServer = () => {
-  if (!workerServerEnabled()) throw new HttpError(400, 'Kein Worker-Server eingerichtet (OPENSTACK_* und WORKER_SERVER_ID in der .env)');
+  if (!workerServerEnabled()) throw new HttpError(400, tr('Kein Worker-Server eingerichtet (OPENSTACK_* und WORKER_SERVER_ID in der .env)'));
 };
 
 operatorRouter.post(`${BASE}/worker-server/start`, async (_req, res) => {
@@ -255,39 +263,42 @@ operatorRouter.post(`${BASE}/worker-server/stop`, async (_req, res) => {
 });
 
 operatorRouter.post(`${BASE}/libraries/check`, async (_req, res) => {
-  res.json(await checkLibraries());
+  res.json(translateFindings(await checkLibraries()));
 });
 
 // ----- E-Mail-Vorlagen -----
 
 function mailKey(value: unknown): MailKey {
   const key = String(value);
-  if (!isMailKey(key)) throw notFound('Vorlage');
+  if (!isMailKey(key)) throw notFound(tr('Vorlage'));
   return key;
 }
 
-operatorRouter.get(`${BASE}/mails`, async (_req, res) => {
-  res.json(await listMailTemplates());
+/** Sprache der bearbeiteten Vorlage (nicht der Oberfläche) */
+const mailLanguage = (req: Request): Language => (isLanguage(req.query.language) ? req.query.language : 'de');
+
+operatorRouter.get(`${BASE}/mails`, async (req, res) => {
+  res.json(await listMailTemplates(mailLanguage(req)));
 });
 
 operatorRouter.put(`${BASE}/mails/:key`, async (req, res) => {
-  await saveMailTemplate(mailKey(req.params.key), req.body);
+  await saveMailTemplate(mailKey(req.params.key), req.body, mailLanguage(req));
   res.json({ ok: true });
 });
 
 operatorRouter.delete(`${BASE}/mails/:key`, async (req, res) => {
-  await resetMailTemplate(mailKey(req.params.key));
+  await resetMailTemplate(mailKey(req.params.key), mailLanguage(req));
   res.json({ ok: true });
 });
 
 operatorRouter.post(`${BASE}/mails/:key/preview`, (req, res) => {
-  res.json(previewMail(mailKey(req.params.key), req.body));
+  res.json(previewMail(mailKey(req.params.key), req.body, mailLanguage(req)));
 });
 
 /** Die Vorschau an sich selbst schicken (nur an die eigene Adresse) */
 operatorRouter.post(`${BASE}/mails/:key/test`, async (req, res) => {
-  const mail = previewMail(mailKey(req.params.key), req.body);
-  if (mailLimit(`test:${req.operatorEmail}`)) throw new HttpError(429, tooMany);
-  await sendMail({ to: req.operatorEmail!, ...mail, subject: `[Test] ${mail.subject}` });
+  const mail = previewMail(mailKey(req.params.key), req.body, mailLanguage(req));
+  if (mailLimit(`test:${req.operatorEmail}`)) throw new HttpError(429, tr(tooMany));
+  await sendMail({ to: req.operatorEmail!, ...mail, subject: tr('[Test] {subject}', { subject: mail.subject }) });
   res.json({ ok: true, to: req.operatorEmail });
 });

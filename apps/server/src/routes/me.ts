@@ -1,3 +1,4 @@
+import { msg, tr } from '../lib/i18n.js';
 import { Router } from 'express';
 import { HttpError } from '../lib/http.js';
 import { findPlanningProvider } from '../providers/planning/index.js';
@@ -8,7 +9,7 @@ export const meRouter = Router();
 
 meRouter.get('/api/me', (req, res) => {
   const user = req.user;
-  if (!user) throw new HttpError(401, 'Nicht angemeldet', 'unauthenticated');
+  if (!user) throw new HttpError(401, tr('Nicht angemeldet'), 'unauthenticated');
   const provider = findPlanningProvider(user.tenant.planningProvider);
   const live = isLive(user.tenant);
   res.json({
@@ -20,7 +21,7 @@ meRouter.get('/api/me', (req, res) => {
       provider: user.tenant.planningProvider,
       providerLabel: provider?.label ?? user.tenant.planningProvider,
       /** Wie die Quellen der Pläne dort heissen ("Service Types", "Kalender") */
-      sourceLabel: provider?.sourceLabel ?? 'Quellen',
+      sourceLabel: tr(provider?.sourceLabel ?? msg('Quellen')),
       timeZone: user.tenant.timeZone,
       /** Gesetzt, wenn die Gemeinde gelöscht oder gesperrt ist: Dann sieht man nur noch das */
       blocked: live
@@ -36,7 +37,7 @@ meRouter.get('/api/me', (req, res) => {
           },
     },
     permissions: user.status === 'active' && live ? req.perms : {},
-    tools: TOOLS,
-    actions: ACTIONS,
+    tools: TOOLS.map((t) => ({ ...t, label: tr(t.label) })),
+    actions: ACTIONS.map((a) => ({ ...a, label: tr(a.label) })),
   });
 });

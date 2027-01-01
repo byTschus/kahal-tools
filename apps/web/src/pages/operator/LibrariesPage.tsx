@@ -1,3 +1,4 @@
+import { rich, tr } from '../../lib/i18n';
 import { RefreshCw } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { Alert, Button, Card, PageHeader, Spinner } from '../../components/ui';
@@ -18,46 +19,45 @@ export function LibrariesPage() {
   const workerFindings = (data?.findings.length ?? 0) - findings.length;
   return (
     <>
-      <PageHeader title="Libraries" description={data?.checkedAt ? `Was auf diesem Server installiert ist. Zuletzt geprüft: ${fmtDate(data.checkedAt)}` : 'Was auf diesem Server installiert ist.'}>
+      <PageHeader title={tr('Libraries')} description={data?.checkedAt ? tr('Was auf diesem Server installiert ist. Zuletzt geprüft: {checkedAt}', { checkedAt: fmtDate(data.checkedAt) }) : tr('Was auf diesem Server installiert ist.')}>
         <Button icon={RefreshCw} busy={action.busy} onClick={check}>
-          Jetzt prüfen
+          {tr('Jetzt prüfen')}
         </Button>
       </PageHeader>
       <Alert>{action.error}</Alert>
       {!data ? (
-        <Alert kind="info">Es wurde noch nicht geprüft. Der Zeitplan prüft einmal täglich, mit „Jetzt prüfen“ geht es sofort.</Alert>
+        <Alert kind="info">{tr('Es wurde noch nicht geprüft. Der Zeitplan prüft einmal täglich, mit „Jetzt prüfen“ geht es sofort.')}</Alert>
       ) : (
         <>
           {data.error && (
             <Alert kind="warning">
-              Die Prüfung vom {fmtDate(data.triedAt)} ist fehlgeschlagen: {data.error}.{' '}
-              {data.checkedAt ? 'Angezeigt wird das letzte Ergebnis, neue Sicherheitslücken können fehlen.' : 'Ob es Sicherheitslücken gibt, ist nicht bekannt.'}
+              {tr('Die Prüfung vom {triedAt} ist fehlgeschlagen: {error}. {text}', { triedAt: fmtDate(data.triedAt), error: data.error, text: data.checkedAt ? tr('Angezeigt wird das letzte Ergebnis, neue Sicherheitslücken können fehlen.') : tr('Ob es Sicherheitslücken gibt, ist nicht bekannt.') })}
             </Alert>
           )}
           {workerFindings > 0 && (
             <Alert kind="warning">
-              Beim Podcast-Worker gibt es {workerFindings === 1 ? 'eine Meldung' : `${workerFindings} Meldungen`}: siehe <Link to="/operator/worker">Worker-Server</Link>.
+              {rich('Beim Podcast-Worker gibt es {text}: siehe {link}.', { text: workerFindings === 1 ? tr('eine Meldung') : `${workerFindings} Meldungen`, link: <Link to="/operator/worker">{tr('Worker-Server')}</Link> })}
             </Alert>
           )}
           {data.checkedAt && (
-            <Card title="Sicherheitslücken">
+            <Card title={tr('Sicherheitslücken')}>
               {!findings.length ? (
                 <p className="muted" style={{ margin: 0 }}>
-                  Keine bekannten Sicherheitslücken in den installierten Versionen.
+                  {tr('Keine bekannten Sicherheitslücken in den installierten Versionen.')}
                 </p>
               ) : (
                 <>
                   <p className="muted" style={{ marginTop: 0 }}>
-                    Gemeldet wird jede bekannte Lücke in einer installierten Version. Ob kahal.tools den betroffenen Teil überhaupt benutzt, zeigt erst die verlinkte Meldung.
+                    {tr('Gemeldet wird jede bekannte Lücke in einer installierten Version. Ob kahal.tools den betroffenen Teil überhaupt benutzt, zeigt erst die verlinkte Meldung.')}
                   </p>
                   <FindingsTable findings={findings} />
                 </>
               )}
             </Card>
           )}
-          <Card title="Verwendete Libraries">
+          <Card title={tr('Verwendete Libraries')}>
             <p className="muted" style={{ marginTop: 0 }}>
-              Aktualisiert wird im Code, mit Tests und einem neuen Deploy. Der Podcast-Worker steht unter <Link to="/operator/worker">Worker-Server</Link>.
+              {rich('Aktualisiert wird im Code, mit Tests und einem neuen Deploy. Der Podcast-Worker steht unter {link}.', { link: <Link to="/operator/worker">{tr('Worker-Server')}</Link> })}
             </p>
             <PackagesTable
               rows={data.packages}
@@ -66,18 +66,18 @@ export function LibrariesPage() {
                   <tr>
                     <td>
                       <span className="cell-title">Node.js</span>
-                      <div className="cell-sub">Wird beim Hosting eingestellt</div>
+                      <div className="cell-sub">{tr('Wird beim Hosting eingestellt')}</div>
                     </td>
                     <td>{node.installed.replace(/^v/, '')}</td>
                     <td>
                       {node.latest?.replace(/^v/, '') ?? '–'}
-                      {node.lts && node.lts !== node.latest && <div className="cell-sub">neuste LTS: {node.lts.replace(/^v/, '')}</div>}
+                      {node.lts && node.lts !== node.latest && <div className="cell-sub">{tr('neuste LTS: {value}', { value: node.lts.replace(/^v/, '') })}</div>}
                     </td>
                     <td>
                       <VersionBadge installed={node.installed} latest={node.latest} />
                     </td>
                     <td>
-                      <small>Server</small>
+                      <small>{tr('Server')}</small>
                     </td>
                   </tr>
                 )

@@ -1,3 +1,4 @@
+import { tr } from '../lib/i18n';
 import { BookOpen, ChevronRight, Download, FileText, Globe, History, Lock, MoreHorizontal, MoveRight, Package, Pencil, Plus, Search, Settings2, Trash2 } from 'lucide-react';
 import { Collapse } from '../components/Collapse';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
@@ -48,21 +49,21 @@ export function WikiPage() {
 
   return (
     <>
-      <PageHeader title="Wiki" description="Anleitungen und Wissen der Gemeinde.">
-        {manage && data.spaces.length > 0 && <Button onClick={() => setDialog({ kind: 'space', space: null })}>Neuer Bereich</Button>}
+      <PageHeader title={tr('Wiki')} description={tr('Anleitungen und Wissen der Gemeinde.')}>
+        {manage && data.spaces.length > 0 && <Button onClick={() => setDialog({ kind: 'space', space: null })}>{tr('Neuer Bereich')}</Button>}
         {can('wiki', 'create') && data.spaces.length > 0 && (
           <Button variant="primary" icon={Plus} onClick={() => newPage(current?.spaceId ?? data.spaces[0]!.id, current?.parentId ?? null)}>
-            Neue Seite
+            {tr('Neue Seite')}
           </Button>
         )}
       </PageHeader>
       {!data.spaces.length ? (
         <Card>
-          <Empty icon={BookOpen} title="Noch kein Bereich">
-            <p>{manage ? 'Seiten liegen in Bereichen, z.B. „Technik“. Ein Bereich kann für alle offen oder nur für bestimmte Gruppen sichtbar sein.' : 'Es gibt noch keinen Bereich, den du sehen darfst.'}</p>
+          <Empty icon={BookOpen} title={tr('Noch kein Bereich')}>
+            <p>{manage ? tr('Seiten liegen in Bereichen, z.B. „Technik“. Ein Bereich kann für alle offen oder nur für bestimmte Gruppen sichtbar sein.') : tr('Es gibt noch keinen Bereich, den du sehen darfst.')}</p>
             {manage && (
               <Button variant="primary" icon={Plus} onClick={() => setDialog({ kind: 'space', space: null })}>
-                Ersten Bereich anlegen
+                {tr('Ersten Bereich anlegen')}
               </Button>
             )}
           </Empty>
@@ -120,7 +121,7 @@ export function WikiPage() {
 function Start({ data, onOpen }: { data: WikiOverview; onOpen: (id: string) => void }) {
   const recent = [...data.pages].sort((a, b) => b.editedAt.localeCompare(a.editedAt)).slice(0, 10);
   return (
-    <Card title="Zuletzt geändert">
+    <Card title={tr('Zuletzt geändert')}>
       {recent.length ? (
         <div className="stack" style={{ gap: 4 }}>
           {recent.map((p) => (
@@ -137,7 +138,7 @@ function Start({ data, onOpen }: { data: WikiOverview; onOpen: (id: string) => v
           ))}
         </div>
       ) : (
-        <p className="muted">Noch keine Seiten. Mit „Neue Seite“ die erste Anleitung schreiben.</p>
+        <p className="muted">{tr('Noch keine Seiten. Mit „Neue Seite“ die erste Anleitung schreiben.')}</p>
       )}
     </Card>
   );
@@ -185,7 +186,7 @@ function Sidebar({
         <li key={p.id}>
           <div className={`tree-row ${p.id === currentId ? 'active' : ''}`} style={{ paddingLeft: 6 + depth * 14 }}>
             {hasChildren ? (
-              <button type="button" className="tree-toggle" aria-label={`Unterseiten von ${p.title}`} aria-expanded={open} onClick={() => setExpanded(toggle(expanded, p.id))}>
+              <button type="button" className="tree-toggle" aria-label={tr('Unterseiten von {title}', { title: p.title })} aria-expanded={open} onClick={() => setExpanded(toggle(expanded, p.id))}>
                 <ChevronRight size={14} className={`chevron ${open ? 'open' : ''}`} />
               </button>
             ) : (
@@ -193,7 +194,7 @@ function Sidebar({
             )}
             <button type="button" className="tree-link" aria-current={p.id === currentId ? 'page' : undefined} onClick={() => onOpen(p.id)}>
               {p.title}
-              {p.shared && <Globe size={12} className="shared-mark" aria-label="Öffentlich geteilt" />}
+              {p.shared && <Globe size={12} className="shared-mark" aria-label={tr('Öffentlich geteilt')} />}
             </button>
           </div>
           {hasChildren && (
@@ -206,22 +207,22 @@ function Sidebar({
     });
 
   return (
-    <nav className="wiki-tree" aria-label="Wiki-Seiten">
+    <nav className="wiki-tree" aria-label={tr('Wiki-Seiten')}>
       <div className="search-field">
         <Search size={16} />
-        <input type="search" placeholder="Wiki durchsuchen" aria-label="Wiki durchsuchen" value={query} onChange={(e) => setQuery(e.target.value)} />
+        <input type="search" placeholder={tr('Wiki durchsuchen')} aria-label={tr('Wiki durchsuchen')} value={query} onChange={(e) => setQuery(e.target.value)} />
       </div>
       {query.trim() ? (
         <div className="stack" style={{ gap: 4 }}>
           <Alert>{error?.message}</Alert>
-          {!hits && !error && <Spinner label="Wird gesucht …" />}
+          {!hits && !error && <Spinner label={tr('Wird gesucht …')} />}
           {hits?.map((h) => (
             <button key={h.id} type="button" className="search-hit" onClick={() => onOpen(h.id)}>
               <b>{h.title}</b>
               <small className="muted">{h.snippet || data.spaces.find((s) => s.id === h.spaceId)?.name}</small>
             </button>
           ))}
-          {hits && !hits.length && <p className="muted">Nichts gefunden.</p>}
+          {hits && !hits.length && <p className="muted">{tr('Nichts gefunden.')}</p>}
         </div>
       ) : (
         data.spaces.map((s) => {
@@ -232,13 +233,13 @@ function Sidebar({
                 <button type="button" aria-expanded={open} onClick={() => setClosed(toggle(closed, s.id))}>
                   <ChevronRight size={15} className={`chevron ${open ? 'open' : ''}`} />
                   {s.name}
-                  {s.restricted && <Lock size={12} aria-label="Nur für bestimmte Gruppen" />}
+                  {s.restricted && <Lock size={12} aria-label={tr('Nur für bestimmte Gruppen')} />}
                 </button>
-                {onSpace && <Button size="small" variant="ghost" icon={Settings2} title="Bereich bearbeiten" aria-label={`Bereich ${s.name} bearbeiten`} onClick={() => onSpace(s)} />}
-                {onNewPage && <Button size="small" variant="ghost" icon={Plus} title="Neue Seite" aria-label={`Neue Seite in ${s.name}`} onClick={() => onNewPage(s.id, null)} />}
+                {onSpace && <Button size="small" variant="ghost" icon={Settings2} title={tr('Bereich bearbeiten')} aria-label={tr('Bereich {name} bearbeiten', { name: s.name })} onClick={() => onSpace(s)} />}
+                {onNewPage && <Button size="small" variant="ghost" icon={Plus} title={tr('Neue Seite')} aria-label={tr('Neue Seite in {name}', { name: s.name })} onClick={() => onNewPage(s.id, null)} />}
               </div>
               <Collapse open={open}>
-                <ul>{childrenOf(data.pages, s.id, null).length ? tree(s.id, null, 0) : <li className="muted tree-empty">Noch keine Seiten</li>}</ul>
+                <ul>{childrenOf(data.pages, s.id, null).length ? tree(s.id, null, 0) : <li className="muted tree-empty">{tr('Noch keine Seiten')}</li>}</ul>
               </Collapse>
             </section>
           );
@@ -296,7 +297,7 @@ function PageView({
   const [dialog, setDialog] = useState<'move' | 'history' | 'articles' | 'share' | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
 
-  if (error && !page) return <Alert>{error.status === 404 ? 'Diese Seite gibt es nicht, oder du darfst sie nicht sehen.' : error.message}</Alert>;
+  if (error && !page) return <Alert>{error.status === 404 ? tr('Diese Seite gibt es nicht, oder du darfst sie nicht sehen.') : error.message}</Alert>;
   if (!page) return <Spinner />;
   const refresh = () => {
     setDialog(null);
@@ -332,7 +333,7 @@ function PageView({
     URL.revokeObjectURL(url);
   };
   const remove = async () => {
-    if (!window.confirm(`Seite „${page.title}“ mit Verlauf und Anhängen löschen?${children.length ? ' Die Unterseiten bleiben und rücken eine Ebene nach oben.' : ''}`)) return;
+    if (!window.confirm(tr('Seite „{title}“ mit Verlauf und Anhängen löschen?{text}', { title: page.title, text: children.length ? ` ${tr('Die Unterseiten bleiben und rücken eine Ebene nach oben.')}` : '' }))) return;
     try {
       await api.del(`/api/wiki/pages/${id}`);
       drafts.save(id, null);
@@ -361,38 +362,38 @@ function PageView({
           <h1>
             {page.title}
             {page.shared && (
-              <button type="button" className="shared-badge" title={page.canShare ? 'Öffentlichen Link anzeigen' : `Öffentlich geteilt${page.sharedBy ? ` von ${page.sharedBy}` : ''}`} disabled={!page.canShare} onClick={() => setDialog('share')}>
-                <Globe size={13} /> Öffentlich
+              <button type="button" className="shared-badge" title={page.canShare ? tr('Öffentlichen Link anzeigen') : tr('Öffentlich geteilt{text}', { text: page.sharedBy ? ` ${tr('von {name}', { name: page.sharedBy })}` : '' })} disabled={!page.canShare} onClick={() => setDialog('share')}>
+                <Globe size={13} />{' '}{tr('Öffentlich')}
               </button>
             )}
           </h1>
           <div className="row" style={{ flexWrap: 'nowrap' }}>
             {editable && (
               <Button icon={Pencil} onClick={() => onEdit(true)}>
-                Bearbeiten
+                {tr('Bearbeiten')}
               </Button>
             )}
             <Menu>
-              {can('wiki', 'create') && <MenuItem icon={Plus} label="Neue Unterseite" onClick={() => onNewPage(page.spaceId, page.id)} />}
-              {editable && <MenuItem icon={MoveRight} label="Verschieben" onClick={() => setDialog('move')} />}
-              {editable && can('material', 'view') && <MenuItem icon={Package} label="Material verknüpfen" onClick={() => setDialog('articles')} />}
-              {page.canShare && <MenuItem icon={Globe} label={page.shared ? 'Öffentlicher Link' : 'Öffentlich teilen'} onClick={() => setDialog('share')} />}
-              <MenuItem icon={History} label="Verlauf" onClick={() => setDialog('history')} />
-              <MenuItem icon={Download} label="Als Markdown herunterladen" onClick={download} />
-              {can('wiki', 'delete') && <MenuItem icon={Trash2} label="Löschen" danger onClick={() => void remove()} />}
+              {can('wiki', 'create') && <MenuItem icon={Plus} label={tr('Neue Unterseite')} onClick={() => onNewPage(page.spaceId, page.id)} />}
+              {editable && <MenuItem icon={MoveRight} label={tr('Verschieben')} onClick={() => setDialog('move')} />}
+              {editable && can('material', 'view') && <MenuItem icon={Package} label={tr('Material verknüpfen')} onClick={() => setDialog('articles')} />}
+              {page.canShare && <MenuItem icon={Globe} label={page.shared ? tr('Öffentlicher Link') : tr('Öffentlich teilen')} onClick={() => setDialog('share')} />}
+              <MenuItem icon={History} label={tr('Verlauf')} onClick={() => setDialog('history')} />
+              <MenuItem icon={Download} label={tr('Als Markdown herunterladen')} onClick={download} />
+              {can('wiki', 'delete') && <MenuItem icon={Trash2} label={tr('Löschen')} danger onClick={() => void remove()} />}
             </Menu>
           </div>
         </div>
         <Alert>{actionError}</Alert>
         {drafts.load(id) && editable && (
           <Alert kind="warning">
-            Auf diesem Gerät liegt ein nicht gespeicherter Entwurf dieser Seite.{' '}
+            {tr('Auf diesem Gerät liegt ein nicht gespeicherter Entwurf dieser Seite.')}{' '}
             <button type="button" className="link-button accent-text" onClick={() => onEdit(true)}>
-              Weiterschreiben
+              {tr('Weiterschreiben')}
             </button>
           </Alert>
         )}
-        {page.content.trim() ? <WikiContent content={page.content} /> : <p className="muted">Diese Seite ist noch leer.</p>}
+        {page.content.trim() ? <WikiContent content={page.content} /> : <p className="muted">{tr('Diese Seite ist noch leer.')}</p>}
         {dialog === 'move' && <MoveModal data={data} page={page} onClose={() => setDialog(null)} onMoved={refresh} />}
         {dialog === 'history' && <HistoryModal page={page} canRestore={editable} onClose={() => setDialog(null)} onRestored={refresh} />}
         {dialog === 'articles' && <ArticlesModal page={page} onClose={() => setDialog(null)} onSaved={refresh} />}
@@ -411,13 +412,13 @@ function PageView({
         <Contents content={page.content} />
         {attachments.length > 0 && (
           <div className="wiki-side-block">
-            <h3>Anhänge</h3>
+            <h3>{tr('Anhänge')}</h3>
             <FileList files={attachments} />
           </div>
         )}
         {page.articles.length > 0 && (
           <div className="wiki-side-block">
-            <h3>Material</h3>
+            <h3>{tr('Material')}</h3>
             <div className="stack" style={{ gap: 6 }}>
               {page.articles.map((a) => (
                 <Link key={a.id} className="file-chip saved" to={`/material?article=${a.id}`}>
@@ -429,7 +430,7 @@ function PageView({
         )}
         {children.length > 0 && (
           <div className="wiki-side-block">
-            <h3>Unterseiten</h3>
+            <h3>{tr('Unterseiten')}</h3>
             <div className="stack" style={{ gap: 6 }}>
               {children.map((c) => (
                 <button key={c.id} type="button" className="file-chip saved child-chip" onClick={() => onOpen(c.id)}>
@@ -440,7 +441,7 @@ function PageView({
           </div>
         )}
         <small className="muted">
-          Zuletzt geändert am {fmtDate(page.editedAt)} von {page.updatedBy}
+          {tr('Zuletzt geändert am {editedAt} von {updatedBy}', { editedAt: fmtDate(page.editedAt), updatedBy: page.updatedBy })}
         </small>
       </aside>
     </div>
@@ -460,8 +461,8 @@ function Contents({ content }: { content: string }) {
   const top = Math.min(...headings.map((h) => h.level));
   const jump = (index: number) => document.querySelectorAll('.wiki-page .tiptap > :is(h1, h2, h3, h4, h5, h6)')[index]?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   return (
-    <nav className="wiki-side-block wiki-contents" aria-label="Auf dieser Seite">
-      <h3>Auf dieser Seite</h3>
+    <nav className="wiki-side-block wiki-contents" aria-label={tr('Auf dieser Seite')}>
+      <h3>{tr('Auf dieser Seite')}</h3>
       {headings.map((h, i) => (
         <button key={i} type="button" style={{ paddingLeft: 10 + (h.level - top) * 12 }} onClick={() => jump(i)}>
           {h.text}
@@ -482,10 +483,10 @@ function FileList({ files, onDelete }: { files: WikiFile[]; onDelete?: (f: WikiF
           </a>
           <div className="row" style={{ gap: 6 }}>
             <small className="muted">{fmtBytes(f.size)}</small>
-            <a className="btn small ghost icon-only" href={`${fileUrl(f)}?download=1`} title="Herunterladen" aria-label={`${f.fileName} herunterladen`}>
+            <a className="btn small ghost icon-only" href={`${fileUrl(f)}?download=1`} title={tr('Herunterladen')} aria-label={tr('{fileName} herunterladen', { fileName: f.fileName })}>
               <Download size={15} />
             </a>
-            {onDelete && <Button size="small" variant="ghost" icon={Trash2} title="Datei löschen" aria-label={`${f.fileName} löschen`} onClick={() => onDelete(f)} />}
+            {onDelete && <Button size="small" variant="ghost" icon={Trash2} title={tr('Datei löschen')} aria-label={tr('{fileName} löschen', { fileName: f.fileName })} onClick={() => onDelete(f)} />}
           </div>
         </div>
       ))}
@@ -533,7 +534,7 @@ function PageForm({ page, pages, onDone }: { page: WikiPageDetail; pages: WikiPa
   };
   const overwrite = async () => {
     const latest = await api.get<WikiPageDetail>(`/api/wiki/pages/${page.id}`).catch(() => null);
-    if (!latest) return setError('Die Seite konnte nicht geladen werden. Bitte nochmals versuchen.');
+    if (!latest) return setError(tr('Die Seite konnte nicht geladen werden. Bitte nochmals versuchen.'));
     setBaseVersion(latest.version);
     await save(latest.version);
   };
@@ -548,7 +549,7 @@ function PageForm({ page, pages, onDone }: { page: WikiPageDetail; pages: WikiPa
   };
   const removeFile = async (f: WikiFile) => {
     const used = content.includes(fileUrl(f));
-    if (!window.confirm(`„${f.fileName}“ löschen?${used ? ' Die Datei wird im Text noch verwendet und fehlt dann dort.' : ''}`)) return;
+    if (!window.confirm(tr('„{fileName}“ löschen?{text}', { fileName: f.fileName, text: used ? ` ${tr('Die Datei wird im Text noch verwendet und fehlt dann dort.')}` : '' }))) return;
     try {
       await api.del(fileUrl(f));
       setFiles((list) => list.filter((x) => x.id !== f.id));
@@ -560,22 +561,22 @@ function PageForm({ page, pages, onDone }: { page: WikiPageDetail; pages: WikiPa
   return (
     <Card className="wiki-page">
       <div className="wiki-form-head">
-        <input type="text" className="title-input" aria-label="Titel" value={title} onChange={(e) => setTitle(e.target.value)} />
+        <input type="text" className="title-input" aria-label={tr('Titel')} value={title} onChange={(e) => setTitle(e.target.value)} />
         <div className="row" style={{ flexWrap: 'nowrap' }}>
-          <Button onClick={() => (!changed || window.confirm('Änderungen verwerfen?')) && finish()}>Abbrechen</Button>
+          <Button onClick={() => (!changed || window.confirm(tr('Änderungen verwerfen?'))) && finish()}>{tr('Abbrechen')}</Button>
           <Button variant="primary" busy={busy} disabled={busy || !title.trim()} onClick={() => void save(baseVersion)}>
-            Speichern
+            {tr('Speichern')}
           </Button>
         </div>
       </div>
-      {draft && <Alert kind="info">Dein nicht gespeicherter Entwurf ist geladen. „Abbrechen“ verwirft ihn.</Alert>}
+      {draft && <Alert kind="info">{tr('Dein nicht gespeicherter Entwurf ist geladen. „Abbrechen“ verwirft ihn.')}</Alert>}
       {conflict ? (
         <Alert kind="warning">
-          {error} Dein Text ist noch nicht gespeichert.{' '}
+          {tr('{error} Dein Text ist noch nicht gespeichert.', { error })}{' '}
           <button type="button" className="link-button accent-text" onClick={() => void overwrite()}>
-            Meine Fassung speichern
+            {tr('Meine Fassung speichern')}
           </button>{' '}
-          (die andere bleibt im Verlauf).
+          {tr('(die andere bleibt im Verlauf).')}
         </Alert>
       ) : (
         <Alert>{error}</Alert>
@@ -583,7 +584,7 @@ function PageForm({ page, pages, onDone }: { page: WikiPageDetail; pages: WikiPa
       <WikiEditor value={content} onChange={setContent} upload={upload} pages={pages} files={files} />
       {shownFiles.length > 0 && (
         <div className="section">
-          <h3>Dateien dieser Seite</h3>
+          <h3>{tr('Dateien dieser Seite')}</h3>
           <FileList files={shownFiles} onDelete={(f) => void removeFile(f)} />
         </div>
       )}
@@ -607,7 +608,7 @@ function Menu({ children }: { children: ReactNode }) {
   }, [open]);
   return (
     <div className="menu-anchor" ref={ref}>
-      <Button icon={MoreHorizontal} aria-label="Weitere Aktionen" aria-expanded={open} onClick={() => setOpen(!open)} />
+      <Button icon={MoreHorizontal} aria-label={tr('Weitere Aktionen')} aria-expanded={open} onClick={() => setOpen(!open)} />
       {open && (
         <div className="menu actions-menu" onClick={() => setOpen(false)}>
           {children}

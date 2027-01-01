@@ -312,7 +312,7 @@ Wer das Postfach von `OPERATOR_EMAIL` lesen kann, kommt in die Verwaltung. Dafü
 * **Gemeinden:** ansehen, sperren, löschen, wiederherstellen. Sichtbar sind Verwaltungsdaten und die Anzahl der Einträge, keine Inhalte (Passwörter, Wiki, Meldungen).
 * **Benutzer:** freischalten, sperren, entfernen, zum Administrator machen (z.B. wenn eine Gemeinde keinen mehr hat). Ein aktiver Administrator bleibt immer übrig.
 * **Fristen:** siehe Tabelle. Änderungen gelten ab jetzt; bereits gelöschte oder gewarnte Gemeinden behalten das Datum aus ihrer E-Mail.
-* **E-Mail-Vorlagen:** Texte aller E-Mails mit Platzhaltern, Vorschau und Testversand an dich. Nur der Anmelde-Link des Betreibers ist fest, damit du dich nicht aussperrst.
+* **E-Mail-Vorlagen:** Texte aller E-Mails auf Deutsch und Englisch mit Platzhaltern, Vorschau und Testversand an dich. Nur der Anmelde-Link des Betreibers ist fest, damit du dich nicht aussperrst.
 * **Libraries:** Installierte und neuste Version der verwendeten Libraries und von Node.js, dazu bekannte Sicherheitslücken. Geprüft wird täglich und nach jeder Installation; für eine neue Lücke bekommst du einmal eine E-Mail. An npm gehen dabei nur Paketnamen und Versionen. Wie du aktualisierst, steht in [Abschnitt 9](#9-updates-einspielen).
 
 | Frist | Standard | Ablauf |
@@ -470,6 +470,7 @@ cat /etc/apt/apt.conf.d/20auto-upgrades            # beide Werte "1"
 
 1. <https://tools.deine-domain.ch> öffnen → **Mit Planning Center anmelden** (siehe [Abschnitt 3](#3-planning-center-oauth-app-einmal-für-alle-gemeinden)) oder **Mit ChurchTools anmelden** (siehe [Abschnitt 3b](#3b-churchtools-pro-gemeinde)). Du bist als erste Person deiner Gemeinde automatisch **Administrator**.
 2. **Einstellungen → Planungstool:** Login-Link der Gemeinde kopieren und weitergeben, Service Types bzw. Kalender auswählen.
+   * **Sprache:** Gemeinden in der Schweiz, Deutschland, Österreich und Liechtenstein sehen kahal.tools auf Deutsch, alle anderen auf Englisch, egal wo man sich anmeldet. Unter **Einstellungen → Gemeinde** lässt sich das für alle ändern, unten im Menü für sich selbst.
 3. **Einstellungen → Livestream:** **Mit YouTube verbinden** (die Google-Zugangsdaten hinterlegt der Betreiber, siehe [Abschnitt 4](#4-google--youtube-api-einmal-für-alle-gemeinden)). Danach Vorlagen, Startzeit-Item (z.B. „Livestream“), Streamschlüssel und Playlist einstellen.
    * Beim Erstellen eines Livestreams lassen sich eine **Playlist** wählen (oder direkt eine neue erstellen) und ein **Thumbnail** setzen: das Bild aus dem Plan (Vorlage „Thumbnail-Vorschlag“, z.B. `{{series.artwork}}`) oder ein eigenes Bild. Eigene Thumbnails erlaubt YouTube nur für bestätigte Kanäle: einmalig unter <https://www.youtube.com/verify> per SMS bestätigen.
    * Der **Streamschlüssel** sorgt dafür, dass OBS/der Encoder immer an denselben Schlüssel sendet; neue Livestreams werden automatisch damit verbunden.
@@ -580,6 +581,7 @@ Danach `package-lock.json` committen, pushen und den Server wie oben aktualisier
 
 * **`overrides` in `package.json`** erzwingen sichere Versionen von Unterpaketen, weil exceljs und Prisma 6 selbst noch verwundbare verlangen. Beim Wechsel auf Prisma 7 oder eine neue exceljs-Version den jeweiligen Eintrag entfernen und mit `npm audit` prüfen, ob er noch nötig ist. Dasselbe gilt für den Zeicheneditor Excalidraw. Der Eintrag für `react`/`react-dom` verhindert, dass ein Unterpaket eine zweite React-Version mitbringt: Mit zwei Versionen bleibt die ganze App weiss. Bei einem React-Update also auch dort anpassen.
 * **Node.js** wird in den Einstellungen der Site bei Infomaniak gewählt.
+* **Länderdaten:** `@ip-location-db/geo-whois-asn-country-mmdb` ordnet IP-Adressen einem Land zu (Sprache ohne Anmeldung). Ein bis zwei Mal im Jahr aktualisieren reicht.
 * **Worker-Server:** `docker compose build --pull --no-cache && docker compose up -d` holt Node.js, Alpine, ffmpeg und die Libraries neu (yt-dlp aktualisiert sich selbst). Das ist nötig, wenn `/operator` → Worker-Server „Image neu bauen“ meldet. Das Betriebssystem der Instanz halten die automatischen Updates aktuell (6.5), sonst `sudo apt update && sudo apt upgrade`.
 * **GitHub:** Unter **Settings → Advanced Security** zusätzlich **Dependabot alerts** und **Dependabot security updates** einschalten. GitHub schlägt sichere Versionen dann als Pull Request vor.
 

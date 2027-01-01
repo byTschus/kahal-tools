@@ -1,7 +1,9 @@
+import { tr } from '../lib/i18n';
 import { Download, FileText } from 'lucide-react';
 import { useEffect } from 'react';
 import { useParams } from 'react-router-dom';
 import { Brand } from '../components/Brand';
+import { LanguageSwitch } from '../components/LanguageSwitch';
 import { Alert, Spinner } from '../components/ui';
 import { useApi } from '../lib/api';
 import { fmtBytes, fmtDate } from '../lib/format';
@@ -39,8 +41,8 @@ export function SharedWikiPage() {
       <main className="shared-main">
         {error ? (
           <div className="shared-missing">
-            <h1>Anleitung nicht gefunden</h1>
-            <Alert kind="info">Der Link ist ungültig oder wurde gesperrt. Bitte bei der Person nachfragen, die ihn geteilt hat.</Alert>
+            <h1>{tr('Anleitung nicht gefunden')}</h1>
+            <Alert kind="info">{tr('Der Link ist ungültig oder wurde gesperrt. Bitte bei der Person nachfragen, die ihn geteilt hat.')}</Alert>
           </div>
         ) : !data ? (
           <Spinner />
@@ -48,10 +50,10 @@ export function SharedWikiPage() {
           <article className="card wiki-page">
             <div className="breadcrumb">{data.tenantName}</div>
             <h1 className="shared-title">{data.title}</h1>
-            {data.content.trim() ? <WikiContent content={publicContent(data.content, token)} /> : <p className="muted">Diese Anleitung ist noch leer.</p>}
+            {data.content.trim() ? <WikiContent content={publicContent(data.content, token)} /> : <p className="muted">{tr('Diese Anleitung ist noch leer.')}</p>}
             {data.attachments.length > 0 && (
               <div className="section">
-                <h3>Anhänge</h3>
+                <h3>{tr('Anhänge')}</h3>
                 <div className="stack" style={{ gap: 6 }}>
                   {data.attachments.map((f) => (
                     <div key={f.id} className="row between file-row">
@@ -61,7 +63,7 @@ export function SharedWikiPage() {
                       </a>
                       <div className="row" style={{ gap: 6 }}>
                         <small className="muted">{fmtBytes(f.size)}</small>
-                        <a className="btn small ghost icon-only" href={`${fileUrl(f.id)}?download=1`} title="Herunterladen" aria-label={`${f.fileName} herunterladen`}>
+                        <a className="btn small ghost icon-only" href={`${fileUrl(f.id)}?download=1`} title={tr('Herunterladen')} aria-label={tr('{fileName} herunterladen', { fileName: f.fileName })}>
                           <Download size={15} />
                         </a>
                       </div>
@@ -70,12 +72,13 @@ export function SharedWikiPage() {
                 </div>
               </div>
             )}
-            <small className="muted">Zuletzt geändert am {fmtDate(data.editedAt, false)}</small>
+            <small className="muted">{tr('Zuletzt geändert am {editedAt}', { editedAt: fmtDate(data.editedAt, false) })}</small>
           </article>
         )}
       </main>
       <footer className="shared-foot">
-        <Brand href="/ueber" subtitle="Werkzeuge für die Gemeinde" />
+        <Brand href="/ueber" subtitle={tr('Werkzeuge für die Gemeinde')} />
+        <LanguageSwitch />
       </footer>
     </div>
   );

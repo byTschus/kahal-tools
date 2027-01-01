@@ -1,7 +1,9 @@
+import { rich, tr } from '../../lib/i18n';
 import { Building2, Clock, LogOut, Mail, Menu, Package, Server, Users, X } from 'lucide-react';
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { Brand } from '../../components/Brand';
+import { LanguageSwitch } from '../../components/LanguageSwitch';
 import { NavItem } from '../../components/Layout';
 import { Alert, Button, Card, Field, Spinner } from '../../components/ui';
 import { api, useAction, useApi } from '../../lib/api';
@@ -56,40 +58,41 @@ function OperatorLayout({ email, onLogout, children }: { email: string; onLogout
   return (
     <div className="app">
       <div className="mobile-bar">
-        <Brand href="/operator" subtitle="Betreiber" />
-        <Button variant="ghost" icon={Menu} onClick={() => setOpen(true)} aria-label="Menü öffnen" />
+        <Brand href="/operator" subtitle={tr('Betreiber')} />
+        <Button variant="ghost" icon={Menu} onClick={() => setOpen(true)} aria-label={tr('Menü öffnen')} />
       </div>
       <aside className={`sidebar ${open ? 'open' : ''}`} onClick={() => setOpen(false)}>
         <div className="row between" style={{ flexWrap: 'nowrap' }}>
-          <Brand href="/operator" subtitle="Betreiber" />
-          <Button variant="ghost" icon={X} className="sidebar-close" aria-label="Menü schliessen" />
+          <Brand href="/operator" subtitle={tr('Betreiber')} />
+          <Button variant="ghost" icon={X} className="sidebar-close" aria-label={tr('Menü schliessen')} />
         </div>
         <NavItem to="/operator" end icon={Building2} active={pathname.startsWith('/operator/tenants')}>
-          Gemeinden
+          {tr('Gemeinden')}
         </NavItem>
         <NavItem to="/operator/users" icon={Users}>
-          Benutzer
+          {tr('Benutzer')}
         </NavItem>
         <NavItem to="/operator/libraries" icon={Package}>
-          Libraries
+          {tr('Libraries')}
         </NavItem>
         <NavItem to="/operator/worker" icon={Server}>
-          Worker-Server
+          {tr('Worker-Server')}
         </NavItem>
-        <div className="nav-section">Einstellungen</div>
+        <div className="nav-section">{tr('Einstellungen')}</div>
         <NavItem to="/operator/lifecycle" icon={Clock}>
-          Fristen
+          {tr('Fristen')}
         </NavItem>
         <NavItem to="/operator/mails" icon={Mail}>
-          E-Mail-Vorlagen
+          {tr('E-Mail-Vorlagen')}
         </NavItem>
         <div className="nav-spacer" />
+        <LanguageSwitch variant="nav" />
         <div className="user-box">
           <div style={{ flex: 1, minWidth: 0 }}>
             <div className="name">{email}</div>
-            <small>Betreiber</small>
+            <small>{tr('Betreiber')}</small>
           </div>
-          <Button variant="ghost" size="small" icon={LogOut} onClick={logout} title="Abmelden" aria-label="Abmelden" />
+          <Button variant="ghost" size="small" icon={LogOut} onClick={logout} title={tr('Abmelden')} aria-label={tr('Abmelden')} />
         </div>
       </aside>
       <main className="main narrow">{children}</main>
@@ -129,39 +132,39 @@ function OperatorLogin({ session, onLogin }: { session: Session; onLogin: () => 
 
   return (
     <div className="operator-login">
-      <Brand subtitle="Betreiber" href="/operator" />
-      <Card title={<h1>Verwaltung</h1>}>
+      <Brand subtitle={tr('Betreiber')} href="/operator" />
+      <Card title={<h1>{tr('Verwaltung')}</h1>}>
         <div className="stack">
           <Alert>{action.error}</Alert>
           {!session.configured ? (
             <Alert kind="info">
-              Dieser Bereich ist ausgeschaltet. Zum Einschalten <code>OPERATOR_EMAIL</code> in der .env auf dem Server setzen und kahal.tools neu starten.
+              {rich('Dieser Bereich ist ausgeschaltet. Zum Einschalten {code} in der .env auf dem Server setzen und kahal.tools neu starten.', { code: <code>OPERATOR_EMAIL</code> })}
             </Alert>
           ) : token ? (
             <Button variant="primary" size="large" busy={action.busy} onClick={login}>
-              Als Betreiber anmelden
+              {tr('Als Betreiber anmelden')}
             </Button>
           ) : sent ? (
             <>
               <p style={{ margin: 0 }}>
-                Wenn <b>{email}</b> als Betreiber eingetragen ist, bekommst du gleich eine E-Mail mit einem Link. Er gilt {sent} Minuten.
+                {rich('Wenn {b} als Betreiber eingetragen ist, bekommst du gleich eine E-Mail mit einem Link. Er gilt {sent} Minuten.', { b: <b>{email}</b>, sent })}
               </p>
               <Button variant="ghost" onClick={() => setSent(null)}>
-                Andere Adresse eingeben
+                {tr('Andere Adresse eingeben')}
               </Button>
             </>
           ) : (
             <form className="stack" onSubmit={request}>
               {!session.mailEnabled && (
                 <Alert kind="warning">
-                  Der E-Mail-Versand ist nicht eingerichtet. Den Link erzeugst du auf dem Server mit <code>npm run operator:link</code>.
+                  {rich('Der E-Mail-Versand ist nicht eingerichtet. Den Link erzeugst du auf dem Server mit {code}.', { code: <code>npm run operator:link</code> })}
                 </Alert>
               )}
-              <Field label="E-Mail-Adresse des Betreibers" hint="Du bekommst einen Link zum Anmelden.">
+              <Field label={tr('E-Mail-Adresse des Betreibers')} hint={tr('Du bekommst einen Link zum Anmelden.')}>
                 <input type="email" required autoFocus autoComplete="email" value={email} aria-label="E-Mail-Adresse" onChange={(e) => setEmail(e.target.value)} />
               </Field>
               <Button variant="primary" type="submit" busy={action.busy}>
-                Link anfordern
+                {tr('Link anfordern')}
               </Button>
             </form>
           )}

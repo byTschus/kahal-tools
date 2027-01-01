@@ -1,3 +1,4 @@
+import { tr } from '../../lib/i18n';
 import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { Alert, Avatar, Badge, Button, ConfirmButton } from '../../components/ui';
@@ -37,23 +38,23 @@ export interface OperatorUser {
 export const day = (iso: string | null) => fmtDate(iso, false);
 
 const TENANT_STATUS: Record<TenantStatus, { label: string; color?: 'green' | 'red' | 'yellow' }> = {
-  active: { label: 'Aktiv', color: 'green' },
-  warned: { label: 'Inaktiv, gewarnt', color: 'yellow' },
-  suspended: { label: 'Gesperrt', color: 'red' },
-  deleted: { label: 'Gelöscht', color: 'red' },
-  purging: { label: 'Wird endgültig gelöscht', color: 'red' },
+  active: { label: tr('Aktiv'), color: 'green' },
+  warned: { label: tr('Inaktiv, gewarnt'), color: 'yellow' },
+  suspended: { label: tr('Gesperrt'), color: 'red' },
+  deleted: { label: tr('Gelöscht'), color: 'red' },
+  purging: { label: tr('Wird endgültig gelöscht'), color: 'red' },
 };
 
 export function TenantBadge({ tenant: { status, inactivityError } }: { tenant: OperatorTenant }) {
-  if (status === 'active' && inactivityError) return <Badge color="yellow">Inaktiv</Badge>;
+  if (status === 'active' && inactivityError) return <Badge color="yellow">{tr('Inaktiv')}</Badge>;
   return <Badge color={TENANT_STATUS[status].color}>{TENANT_STATUS[status].label}</Badge>;
 }
 
 const USER_STATUS: Record<OperatorUser['status'], { label: string; color?: 'green' | 'red' | 'blue' | 'yellow' }> = {
-  active: { label: 'Aktiv', color: 'green' },
-  invited: { label: 'Eingeladen', color: 'blue' },
-  pending: { label: 'Wartet auf Freigabe', color: 'yellow' },
-  disabled: { label: 'Gesperrt', color: 'red' },
+  active: { label: tr('Aktiv'), color: 'green' },
+  invited: { label: tr('Eingeladen'), color: 'blue' },
+  pending: { label: tr('Wartet auf Freigabe'), color: 'yellow' },
+  disabled: { label: tr('Gesperrt'), color: 'red' },
 };
 
 /** Benutzer einer oder aller Gemeinden, mit den Aktionen des Betreibers */
@@ -75,10 +76,10 @@ export function UserTable({ users, showTenant, reload }: { users: OperatorUser[]
         <table>
           <thead>
             <tr>
-              <th>Name</th>
-              {showTenant && <th>Gemeinde</th>}
-              <th>Status</th>
-              <th>Letzte Anmeldung</th>
+              <th>{tr('Name')}</th>
+              {showTenant && <th>{tr('Gemeinde')}</th>}
+              <th>{tr('Status')}</th>
+              <th>{tr('Letzte Anmeldung')}</th>
               <th></th>
             </tr>
           </thead>
@@ -93,11 +94,11 @@ export function UserTable({ users, showTenant, reload }: { users: OperatorUser[]
                         <span className="cell-title">{u.name}</span>
                         {u.isAdmin && (
                           <Badge plain color="green">
-                            Admin
+                            {tr('Admin')}
                           </Badge>
                         )}
                       </div>
-                      <div className="cell-sub">{u.email ?? 'keine E-Mail-Adresse'}</div>
+                      <div className="cell-sub">{u.email ?? tr('keine E-Mail-Adresse')}</div>
                     </div>
                   </div>
                 </td>
@@ -110,31 +111,31 @@ export function UserTable({ users, showTenant, reload }: { users: OperatorUser[]
                   <Badge color={USER_STATUS[u.status].color}>{USER_STATUS[u.status].label}</Badge>
                 </td>
                 <td>
-                  <small>{u.lastLoginAt ? fmtDate(u.lastLoginAt) : 'nie'}</small>
+                  <small>{u.lastLoginAt ? fmtDate(u.lastLoginAt) : tr('nie')}</small>
                 </td>
                 <td>
                   <div className="actions">
                     {u.status === 'active' && (
                       <ConfirmButton
-                        question={u.isAdmin ? `${u.name} die Administratorrechte entziehen?` : `${u.name} zum Administrator machen? Die Person sieht dann alle Daten der Gemeinde.`}
+                        question={u.isAdmin ? tr('{name} die Administratorrechte entziehen?', { name: u.name }) : tr('{name} zum Administrator machen? Die Person sieht dann alle Daten der Gemeinde.', { name: u.name })}
                         onConfirm={() => act(() => api.patch(`/api/operator/users/${u.id}`, { isAdmin: !u.isAdmin }))}
                       >
-                        {u.isAdmin ? 'Admin entziehen' : 'Zum Admin machen'}
+                        {u.isAdmin ? tr('Admin entziehen') : tr('Zum Admin machen')}
                       </ConfirmButton>
                     )}
                     {u.status === 'active' ? (
-                      <ConfirmButton question={`${u.name} sperren?`} onConfirm={() => act(() => api.patch(`/api/operator/users/${u.id}`, { status: 'disabled' }))}>
-                        Sperren
+                      <ConfirmButton question={tr('{name} sperren?', { name: u.name })} onConfirm={() => act(() => api.patch(`/api/operator/users/${u.id}`, { status: 'disabled' }))}>
+                        {tr('Sperren')}
                       </ConfirmButton>
                     ) : (
                       u.status !== 'invited' && (
                         <Button size="small" onClick={() => act(() => api.patch(`/api/operator/users/${u.id}`, { status: 'active' }))}>
-                          {u.status === 'pending' ? 'Freischalten' : 'Entsperren'}
+                          {u.status === 'pending' ? tr('Freischalten') : tr('Entsperren')}
                         </Button>
                       )
                     )}
-                    <ConfirmButton question={`${u.name} aus der Gemeinde entfernen?`} onConfirm={() => act(() => api.del(`/api/operator/users/${u.id}`))}>
-                      Entfernen
+                    <ConfirmButton question={tr('{name} aus der Gemeinde entfernen?', { name: u.name })} onConfirm={() => act(() => api.del(`/api/operator/users/${u.id}`))}>
+                      {tr('Entfernen')}
                     </ConfirmButton>
                   </div>
                 </td>

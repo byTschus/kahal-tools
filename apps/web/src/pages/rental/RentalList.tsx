@@ -1,3 +1,4 @@
+import { tr } from '../../lib/i18n';
 import { HandCoins, Pencil, Plus, UserPlus, Users } from 'lucide-react';
 import { useState } from 'react';
 import { fold } from '../../components/SuggestInput';
@@ -33,16 +34,16 @@ export function RentalList({ rentals, loading, error, onOpen }: { rentals?: Rent
       <div className="row between" style={{ marginBottom: 12 }}>
         <Tabs<View>
           tabs={[
-            { key: 'upcoming', label: label('Aktuell', lists.upcoming.length) },
-            { key: 'invoices', label: label('Rechnung offen', lists.invoices.length) },
-            { key: 'past', label: 'Vergangen' },
-            { key: 'cancelled', label: 'Abgesagt' },
-            { key: 'customers', label: 'Kunden' },
+            { key: 'upcoming', label: label(tr('Aktuelle'), lists.upcoming.length) },
+            { key: 'invoices', label: label(tr('Rechnung offen'), lists.invoices.length) },
+            { key: 'past', label: tr('Vergangen') },
+            { key: 'cancelled', label: tr('Abgesagt') },
+            { key: 'customers', label: tr('Kunden') },
           ]}
           value={view}
           onChange={setView}
         />
-        <input type="search" value={query} placeholder="Suchen …" aria-label="Suchen" style={{ maxWidth: 260 }} onChange={(e) => setQuery(e.target.value)} />
+        <input type="search" value={query} placeholder={tr('Suchen …')} aria-label={tr('Suchen')} style={{ maxWidth: 260 }} onChange={(e) => setQuery(e.target.value)} />
       </div>
       <Alert>{error}</Alert>
       {view === 'customers' ? (
@@ -50,10 +51,10 @@ export function RentalList({ rentals, loading, error, onOpen }: { rentals?: Rent
       ) : !rentals ? (
         loading && <Spinner />
       ) : !shown.length ? (
-        <Empty icon={HandCoins} title={query ? 'Nichts gefunden' : view === 'upcoming' ? 'Keine aktuellen Vermietungen' : 'Hier ist nichts'}>
+        <Empty icon={HandCoins} title={query ? tr('Nichts gefunden') : view === 'upcoming' ? tr('Keine aktuellen Vermietungen') : tr('Hier ist nichts')}>
           {view === 'upcoming' && !query && can('rental', 'create') && (
             <Button variant="primary" icon={Plus} onClick={() => onOpen('new')}>
-              Neue Vermietung
+              {tr('Neue Vermietung')}
             </Button>
           )}
         </Empty>
@@ -62,10 +63,10 @@ export function RentalList({ rentals, loading, error, onOpen }: { rentals?: Rent
           <table>
             <thead>
               <tr>
-                <th>Vermietung</th>
-                <th className="wide-cell">Zeitraum</th>
-                <th>Stand</th>
-                <th className="num wide-cell">Betrag CHF</th>
+                <th>{tr('Vermietung')}</th>
+                <th className="wide-cell">{tr('Zeitraum')}</th>
+                <th>{tr('Stand')}</th>
+                <th className="num wide-cell">{tr('Betrag CHF')}</th>
               </tr>
             </thead>
             <tbody>
@@ -79,12 +80,12 @@ export function RentalList({ rentals, loading, error, onOpen }: { rentals?: Rent
                       </button>
                       <br />
                       <small className="narrow-cell">{period(r.startDate, r.endDate)}</small>
-                      <small className="muted">{[r.customer ?? 'Noch kein Kunde', `${r.itemCount} ${r.itemCount === 1 ? 'Position' : 'Positionen'}`, r.invoiceNumber ?? r.offerNumber].filter(Boolean).join(' · ')}</small>
+                      <small className="muted">{[r.customer ?? tr('Noch kein Kunde'), `${r.itemCount} ${r.itemCount === 1 ? tr('Position') : tr('Positionen')}`, r.invoiceNumber ?? r.offerNumber].filter(Boolean).join(' · ')}</small>
                     </td>
                     <td className="wide-cell" style={{ whiteSpace: 'nowrap' }}>{period(r.startDate, r.endDate)}</td>
                     <td>
                       <Badge color={state.color}>{state.label}</Badge>
-                      <small className="narrow-cell">CHF {chf(r.total)}</small>
+                      <small className="narrow-cell">{tr('CHF {total}', { total: chf(r.total) })}</small>
                     </td>
                     <td className="num wide-cell">{chf(r.total)}</td>
                   </tr>
@@ -115,10 +116,10 @@ function CustomerList({ query }: { query: string }) {
           <table>
             <thead>
               <tr>
-                <th>Name</th>
-                <th>Adresse</th>
-                <th>Kontakt</th>
-                <th className="num">Vermietungen</th>
+                <th>{tr('Name')}</th>
+                <th>{tr('Adresse')}</th>
+                <th>{tr('Kontakt')}</th>
+                <th className="num">{tr('Vermietungen')}</th>
                 <th />
               </tr>
             </thead>
@@ -132,19 +133,19 @@ function CustomerList({ query }: { query: string }) {
                   <td>{[c.address, [c.zip, c.city].filter(Boolean).join(' ')].filter(Boolean).join(', ') || '–'}</td>
                   <td>{[c.email, c.phone].filter(Boolean).join(' · ') || '–'}</td>
                   <td className="num">{c.rentalCount}</td>
-                  <td className="num">{can('rental', 'edit') && <Button size="small" variant="ghost" icon={Pencil} title="Bearbeiten" aria-label={`${c.name} bearbeiten`} onClick={() => setEditing(c)} />}</td>
+                  <td className="num">{can('rental', 'edit') && <Button size="small" variant="ghost" icon={Pencil} title={tr('Bearbeiten')} aria-label={tr('{name} bearbeiten', { name: c.name })} onClick={() => setEditing(c)} />}</td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
       ) : (
-        <Empty icon={Users} title={query ? 'Nichts gefunden' : 'Noch keine Kunden'} />
+        <Empty icon={Users} title={query ? tr('Nichts gefunden') : tr('Noch keine Kunden')} />
       )}
       {can('rental', 'create') && (
         <div>
           <Button icon={UserPlus} onClick={() => setEditing('new')}>
-            Neuer Kunde
+            {tr('Neuer Kunde')}
           </Button>
         </div>
       )}

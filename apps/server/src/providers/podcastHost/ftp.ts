@@ -1,3 +1,4 @@
+import { msg, tr } from '../../lib/i18n.js';
 import { Client } from 'basic-ftp';
 import { randomBytes } from 'node:crypto';
 import { isIP } from 'node:net';
@@ -27,30 +28,30 @@ export const ftpProvider: PodcastHostProvider = {
   key: 'ftp',
   label: 'FTP-Server',
   fields: [
-    { key: 'host', label: 'Server', type: 'text', required: true, placeholder: 'ftp.example.ch' },
-    { key: 'port', label: 'Port', type: 'number', default: 21 },
+    { key: 'host', label: msg('Server'), type: 'text', required: true, placeholder: 'ftp.example.ch' },
+    { key: 'port', label: msg('Port'), type: 'number', default: 21 },
     {
       key: 'secure',
-      label: 'Verschlüsselung',
+      label: msg('Verschlüsselung'),
       type: 'select',
       default: 'explicit',
       options: [
-        { value: 'explicit', label: 'FTPS (explizit, empfohlen)' },
-        { value: 'implicit', label: 'FTPS (implizit, Port 990)' },
-        { value: 'none', label: 'Keine (unsicher)' },
+        { value: 'explicit', label: msg('FTPS (explizit, empfohlen)') },
+        { value: 'implicit', label: msg('FTPS (implizit, Port 990)') },
+        { value: 'none', label: msg('Keine (unsicher)') },
       ],
     },
-    { key: 'allowSelfSigned', label: 'Selbstsignierte Zertifikate erlauben', type: 'checkbox', default: false },
-    { key: 'user', label: 'Benutzername', type: 'text', required: true },
-    { key: 'password', label: 'Passwort', type: 'password', secret: true, required: true },
-    { key: 'directory', label: 'Verzeichnis', type: 'text', placeholder: '/podcast', help: 'Ordner auf dem FTP-Server, in den die MP3-Dateien hochgeladen werden' },
+    { key: 'allowSelfSigned', label: msg('Selbstsignierte Zertifikate erlauben'), type: 'checkbox', default: false },
+    { key: 'user', label: msg('Benutzername'), type: 'text', required: true },
+    { key: 'password', label: msg('Passwort'), type: 'password', secret: true, required: true },
+    { key: 'directory', label: msg('Verzeichnis'), type: 'text', placeholder: '/podcast', help: msg('Ordner auf dem FTP-Server, in den die MP3-Dateien hochgeladen werden') },
     {
       key: 'publicBaseUrl',
-      label: 'Öffentliche URL des Verzeichnisses',
+      label: msg('Öffentliche URL des Verzeichnisses'),
       type: 'text',
       required: true,
       placeholder: 'https://www.gemeinde.ch/podcast',
-      help: 'Unter dieser Adresse sind die hochgeladenen Dateien im Internet erreichbar',
+      help: msg('Unter dieser Adresse sind die hochgeladenen Dateien im Internet erreichbar'),
     },
   ],
 
@@ -68,9 +69,9 @@ export const ftpProvider: PodcastHostProvider = {
         await client.send(`MKD ${probe}`);
         await client.send(`RMD ${probe}`);
       } catch (err) {
-        throw new Error(`Anmeldung ok, aber keine Schreibrechte im Verzeichnis ${dir}: ${err instanceof Error ? err.message : err}`);
+        throw new Error(tr('Anmeldung ok, aber keine Schreibrechte im Verzeichnis {dir}: {text}', { dir, text: err instanceof Error ? err.message : err }));
       }
-      return `Anmeldung und Schreibrechte ok (Verzeichnis ${dir}). Die eigentliche Dateiübertragung macht der Worker.`;
+      return tr('Anmeldung und Schreibrechte ok (Verzeichnis {dir}). Die eigentliche Dateiübertragung macht der Worker.', { dir });
     } finally {
       client.close();
     }

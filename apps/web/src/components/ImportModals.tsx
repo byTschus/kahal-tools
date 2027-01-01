@@ -1,3 +1,4 @@
+import { rich, tr } from '../lib/i18n';
 import { FileUp } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { api, useAction } from '../lib/api';
@@ -17,15 +18,15 @@ interface ImportPreview {
 }
 
 const KIND_LABEL: Record<ImportPreview['columns'][number]['kind'], string> = {
-  date: 'Datum',
-  time: 'Uhrzeit',
-  title: 'Titel',
-  livestream: 'Livestream',
-  notes: 'Bemerkung',
-  total: 'Total (wird berechnet)',
-  location: 'Ort',
-  newLocation: 'Neuer Ort',
-  ignored: 'Wird ignoriert',
+  date: tr('Datum'),
+  time: tr('Uhrzeit'),
+  title: tr('Titel'),
+  livestream: tr('Livestream'),
+  notes: tr('Bemerkung'),
+  total: tr('Total (wird berechnet)'),
+  location: tr('Ort'),
+  newLocation: tr('Neuer Ort'),
+  ignored: tr('Wird ignoriert'),
 };
 
 export function VisitorImportModal({ onClose, onDone }: { onClose: () => void; onDone: (message: string) => void }) {
@@ -50,7 +51,7 @@ export function VisitorImportModal({ onClose, onDone }: { onClose: () => void; o
     const res = await run.run(() => api.upload<{ imported: number; skipped: number; linked: number; matchError?: string }>(url(true), file));
     if (res)
       onDone(
-        `${res.imported} Erfassungen importiert${res.linked ? `, ${res.linked} davon einem Plan zugeordnet` : ''}${res.skipped ? `, ${res.skipped} bereits vorhanden und übersprungen` : ''}.${res.matchError ? ` ${res.matchError}` : ''}`,
+        tr('{imported} Erfassungen importiert{text}{text2}.{text3}', { imported: res.imported, text: res.linked ? tr(', {linked} davon einem Plan zugeordnet', { linked: res.linked }) : '', text2: res.skipped ? tr(', {skipped} bereits vorhanden und übersprungen', { skipped: res.skipped }) : '', text3: res.matchError ? ` ${res.matchError}` : '' }),
       );
   };
 
@@ -58,36 +59,35 @@ export function VisitorImportModal({ onClose, onDone }: { onClose: () => void; o
 
   return (
     <Modal
-      title="Besucherzahlen importieren"
+      title={tr('Besucherzahlen importieren')}
       wide
       onClose={onClose}
       footer={
         preview ? (
           <Button variant="primary" busy={run.busy} disabled={!importable} onClick={commit}>
-            {importable} Erfassungen importieren
+            {tr('{importable} Erfassungen importieren', { importable })}
           </Button>
         ) : null
       }
     >
       <p className="muted">
-        CSV- oder Excel-Datei (.xlsx) mit einer Zeile pro Gottesdienst. Erste Zeile = Überschriften: <b>Datum</b> (Pflicht), optional <b>Uhrzeit</b>, <b>Titel</b>,{' '}
-        <b>Livestream</b> und <b>Bemerkung</b>. Alle weiteren Spalten sind Orte, z.B. „Saal EG“. Ohne Uhrzeit wird 10:00 angenommen. Neue Einträge können automatisch
-        dem Plan vom selben Tag zugeordnet werden; fehlen Uhrzeit oder Titel in der Datei, werden sie aus dem Plan übernommen.
+        {rich('CSV- oder Excel-Datei (.xlsx) mit einer Zeile pro Gottesdienst. Erste Zeile = Überschriften: {b} (Pflicht), optional {b2}, {b3}, {b4} und {b5}. Alle weiteren Spalten sind Orte, z.B. „Saal EG“. Ohne Uhrzeit wird 10:00 angenommen. Neue Einträge können automatisch dem Plan vom selben Tag zugeordnet werden; fehlen Uhrzeit oder Titel in der Datei, werden sie aus dem Plan übernommen.', { b: <b>{tr('Datum')}</b>, b2: <b>{tr('Uhrzeit')}</b>, b3: <b>{tr('Titel')}</b>, b4: <b>{tr('Livestream')}</b>, b5: <b>{tr('Bemerkung')}</b> })}
       </p>
       <code style={{ display: 'block', fontSize: '0.8rem', padding: 10, background: 'var(--surface-2)', borderRadius: 8, whiteSpace: 'pre', overflowX: 'auto' }}>
-        {'Datum;Titel;Saal EG;Kinderprogramm;Livestream\n05.01.2025;Gottesdienst;142;31;58'}
+        {tr(`Datum;Titel;Saal EG;Kinderprogramm;Livestream
+05.01.2025;Gottesdienst;142;31;58`)}
       </code>
       <div className="row">
         <label className="btn" style={{ cursor: 'pointer' }}>
-          <FileUp size={16} /> {file ? 'Andere Datei' : 'Datei wählen'}
+          <FileUp size={16} /> {file ? tr('Andere Datei') : tr('Datei wählen')}
           <input type="file" accept=".csv,.txt,.xlsx" hidden onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
         </label>
         {file && <small>{file.name}</small>}
       </div>
-      <Checkbox checked={createLocations} onChange={setCreateLocations} label="Unbekannte Spalten als neue Orte anlegen" />
+      <Checkbox checked={createLocations} onChange={setCreateLocations} label={tr('Unbekannte Spalten als neue Orte anlegen')} />
       <Checkbox checked={matchPlans} onChange={setMatchPlans} label={MATCH_LABEL} />
       <Alert>{load.error ?? run.error}</Alert>
-      {load.busy && <Spinner label="Datei wird geprüft …" />}
+      {load.busy && <Spinner label={tr('Datei wird geprüft …')} />}
       {preview && (
         <div className="stack">
           <div className="row" style={{ gap: 6 }}>
@@ -100,26 +100,26 @@ export function VisitorImportModal({ onClose, onDone }: { onClose: () => void; o
               ))}
           </div>
           <div>
-            {preview.total} Zeilen erkannt{preview.duplicates ? `, davon ${preview.duplicates} bereits vorhanden` : ''}.
+            {tr('{total} Zeilen erkannt{text}.', { total: preview.total, text: preview.duplicates ? tr(', davon {duplicates} bereits vorhanden', { duplicates: preview.duplicates }) : '' })}
           </div>
           {preview.errors.length > 0 && (
             <Alert kind="warning">
               {preview.errors.slice(0, 5).map((e) => (
                 <div key={e.line}>
-                  Zeile {e.line}: {e.message}
+                  {tr('Zeile {line}: {error}', { line: e.line, error: e.message })}
                 </div>
               ))}
-              {preview.errors.length > 5 && <div>… und {preview.errors.length - 5} weitere</div>}
+              {preview.errors.length > 5 && <div>{tr('… und {n} weitere', { n: preview.errors.length - 5 })}</div>}
             </Alert>
           )}
           <div className="table-wrap">
             <table>
               <thead>
                 <tr>
-                  <th>Datum</th>
-                  <th>Titel</th>
-                  <th>Werte</th>
-                  <th className="num">Livestream</th>
+                  <th>{tr('Datum')}</th>
+                  <th>{tr('Titel')}</th>
+                  <th>{tr('Werte')}</th>
+                  <th className="num">{tr('Livestream')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -148,9 +148,9 @@ export function VisitorImportModal({ onClose, onDone }: { onClose: () => void; o
                   <table>
                     <thead>
                       <tr>
-                        <th>Datum</th>
-                        <th>Titel</th>
-                        <th>Plan</th>
+                        <th>{tr('Datum')}</th>
+                        <th>{tr('Titel')}</th>
+                        <th>{tr('Plan')}</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -203,31 +203,30 @@ export function FeedImportModal({ onClose, onDone }: { onClose: () => void; onDo
     );
     if (res)
       onDone(
-        `${res.imported} Episoden importiert${res.linked ? `, ${res.linked} davon einem Plan zugeordnet` : ''}${res.skipped ? `, ${res.skipped} bereits vorhanden` : ''}.${res.matchError ? ` ${res.matchError}` : ''}`,
+        tr('{imported} Episoden importiert{text}{text2}.{text3}', { imported: res.imported, text: res.linked ? tr(', {linked} davon einem Plan zugeordnet', { linked: res.linked }) : '', text2: res.skipped ? tr(', {skipped} bereits vorhanden', { skipped: res.skipped }) : '', text3: res.matchError ? ` ${res.matchError}` : '' }),
       );
   };
 
   return (
     <Modal
-      title="Bestehenden Podcast-Feed importieren"
+      title={tr('Bestehenden Podcast-Feed importieren')}
       wide
       onClose={onClose}
       footer={
         preview ? (
           <Button variant="primary" busy={run.busy} disabled={!preview.new} onClick={commit}>
-            {preview.new} Episoden importieren
+            {tr('{new} Episoden importieren', { new: preview.new })}
           </Button>
         ) : null
       }
     >
       <p className="muted">
-        Übernimmt die Episoden eines bestehenden RSS-Feeds. Die Audiodateien bleiben beim bisherigen Anbieter und werden verlinkt. Die Episoden können anhand des
-        Veröffentlichungsdatums automatisch einem Plan zugeordnet werden, sonst verknüpfst du den Plan später beim Bearbeiten.
+        {tr('Übernimmt die Episoden eines bestehenden RSS-Feeds. Die Audiodateien bleiben beim bisherigen Anbieter und werden verlinkt. Die Episoden können anhand des Veröffentlichungsdatums automatisch einem Plan zugeordnet werden, sonst verknüpfst du den Plan später beim Bearbeiten.')}
       </p>
       <div className="row" style={{ flexWrap: 'nowrap' }}>
         <input type="url" placeholder="https://… /feed.xml" value={url} onChange={(e) => setUrl(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && url && loadPreview()} />
         <Button busy={load.busy} disabled={!url.trim()} onClick={() => loadPreview()}>
-          Feed laden
+          {tr('Feed laden')}
         </Button>
       </div>
       <Checkbox
@@ -239,15 +238,15 @@ export function FeedImportModal({ onClose, onDone }: { onClose: () => void; onDo
         label={MATCH_LABEL}
       />
       <Alert>{load.error ?? run.error}</Alert>
-      {load.busy && matchPlans && <Spinner label="Feed und Pläne werden geladen …" />}
+      {load.busy && matchPlans && <Spinner label={tr('Feed und Pläne werden geladen …')} />}
       {preview && (
         <div className="stack">
           <div className="row" style={{ flexWrap: 'nowrap' }}>
             {preview.channel.imageUrl && <img src={preview.channel.imageUrl} alt="" style={{ width: 52, height: 52, objectFit: 'cover', borderRadius: 6 }} />}
             <div>
-              <div className="cell-title">{preview.channel.title || 'Ohne Titel'}</div>
+              <div className="cell-title">{preview.channel.title || tr('Ohne Titel')}</div>
               <div className="cell-sub">
-                {preview.total} Episoden, davon {preview.new} neu
+                {tr('{total} Episoden, davon {new} neu', { total: preview.total, new: preview.new })}
               </div>
             </div>
           </div>
@@ -262,7 +261,7 @@ export function FeedImportModal({ onClose, onDone }: { onClose: () => void; onDo
                   </div>
                 </div>
                 {!e.isNew ? (
-                  <Badge plain>bereits vorhanden</Badge>
+                  <Badge plain>{tr('bereits vorhanden')}</Badge>
                 ) : (
                   preview.matching &&
                   !preview.matching.error && (
@@ -274,7 +273,7 @@ export function FeedImportModal({ onClose, onDone }: { onClose: () => void; onDo
               </div>
             ))}
           </div>
-          <Checkbox checked={adoptChannel} onChange={setAdoptChannel} label="Leere Feed-Angaben (Titel, Beschreibung, Autor, Bild …) aus diesem Feed übernehmen" />
+          <Checkbox checked={adoptChannel} onChange={setAdoptChannel} label={tr('Leere Feed-Angaben (Titel, Beschreibung, Autor, Bild …) aus diesem Feed übernehmen')} />
         </div>
       )}
     </Modal>

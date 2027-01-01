@@ -20,6 +20,10 @@ model Tenant {
   /// ID der Organisation im Planungstool (ChurchTools: Rechnername, z.B. gemeinde.church.tools)
   externalOrgId    String
   timeZone         String   @default("Europe/Zurich")
+  /// Land aus dem Planungstool (ISO, z.B. CH), falls es eines liefert
+  country          String?  @db.VarChar(2)
+  /// Sprache der Gemeinde: de | en; null = nach Land bzw. Zeitzone
+  language         String?  @db.VarChar(2)
   avatarUrl        String?  @db.Text
   createdAt        DateTime @default(now())
   updatedAt        DateTime @updatedAt
@@ -100,6 +104,8 @@ model User {
   name             String
   email            String?
   avatarUrl        String?   @db.Text
+  /// Selbst gewählte Sprache: de | en; null = Sprache der Gemeinde
+  language         String?   @db.VarChar(2)
   isAdmin          Boolean   @default(false)
   /// active | invited | pending | disabled
   status           String    @default("active")

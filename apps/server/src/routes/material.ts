@@ -1,3 +1,4 @@
+import { msg, tr } from '../lib/i18n.js';
 import express, { Router } from 'express';
 import type { Article, Prisma } from '@prisma/client';
 import { z } from 'zod';
@@ -35,7 +36,7 @@ async function storeImage(article: Article, userId: string): Promise<Article> {
     try {
       const img = await fetchImage(url);
       const file = await prisma.articleFile.create({
-        data: { tenantId: article.tenantId, articleId: article.id, kind: 'image', fileName: 'Bild', mimeType: img.contentType, size: img.data.length, data: new Uint8Array(img.data), createdById: userId },
+        data: { tenantId: article.tenantId, articleId: article.id, kind: 'image', fileName: tr('Bild'), mimeType: img.contentType, size: img.data.length, data: new Uint8Array(img.data), createdById: userId },
         select: { id: true },
       });
       await prisma.articleFile.deleteMany({ where: { articleId: article.id, kind: 'image', id: { not: file.id } } });
@@ -53,18 +54,18 @@ async function storeImage(article: Article, userId: string): Promise<Article> {
 function uploadedFile(req: express.Request, types: string[], typeHint: string) {
   const data = req.body as Buffer;
   const mimeType = String(req.headers['content-type'] ?? '').split(';')[0].trim().toLowerCase();
-  if (!Buffer.isBuffer(data) || !data.length) throw new HttpError(400, 'Die Datei ist leer');
-  if (data.length > MAX_FILE) throw new HttpError(400, 'Die Datei ist grösser als 10 MB');
-  if (!types.includes(mimeType)) throw new HttpError(400, `Erlaubt sind ${typeHint}`);
+  if (!Buffer.isBuffer(data) || !data.length) throw new HttpError(400, tr('Die Datei ist leer'));
+  if (data.length > MAX_FILE) throw new HttpError(400, tr('Die Datei ist grösser als 10 MB'));
+  if (!types.includes(mimeType)) throw new HttpError(400, tr('Erlaubt sind {typeHint}', { typeHint }));
   return { data: new Uint8Array(data), mimeType, size: data.length };
 }
 const rawBody = express.raw({ type: () => true, limit: '11mb' });
 
 /** Eigenes Bild eines Artikels oder einer Baugruppe speichern; ersetzt das bisherige */
 async function saveOwnImage(req: express.Request, owner: { articleId: string } | { groupId: string }) {
-  const upload = uploadedFile(req, IMAGE_TYPES, 'JPG, PNG und WebP');
+  const upload = uploadedFile(req, IMAGE_TYPES, tr('JPG, PNG und WebP'));
   return prisma.$transaction(async (tx) => {
-    const file = await tx.articleFile.create({ data: { ...upload, ...owner, tenantId: tid(req), kind: 'image', fileName: 'Bild', createdById: req.user!.id }, select: { id: true } });
+    const file = await tx.articleFile.create({ data: { ...upload, ...owner, tenantId: tid(req), kind: 'image', fileName: tr('Bild'), createdById: req.user!.id }, select: { id: true } });
     await tx.articleFile.deleteMany({ where: { ...owner, kind: 'image', id: { not: file.id } } });
     const imageUrl = `${IMAGE_PREFIX}${file.id}`;
     if ('articleId' in owner) await tx.article.update({ where: { id: owner.articleId }, data: { imageUrl } });
@@ -74,7 +75,7 @@ async function saveOwnImage(req: express.Request, owner: { articleId: string } |
 
 async function findArticle(tenantId: string, id: string) {
   const article = await prisma.article.findFirst({ where: { id, tenantId } });
-  if (!article) throw notFound('Artikel');
+  if (!article) throw notFound(tr('Artikel'));
   return article;
 }
 
@@ -119,7 +120,7 @@ const optDate = z
     if (!v) return null;
     const d = new Date(v);
     if (isNaN(d.getTime())) {
-      ctx.addIssue({ code: 'custom', message: 'Ungültiges Datum' });
+      ctx.addIssue({ code: 'custom', message: tr('Ungültiges Datum') });
       return z.NEVER;
     }
     return d;
@@ -135,7 +136,7 @@ const purchaseSchema = z.object({
 });
 
 const articleSchema = z.object({
-  name: z.string().trim().min(1, 'Name fehlt').max(255),
+  name: z.string().trim().min(1, msg('Name fehlt')).max(255),
   brand: optText(190),
   model: optText(190),
   category: optText(190),
@@ -164,7 +165,7 @@ const onlySent = <T extends object>(parsed: T, sent: unknown) => Object.fromEntr
 /** Baugruppe muss zur Gemeinde gehören */
 async function checkGroup(tenantId: string, groupId: string | null | undefined) {
   if (!groupId) return;
-  if (!(await prisma.articleGroup.count({ where: { id: groupId, tenantId } }))) throw new HttpError(400, 'Baugruppe nicht gefunden');
+  if (!(await prisma.articleGroup.count({ where: { id: groupId, tenantId } }))) throw new HttpError(400, tr('Baugruppe nicht gefunden'));
 }
 
 const fileSelect = {
@@ -189,7 +190,7 @@ const presentFile = ({ links, purchaseLinks, ...f }: Prisma.ArticleFileGetPayloa
 async function purchaseParam(req: express.Request, articleId: string) {
   const id = typeof req.query.purchase === 'string' ? req.query.purchase : '';
   if (!id) return null;
-  if (!(await prisma.articlePurchase.count({ where: { id, articleId, tenantId: tid(req) } }))) throw notFound('Kauf');
+  if (!(await prisma.articlePurchase.count({ where: { id, articleId, tenantId: tid(req) } }))) throw notFound(tr('Kauf'));
   return id;
 }
 
@@ -240,8 +241,8 @@ materialRouter.put('/api/material/articles/:id/image', requirePerm('material', '
 
 /** Angaben aus einem Shop-/Hersteller-Link lesen (Name, Bild, Beschreibung, Kategorie, Preis …) */
 materialRouter.post('/api/material/metadata', requirePerm('material', 'view'), async (req, res) => {
-  if (!can(req.perms!, 'material', 'create') && !can(req.perms!, 'material', 'edit')) throw new HttpError(403, 'Keine Berechtigung für diese Aktion');
-  const { url } = z.object({ url: z.string().trim().min(1, 'Adresse fehlt').max(2000) }).parse(req.body);
+  if (!can(req.perms!, 'material', 'create') && !can(req.perms!, 'material', 'edit')) throw new HttpError(403, tr('Keine Berechtigung für diese Aktion'));
+  const { url } = z.object({ url: z.string().trim().min(1, tr('Adresse fehlt')).max(2000) }).parse(req.body);
   res.json(await readProductMeta(/^https?:\/\//i.test(url) ? url : `https://${url}`));
 });
 
@@ -256,7 +257,7 @@ materialRouter.get('/api/material/image', requirePerm('material', 'view'), async
 // ----- Baugruppen -----
 
 const groupSchema = z.object({
-  name: z.string().trim().min(1, 'Name fehlt').max(255),
+  name: z.string().trim().min(1, msg('Name fehlt')).max(255),
   category: optText(190),
   subcategory: optText(190),
   description: optText(20_000),
@@ -285,7 +286,7 @@ const presentGroup = ({ files, ...g }: Prisma.ArticleGroupGetPayload<{ include: 
 
 async function findGroup(req: express.Request) {
   const group = await prisma.articleGroup.findFirst({ where: { id: String(req.params.id), tenantId: tid(req) } });
-  if (!group) throw notFound('Baugruppe');
+  if (!group) throw notFound(tr('Baugruppe'));
   return group;
 }
 
@@ -328,7 +329,7 @@ materialRouter.patch('/api/material/groups/:id', requirePerm('material', 'edit')
 /** Baugruppe auflösen: die Artikel bleiben erhalten */
 materialRouter.delete('/api/material/groups/:id', requirePerm('material', 'delete'), async (req, res) => {
   const { count } = await prisma.articleGroup.deleteMany({ where: { id: String(req.params.id), tenantId: tid(req) } });
-  if (!count) throw notFound('Baugruppe');
+  if (!count) throw notFound(tr('Baugruppe'));
   res.json({ ok: true });
 });
 
@@ -350,13 +351,13 @@ materialRouter.put('/api/material/import', requirePerm('material', 'create'), ex
   // Als application/json gesendete Dateien hat der allgemeine JSON-Parser bereits gelesen
   const body: unknown = req.body;
   const file = Buffer.isBuffer(body) ? body : body && typeof body === 'object' && Object.keys(body).length ? Buffer.from(JSON.stringify(body)) : null;
-  if (!file?.length) throw new HttpError(400, 'Keine Datei erhalten');
+  if (!file?.length) throw new HttpError(400, tr('Keine Datei erhalten'));
   const tenantId = tid(req);
   const analysis = await analyzeImport(tenantId, String(req.query.fileName ?? 'import.csv'), file);
   const { summary } = analysis;
-  if (summary.update && !can(req.perms!, 'material', 'edit')) throw new HttpError(403, 'Die Datei ändert vorhandene Artikel. Dafür fehlt das Recht „Material bearbeiten“.');
+  if (summary.update && !can(req.perms!, 'material', 'edit')) throw new HttpError(403, tr('Die Datei ändert vorhandene Artikel. Dafür fehlt das Recht „Material bearbeiten“.'));
   if (req.query.commit === 'true') {
-    if (!analysis.plans.length) throw new HttpError(400, 'Keine gültigen Artikel zum Importieren');
+    if (!analysis.plans.length) throw new HttpError(400, tr('Keine gültigen Artikel zum Importieren'));
     return void res.json(await commitImport(tenantId, req.user!.id, analysis));
   }
   res.json({
@@ -379,8 +380,8 @@ materialRouter.put(
     const tenantId = tid(req);
     const article = await findArticle(tenantId, String(req.params.id));
     const purchaseId = await purchaseParam(req, article.id);
-    const upload = uploadedFile(req, FILE_TYPES, 'PDF, JPG, PNG, WebP und HEIC');
-    const fileName = String(req.query.name ?? 'Quittung').replace(/[\\/\r\n"]/g, '_').slice(0, 200) || 'Quittung';
+    const upload = uploadedFile(req, FILE_TYPES, tr('PDF, JPG, PNG, WebP und HEIC'));
+    const fileName = String(req.query.name ?? tr('Quittung')).replace(/[\\/\r\n"]/g, '_').slice(0, 200) || tr('Quittung');
     const kind = req.query.kind === 'other' ? 'other' : 'receipt';
     const file = await prisma.articleFile.create({
       data: {
@@ -409,7 +410,7 @@ materialRouter.post('/api/material/articles/:id/files/:fileId', requirePerm('mat
   const tenantId = tid(req);
   const article = await findArticle(tenantId, String(req.params.id));
   const file = await prisma.articleFile.findFirst({ where: { id: String(req.params.fileId), tenantId, kind: { not: 'image' } }, select: { id: true } });
-  if (!file) throw notFound('Datei');
+  if (!file) throw notFound(tr('Datei'));
   const purchaseId = await purchaseParam(req, article.id);
   await prisma.articleFileLink.upsert({ where: { fileId_articleId: { fileId: file.id, articleId: article.id } }, create: { fileId: file.id, articleId: article.id }, update: {} });
   if (purchaseId) await prisma.purchaseFileLink.upsert({ where: { fileId_purchaseId: { fileId: file.id, purchaseId } }, create: { fileId: file.id, purchaseId }, update: {} });
@@ -427,21 +428,21 @@ materialRouter.delete('/api/material/articles/:id/files/:fileId', requirePerm('m
   const purchaseId = await purchaseParam(req, article.id);
   if (purchaseId) {
     const { count } = await prisma.purchaseFileLink.deleteMany({ where: { fileId, purchaseId } });
-    if (!count) throw notFound('Datei');
+    if (!count) throw notFound(tr('Datei'));
     if (await prisma.purchaseFileLink.count({ where: { fileId, purchase: { articleId: article.id } } })) return void res.json({ ok: true, deleted: false });
   }
   const [, { count }] = await prisma.$transaction([
     prisma.purchaseFileLink.deleteMany({ where: { fileId, purchase: { articleId: article.id } } }),
     prisma.articleFileLink.deleteMany({ where: { articleId: article.id, fileId, file: { tenantId } } }),
   ]);
-  if (!count) throw notFound('Datei');
+  if (!count) throw notFound(tr('Datei'));
   const deleted = await deleteOrphanFiles(tenantId);
   res.json({ ok: true, deleted: deleted.count > 0 });
 });
 
 materialRouter.get('/api/material/files/:id', requirePerm('material', 'view'), async (req, res) => {
   const file = await prisma.articleFile.findFirst({ where: { id: String(req.params.id), tenantId: tid(req) } });
-  if (!file) throw notFound('Datei');
+  if (!file) throw notFound(tr('Datei'));
   res.setHeader('Content-Type', file.mimeType);
   res.setHeader('Content-Length', String(file.size));
   // PDF-Betrachter der Browser vertragen die App-Policy nicht; erlaubt sind ohnehin nur PDF und Bilder (nosniff)
@@ -453,7 +454,7 @@ materialRouter.get('/api/material/files/:id', requirePerm('material', 'view'), a
 
 materialRouter.delete('/api/material/files/:id', requirePerm('material', 'edit'), async (req, res) => {
   const { count } = await prisma.articleFile.deleteMany({ where: { id: String(req.params.id), tenantId: tid(req) } });
-  if (!count) throw notFound('Datei');
+  if (!count) throw notFound(tr('Datei'));
   res.json({ ok: true });
 });
 
@@ -475,7 +476,7 @@ materialRouter.get('/api/material/reports', requirePerm('material', 'view'), asy
 /** Foto einer Meldung */
 materialRouter.get('/api/material/report-files/:id', requirePerm('material', 'view'), async (req, res) => {
   const file = await prisma.defectReportFile.findFirst({ where: { id: String(req.params.id), tenantId: tid(req) } });
-  if (!file) throw notFound('Foto');
+  if (!file) throw notFound(tr('Foto'));
   res.setHeader('Content-Type', file.mimeType);
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Content-Disposition', `inline; filename="${encodeURIComponent(file.fileName)}"`);
@@ -485,7 +486,7 @@ materialRouter.get('/api/material/report-files/:id', requirePerm('material', 'vi
 
 /** Meldung intern erfassen (z.B. mündlich gemeldet) */
 materialRouter.post('/api/material/articles/:id/reports', requirePerm('material', 'view'), async (req, res) => {
-  const body = z.object({ description: z.string().trim().min(3, 'Bitte den Defekt beschreiben').max(5000) }).parse(req.body);
+  const body = z.object({ description: z.string().trim().min(3, tr('Bitte den Defekt beschreiben')).max(5000) }).parse(req.body);
   const article = await findArticle(tid(req), String(req.params.id));
   const { report } = await createDefectReport(article.tenantId, article.id, {
     reporterName: req.user!.name,
@@ -508,7 +509,7 @@ materialRouter.patch('/api/material/reports/:id', requirePerm('material', 'edit'
   const body = reportUpdate.parse(req.body);
   const tenantId = tid(req);
   const report = await prisma.defectReport.findFirst({ where: { id: String(req.params.id), tenantId } });
-  if (!report) throw notFound('Meldung');
+  if (!report) throw notFound(tr('Meldung'));
   let articleId: string | null | undefined = undefined;
   if (body.articleId !== undefined) {
     articleId = body.articleId ? (await findArticle(tenantId, body.articleId)).id : null;
@@ -533,7 +534,7 @@ materialRouter.patch('/api/material/reports/:id', requirePerm('material', 'edit'
 
 materialRouter.delete('/api/material/reports/:id', requirePerm('material', 'delete'), async (req, res) => {
   const { count } = await prisma.defectReport.deleteMany({ where: { id: String(req.params.id), tenantId: tid(req) } });
-  if (!count) throw notFound('Meldung');
+  if (!count) throw notFound(tr('Meldung'));
   res.json({ ok: true });
 });
 

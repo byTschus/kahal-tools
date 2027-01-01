@@ -1,8 +1,10 @@
 import { Router, type Request, type Response } from 'express';
 import { prisma } from '../db.js';
 import { detectImageType, parseMultipart } from '../lib/multipart.js';
+import { currentLanguage, msg, tr } from '../lib/i18n.js';
 import { createLimiter } from '../lib/rateLimit.js';
 import { createDefectReport } from '../services/material.js';
+import { chosenLanguage, LANGUAGE_FIELDS, requestedLanguage, usePageLanguage } from '../services/language.js';
 import { LIVE_TENANT } from '../services/tenantState.js';
 
 /**
@@ -18,7 +20,7 @@ defectReportRouter.use('/melden', (_req, res, next) => {
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
-const STATUS_LABEL: Record<string, string> = { ok: '', defect: 'bereits als defekt gemeldet', repair: 'in Reparatur', retired: 'ausgemustert' };
+const STATUS_LABEL: Record<string, string> = { ok: '', defect: msg('bereits als defekt gemeldet'), repair: msg('in Reparatur'), retired: msg('ausgemustert') };
 
 /** Max. 10 Meldungen pro Stunde und IP */
 const rateLimited = createLimiter({ max: 10, windowMs: 3600_000 });
@@ -26,20 +28,23 @@ const rateLimited = createLimiter({ max: 10, windowMs: 3600_000 });
 /** Eigene, strenge Policy: kein JavaScript, Bilder und Formular nur von hier, nicht einbettbar */
 const PAGE_CSP = "default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'";
 
-async function tenantForToken(token: string) {
+/** Findet die Gemeinde und stellt die Seite auf ihre Sprache (oder die gewählte) um */
+async function tenantForToken(req: Request) {
+  const token = String(req.params.token);
   if (!/^[A-Za-z0-9_-]{10,40}$/.test(token)) return null;
   const row = await prisma.toolSetting.findFirst({
     where: { tool: 'material', data: { path: '$.reportToken', equals: token }, tenant: LIVE_TENANT },
-    include: { tenant: { select: { id: true, name: true, avatarUrl: true } } },
+    include: { tenant: { select: { id: true, name: true, avatarUrl: true, ...LANGUAGE_FIELDS } } },
   });
   const data = row?.data as { reportToken?: string; reportEnabled?: boolean } | undefined;
   if (!row || data?.reportToken !== token || data.reportEnabled === false) return null;
+  usePageLanguage(row.tenant, requestedLanguage(req) ?? chosenLanguage(req));
   return row.tenant;
 }
 
 function page(title: string, churchName: string, content: string) {
   return `<!doctype html>
-<html lang="de">
+<html lang="${currentLanguage()}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -78,14 +83,14 @@ function page(title: string, churchName: string, content: string) {
 <main>
 <div class="church">${esc(churchName)}</div>
 ${content}
-<footer><span>kahal.tools</span><a href="/datenschutz">Datenschutz</a><a href="/impressum">Impressum</a></footer>
+<footer><span>kahal.tools</span><a href="/datenschutz?lang=${currentLanguage()}">${tr('Datenschutz')}</a><a href="/impressum?lang=${currentLanguage()}">${tr('Impressum')}</a>${currentLanguage() === 'en' ? '<a href="?lang=de" hreflang="de" lang="de">Deutsch</a>' : '<a href="?lang=en" hreflang="en" lang="en">English</a>'}</footer>
 </main>
 </body>
 </html>`;
 }
 
 function notFoundPage(res: Response) {
-  res.status(404).setHeader('X-Robots-Tag', 'noindex').send(page('Nicht gefunden', 'kahal.tools', '<h1>Seite nicht gefunden</h1><p class="muted">Der Link ist ungültig oder nicht mehr aktiv.</p>'));
+  res.status(404).setHeader('X-Robots-Tag', 'noindex').send(page(tr('Nicht gefunden'), 'kahal.tools', `<h1>${tr('Seite nicht gefunden')}</h1><p class="muted">${tr('Der Link ist ungültig oder nicht mehr aktiv.')}</p>`));
 }
 
 interface FormValues {
@@ -101,7 +106,7 @@ const MAX_PHOTO_SIZE = 10 * 1024 * 1024;
 
 async function renderForm(req: Request, res: Response, values: FormValues = {}, error?: string, status = 200) {
   const token = String(req.params.token);
-  const tenant = await tenantForToken(token);
+  const tenant = await tenantForToken(req);
   if (!tenant) return notFoundPage(res);
   const fixedId = req.params.articleId ? String(req.params.articleId) : undefined;
   // Direkter Link (z.B. QR-Code): Artikel fest vorgegeben; sonst beschreibt die Person das Gerät selbst
@@ -118,36 +123,36 @@ async function renderForm(req: Request, res: Response, values: FormValues = {}, 
 
   const articleField = fixed
     ? `<div class="article">${fixed.imageUrl ? `<img src="${esc(imageSrc(fixed)!)}" alt="" referrerpolicy="no-referrer">` : ''}<div><b>${esc(fixed.name)}</b><span class="muted">${esc(
-        [[fixed.brand, fixed.model].filter(Boolean).join(' '), fixed.group && `Teil von ${fixed.group.name}`].filter(Boolean).join(' · '),
-      )}</span>${STATUS_LABEL[fixed.status] ? `<div class="muted">Hinweis: ${esc(STATUS_LABEL[fixed.status])}</div>` : ''}</div></div>`
-    : `<label for="item">Welches Gerät ist betroffen?</label>
-<input id="item" name="item" required maxlength="255" placeholder="z.B. Funkmikrofon 2 im Saal" value="${esc(values.item ?? '')}">`;
+        [[fixed.brand, fixed.model].filter(Boolean).join(' '), fixed.group && tr('Teil von {name}', { name: fixed.group.name })].filter(Boolean).join(' · '),
+      )}</span>${STATUS_LABEL[fixed.status] ? `<div class="muted">${esc(tr('Hinweis: {status}', { status: tr(STATUS_LABEL[fixed.status]) }))}</div>` : ''}</div></div>`
+    : `<label for="item">${tr('Welches Gerät ist betroffen?')}</label>
+<input id="item" name="item" required maxlength="255" placeholder="${esc(tr('z.B. Funkmikrofon 2 im Saal'))}" value="${esc(values.item ?? '')}">`;
 
   res.status(status);
   res.setHeader('X-Robots-Tag', 'noindex, nofollow');
   res.setHeader('Cache-Control', 'no-store');
   res.send(
     page(
-      'Defekt melden',
+      tr('Defekt melden'),
       tenant.name,
-      `<h1>Defekt melden</h1>
+      `<h1>${tr('Defekt melden')}</h1>
 <form class="card" method="post" enctype="multipart/form-data">
 ${error ? `<p class="error">${esc(error)}</p>` : ''}
 ${articleField}
-<label for="description">Was ist defekt?</label>
-<textarea id="description" name="description" required maxlength="5000" placeholder="z.B. Mikrofon knackt beim Bewegen des Kabels">${esc(values.description ?? '')}</textarea>
-<label for="photos">Fotos (optional)</label>
+<label for="description">${tr('Was ist defekt?')}</label>
+<textarea id="description" name="description" required maxlength="5000" placeholder="${esc(tr('z.B. Mikrofon knackt beim Bewegen des Kabels'))}">${esc(values.description ?? '')}</textarea>
+<label for="photos">${tr('Fotos (optional)')}</label>
 <input id="photos" name="photos" type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif" multiple>
-<div class="hint">Bis zu ${MAX_PHOTOS} Fotos, je höchstens ${MAX_PHOTO_SIZE / 1024 / 1024} MB.${error ? ' Bitte Fotos erneut auswählen.' : ''}</div>
-<label for="name">Dein Name</label>
+<div class="hint">${tr('Bis zu {n} Fotos, je höchstens {size} MB.', { n: MAX_PHOTOS, size: MAX_PHOTO_SIZE / 1024 / 1024 })}${error ? ` ${tr('Bitte Fotos erneut auswählen.')}` : ''}</div>
+<label for="name">${tr('Dein Name')}</label>
 <input id="name" name="name" required maxlength="190" autocomplete="name" value="${esc(values.name ?? '')}">
-<label for="email">Deine E-Mail (optional)</label>
+<label for="email">${tr('Deine E-Mail (optional)')}</label>
 <input id="email" name="email" type="email" maxlength="190" autocomplete="email" value="${esc(values.email ?? '')}">
-<label for="phone">Deine Telefonnummer (optional)</label>
+<label for="phone">${tr('Deine Telefonnummer (optional)')}</label>
 <input id="phone" name="phone" type="tel" maxlength="30" autocomplete="tel" value="${esc(values.phone ?? '')}">
-<div class="hint">Für Rückfragen. Die Meldung geht an die Verantwortlichen der Gemeinde.</div>
-<div class="hp" aria-hidden="true"><label for="website">Webseite</label><input id="website" name="website" tabindex="-1" autocomplete="off"></div>
-<button type="submit">Meldung senden</button>
+<div class="hint">${tr('Für Rückfragen. Die Meldung geht an die Verantwortlichen der Gemeinde.')}</div>
+<div class="hp" aria-hidden="true"><label for="website">${tr('Webseite')}</label><input id="website" name="website" tabindex="-1" autocomplete="off"></div>
+<button type="submit">${tr('Meldung senden')}</button>
 </form>`,
     ),
   );
@@ -155,7 +160,7 @@ ${articleField}
 
 /** Bild eines Artikels für die Meldeseite */
 defectReportRouter.get('/melden/:token/bild/:articleId', async (req, res) => {
-  const tenant = await tenantForToken(String(req.params.token));
+  const tenant = await tenantForToken(req);
   const article = tenant ? await prisma.article.findFirst({ where: { id: String(req.params.articleId), tenantId: tenant.id }, select: { imageUrl: true } }) : null;
   const fileId = article?.imageUrl?.startsWith('/api/material/files/') ? article.imageUrl.slice('/api/material/files/'.length) : null;
   const file = fileId ? await prisma.articleFile.findFirst({ where: { id: fileId, tenantId: tenant!.id, kind: 'image' } }) : null;
@@ -168,14 +173,14 @@ defectReportRouter.get('/melden/:token/bild/:articleId', async (req, res) => {
 defectReportRouter.get(['/melden/:token', '/melden/:token/:articleId'], (req, res) => renderForm(req, res));
 
 defectReportRouter.post(['/melden/:token', '/melden/:token/:articleId'], async (req, res) => {
-  const tenant = await tenantForToken(String(req.params.token));
+  const tenant = await tenantForToken(req);
   if (!tenant) return notFoundPage(res);
   // Vor dem Einlesen der Fotos prüfen, damit niemand massenhaft Uploads schicken kann
   if (rateLimited(req.ip ?? 'unknown')) {
     req.resume();
-    return renderForm(req, res, {}, 'Zu viele Meldungen in kurzer Zeit. Bitte später nochmals versuchen.', 429);
+    return renderForm(req, res, {}, tr('Zu viele Meldungen in kurzer Zeit. Bitte später nochmals versuchen.'), 429);
   }
-  if (!req.is('multipart/form-data')) return renderForm(req, res, {}, 'Das Formular konnte nicht gelesen werden. Bitte erneut versuchen.', 400);
+  if (!req.is('multipart/form-data')) return renderForm(req, res, {}, tr('Das Formular konnte nicht gelesen werden. Bitte erneut versuchen.'), 400);
   const { fields, files, error } = await parseMultipart(req, { maxFiles: MAX_PHOTOS, maxFileSize: MAX_PHOTO_SIZE });
   const fixedId = req.params.articleId ? String(req.params.articleId) : null;
   const values: FormValues = {
@@ -188,25 +193,25 @@ defectReportRouter.post(['/melden/:token', '/melden/:token/:articleId'], async (
   const done = () =>
     res.send(
       page(
-        'Danke',
+        tr('Danke'),
         tenant.name,
-        `<h1>Danke für deine Meldung</h1><div class="ok">Die Verantwortlichen wurden informiert und kümmern sich darum.</div><p><a href="/melden/${esc(String(req.params.token))}">Weiteren Defekt melden</a></p>`,
+        `<h1>${tr('Danke für deine Meldung')}</h1><div class="ok">${tr('Die Verantwortlichen wurden informiert und kümmern sich darum.')}</div><p><a href="/melden/${esc(String(req.params.token))}?lang=${currentLanguage()}">${tr('Weiteren Defekt melden')}</a></p>`,
       ),
     );
   // Verstecktes Feld ausgefüllt: vermutlich ein Bot – so tun, als hätte es geklappt
   if (fields.website) return done();
   const fail = (message: string) => renderForm(req, res, values, message, 400);
   if (error) return fail(error);
-  if (!fixedId && values.item!.length < 2) return fail('Bitte angeben, welches Gerät betroffen ist.');
-  if (values.description!.length < 3) return fail('Bitte den Defekt kurz beschreiben.');
-  if (!values.name) return fail('Bitte deinen Namen angeben.');
-  if (values.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(values.email)) return fail('Die E-Mail-Adresse ist ungültig.');
-  if (values.phone && !/^\+?[0-9 ()/.-]{6,30}$/.test(values.phone)) return fail('Die Telefonnummer ist ungültig.');
+  if (!fixedId && values.item!.length < 2) return fail(tr('Bitte angeben, welches Gerät betroffen ist.'));
+  if (values.description!.length < 3) return fail(tr('Bitte den Defekt kurz beschreiben.'));
+  if (!values.name) return fail(tr('Bitte deinen Namen angeben.'));
+  if (values.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(values.email)) return fail(tr('Die E-Mail-Adresse ist ungültig.'));
+  if (values.phone && !/^\+?[0-9 ()/.-]{6,30}$/.test(values.phone)) return fail(tr('Die Telefonnummer ist ungültig.'));
   // Nur echte Bilder annehmen (Typ anhand des Inhalts, nicht der Angabe des Browsers)
   const photos = [];
   for (const f of files) {
     const type = detectImageType(f.data);
-    if (!type) return fail(`„${f.fileName}“ ist kein unterstütztes Foto (JPEG, PNG, WebP oder HEIC).`);
+    if (!type) return fail(tr('„{name}“ ist kein unterstütztes Foto (JPEG, PNG, WebP oder HEIC).', { name: f.fileName }));
     photos.push({ fileName: f.fileName, mimeType: type, data: f.data });
   }
   let articleId: string | null = null;

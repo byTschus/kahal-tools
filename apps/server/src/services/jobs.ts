@@ -1,3 +1,4 @@
+import { tr } from '../lib/i18n.js';
 import type { Job } from '@prisma/client';
 import { prisma } from '../db.js';
 import { LIVE_TENANT } from './tenantState.js';
@@ -46,12 +47,12 @@ export async function claimJob(workerId: string, types: string[]) {
     const job = await prisma.job.findUniqueOrThrow({ where: { id: candidate.id } });
     const handler = handlers.get(job.type);
     if (!handler) {
-      await failJob(job, `Kein Handler für Typ ${job.type}`, false);
+      await failJob(job, tr('Kein Handler für Typ {type}', { type: job.type }), false);
       continue;
     }
     try {
       const payload = await handler.buildPayload(job);
-      await handler.onProgress?.(job, 0, 'Wird verarbeitet');
+      await handler.onProgress?.(job, 0, tr('Wird verarbeitet'));
       return { id: job.id, type: job.type, attempt: job.attempts, payload };
     } catch (err) {
       await failJob(job, err instanceof Error ? err.message : String(err), false);
@@ -105,7 +106,7 @@ export async function recoverStaleJobs() {
   const stale = await prisma.job.findMany({
     where: { status: 'processing', lockedAt: { lt: new Date(Date.now() - LOCK_TIMEOUT_MS) } },
   });
-  for (const job of stale) await failJob(job, 'Worker antwortet nicht mehr (Timeout)');
+  for (const job of stale) await failJob(job, tr('Worker antwortet nicht mehr (Timeout)'));
   return stale.length;
 }
 

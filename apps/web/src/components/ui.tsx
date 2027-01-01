@@ -1,3 +1,4 @@
+import { tr } from '../lib/i18n';
 import { AlertCircle, CheckCircle2, Info, TriangleAlert, X, type LucideIcon } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
@@ -19,7 +20,7 @@ export function Button({ variant, size, busy, icon: Icon, children, className = 
   );
 }
 
-export function Spinner({ label = 'Wird geladen …' }: { label?: string }) {
+export function Spinner({ label = tr('Wird geladen …') }: { label?: string }) {
   return (
     <div className="center">
       <span className="spinner" /> {label}
@@ -105,7 +106,7 @@ export function Modal({ title, onClose, children, footer, wide, full }: ModalPro
       <div className={`modal ${full ? 'full' : wide ? 'wide' : ''}`} role="dialog" aria-modal="true">
         <div className="modal-header">
           <h2>{title}</h2>
-          <Button variant="ghost" size="small" icon={X} onClick={onClose} aria-label="Schliessen" />
+          <Button variant="ghost" size="small" icon={X} onClick={onClose} aria-label={tr('Schliessen')} />
         </div>
         <div className="modal-body">{children}</div>
         {footer && <div className="modal-footer">{footer}</div>}
@@ -118,8 +119,8 @@ export function Modal({ title, onClose, children, footer, wide, full }: ModalPro
 /** Button mit Rückfrage */
 export function ConfirmButton({
   onConfirm,
-  question = 'Wirklich löschen?',
-  children = 'Löschen',
+  question = tr('Wirklich löschen?'),
+  children = tr('Löschen'),
   icon,
   ...props
 }: { onConfirm: () => void | Promise<void>; question?: string; children?: ReactNode; icon?: LucideIcon } & Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'onClick'>) {
@@ -242,7 +243,7 @@ export function Saved({ show }: { show: boolean }) {
   if (!show) return null;
   return (
     <span className="meta saved-note" style={{ color: 'var(--success)' }}>
-      <CheckCircle2 size={15} /> Gespeichert
+      <CheckCircle2 size={15} />{' '}{tr('Gespeichert')}
     </span>
   );
 }

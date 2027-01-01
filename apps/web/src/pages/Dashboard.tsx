@@ -1,3 +1,4 @@
+import { locale, rich, tr } from '../lib/i18n';
 import { ArrowRight, Lock, Plus } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
@@ -15,7 +16,7 @@ import type { WikiOverview } from './wiki/types';
 
 function greeting() {
   const h = new Date().getHours();
-  return h < 11 ? 'Guten Morgen' : h < 18 ? 'Guten Tag' : 'Guten Abend';
+  return h < 11 ? tr('Guten Morgen') : h < 18 ? tr('Guten Tag') : tr('Guten Abend');
 }
 
 /** Je Tool eine Kachel mit dem, was gerade wichtig ist */
@@ -37,8 +38,8 @@ export function Dashboard() {
       <PageHeader title={`${greeting()}, ${me.user.name.split(' ')[0]}`} description={me.tenant.name} />
       {tools.length === 0 ? (
         <Card>
-          <Empty icon={Lock} title="Noch keine Tools freigegeben">
-            Ein Administrator deiner Gemeinde kann dir Zugriff geben.
+          <Empty icon={Lock} title={tr('Noch keine Tools freigegeben')}>
+            {tr('Ein Administrator deiner Gemeinde kann dir Zugriff geben.')}
           </Empty>
         </Card>
       ) : (
@@ -75,7 +76,7 @@ function Widget({ tool, action, error, loading, children }: { tool: ToolKey; act
       <div className="widget-body">
         {error ? (
           error.code === 'no-streaming' ? (
-            <p className="muted">Noch kein YouTube-Kanal verbunden.</p>
+            <p className="muted">{tr('Noch kein YouTube-Kanal verbunden.')}</p>
           ) : (
             <Alert>{error.message}</Alert>
           )
@@ -105,28 +106,28 @@ function LivestreamWidget() {
   const can = useCan();
   const { data, error } = useApi<{ items: Broadcast[] }>('/api/livestreams?status=upcoming');
   return (
-    <Widget tool="livestream" error={error} loading={!data} action={can('livestream', 'create') && !error ? { to: '/livestream?new=1', label: 'Livestream' } : undefined}>
+    <Widget tool="livestream" error={error} loading={!data} action={can('livestream', 'create') && !error ? { to: '/livestream?new=1', label: tr('Livestream') } : undefined}>
       {data?.items.length ? (
-        data.items.slice(0, 4).map((b) => <WidgetRow key={b.id} to="/livestream" title={b.title} sub={fmtDate(b.scheduledStart)} aside={<Badge color="blue">Geplant</Badge>} />)
+        data.items.slice(0, 4).map((b) => <WidgetRow key={b.id} to="/livestream" title={b.title} sub={fmtDate(b.scheduledStart)} aside={<Badge color="blue">{tr('Geplant')}</Badge>} />)
       ) : (
-        <p className="muted">Es ist kein Livestream geplant.</p>
+        <p className="muted">{tr('Es ist kein Livestream geplant.')}</p>
       )}
     </Widget>
   );
 }
 
 const PODCAST_STATUS: Record<Podcast['status'], ReactNode> = {
-  queued: <Badge color="yellow">Wartet</Badge>,
-  processing: <Badge color="blue">In Arbeit</Badge>,
+  queued: <Badge color="yellow">{tr('Wartet')}</Badge>,
+  processing: <Badge color="blue">{tr('In Arbeit')}</Badge>,
   published: null,
-  failed: <Badge color="red">Fehlgeschlagen</Badge>,
+  failed: <Badge color="red">{tr('Fehlgeschlagen')}</Badge>,
 };
 
 function PodcastWidget() {
   const can = useCan();
   const { data, error } = useApi<Podcast[]>('/api/podcasts');
   return (
-    <Widget tool="podcast" error={error} loading={!data} action={can('podcast', 'create') ? { to: '/podcast/new', label: 'Podcast' } : undefined}>
+    <Widget tool="podcast" error={error} loading={!data} action={can('podcast', 'create') ? { to: '/podcast/new', label: tr('Podcast') } : undefined}>
       {data?.length ? (
         data
           .slice(0, 4)
@@ -134,7 +135,7 @@ function PodcastWidget() {
             <WidgetRow key={p.id} to={`/podcast?open=${p.id}`} title={p.title} sub={[fmtDate(p.publishedAt ?? p.createdAt, false), p.speaker].filter(Boolean).join(' · ')} aside={PODCAST_STATUS[p.status]} />
           ))
       ) : (
-        <p className="muted">Noch keine Podcasts.</p>
+        <p className="muted">{tr('Noch keine Podcasts.')}</p>
       )}
     </Widget>
   );
@@ -148,29 +149,29 @@ function VisitorsWidget() {
     .sort((a, b) => a.eventDate.localeCompare(b.eventDate))
     .slice(-12)
     .map((c) => ({
-      label: new Date(c.eventDate).toLocaleDateString('de-CH', { day: '2-digit', month: '2-digit' }),
+      label: new Date(c.eventDate).toLocaleDateString(locale(), { day: '2-digit', month: '2-digit' }),
       title: c.eventTitle,
       values: { onSite: c.values.reduce((s, v) => s + v.value, 0), livestream: c.livestreamEnabled ? (c.livestreamCount ?? 0) : 0 },
     }));
   const last = rows.at(-1);
   return (
-    <Widget tool="visitors" error={error} loading={!data} action={can('visitors', 'create') ? { to: '/visitors?new=1', label: 'Erfassen' } : undefined}>
+    <Widget tool="visitors" error={error} loading={!data} action={can('visitors', 'create') ? { to: '/visitors?new=1', label: tr('Erfassen') } : undefined}>
       {last ? (
         <>
           <p style={{ margin: 0 }}>
-            Zuletzt <b>{fmtNumber(last.values.onSite + last.values.livestream)}</b> Besucher <span className="muted">({last.title})</span>
+            {rich('Zuletzt {b} Besucher {text}', { b: <b>{fmtNumber(last.values.onSite + last.values.livestream)}</b>, text: <span className="muted">({last.title})</span> })}
           </p>
           <BarChart
             height={150}
             data={rows}
             series={[
-              { key: 'onSite', label: 'Vor Ort', color: 'var(--chart-1)' },
-              { key: 'livestream', label: 'Livestream', color: 'var(--chart-5)' },
+              { key: 'onSite', label: tr('Vor Ort'), color: 'var(--chart-1)' },
+              { key: 'livestream', label: tr('Livestream'), color: 'var(--chart-5)' },
             ]}
           />
         </>
       ) : (
-        <p className="muted">In den letzten vier Monaten wurde nichts erfasst.</p>
+        <p className="muted">{tr('In den letzten vier Monaten wurde nichts erfasst.')}</p>
       )}
     </Widget>
   );
@@ -183,20 +184,20 @@ function MaterialWidget() {
   const open = (reports ?? []).filter((r) => r.status !== 'resolved');
   const broken = (articles ?? []).filter((a) => (a.status === 'defect' || a.status === 'repair') && !open.some((r) => r.articleId === a.id));
   return (
-    <Widget tool="material" error={error} loading={!reports || !articles} action={can('material', 'create') ? { to: '/material?article=new', label: 'Artikel' } : undefined}>
+    <Widget tool="material" error={error} loading={!reports || !articles} action={can('material', 'create') ? { to: '/material?article=new', label: tr('Artikel') } : undefined}>
       {open.slice(0, 4).map((r) => (
         <WidgetRow
           key={r.id}
           to={`/material?tab=reports&report=${r.id}`}
-          title={r.article?.name ?? r.itemText ?? 'Unbekanntes Gerät'}
+          title={r.article?.name ?? r.itemText ?? tr('Unbekanntes Gerät')}
           sub={r.description}
-          aside={r.status === 'open' ? <Badge color="red">Gemeldet</Badge> : <Badge color="yellow">In Bearbeitung</Badge>}
+          aside={r.status === 'open' ? <Badge color="red">{tr('Gemeldet')}</Badge> : <Badge color="yellow">{tr('In Bearbeitung')}</Badge>}
         />
       ))}
       {broken.slice(0, Math.max(0, 4 - open.length)).map((a) => (
         <WidgetRow key={a.id} to={`/material?article=${a.id}`} title={a.name} aside={<Badge color={ARTICLE_STATUS[a.status].color}>{ARTICLE_STATUS[a.status].label}</Badge>} />
       ))}
-      {!open.length && !broken.length && <p className="muted">{articles?.length ? 'Keine Defekte und keine offenen Meldungen.' : 'Noch kein Material erfasst.'}</p>}
+      {!open.length && !broken.length && <p className="muted">{articles?.length ? tr('Keine Defekte und keine offenen Meldungen.') : tr('Noch kein Material erfasst.')}</p>}
     </Widget>
   );
 }
@@ -206,15 +207,15 @@ function RentalWidget() {
   const { data, error } = useApi<RentalSummary[]>('/api/rental/rentals');
   const now = today();
   const state = (r: RentalSummary) => rentalState(r, now);
-  const overdue = (data ?? []).filter((r) => state(r).label === 'Überfällig');
+  const overdue = (data ?? []).filter((r) => state(r).label === tr('Überfällig'));
   const next = (data ?? []).filter((r) => r.status !== 'cancelled' && r.endDate >= now && !overdue.includes(r)).sort((a, b) => a.startDate.localeCompare(b.startDate));
   const shown = [...overdue, ...next].slice(0, 4);
   return (
-    <Widget tool="rental" error={error} loading={!data} action={can('rental', 'create') ? { to: '/material?tab=rentals&rental=new', label: 'Vermietung' } : undefined}>
+    <Widget tool="rental" error={error} loading={!data} action={can('rental', 'create') ? { to: '/material?tab=rentals&rental=new', label: tr('Vermietung') } : undefined}>
       {shown.map((r) => (
         <WidgetRow key={r.id} to={`/material?tab=rentals&rental=${r.id}`} title={r.title} sub={[period(r.startDate, r.endDate), r.customer].filter(Boolean).join(' · ')} aside={<Badge color={state(r).color}>{state(r).label}</Badge>} />
       ))}
-      {!shown.length && <p className="muted">Keine aktuellen Vermietungen.</p>}
+      {!shown.length && <p className="muted">{tr('Keine aktuellen Vermietungen.')}</p>}
     </Widget>
   );
 }
@@ -224,11 +225,11 @@ function WikiWidget() {
   const { data, error } = useApi<WikiOverview>('/api/wiki');
   const recent = [...(data?.pages ?? [])].sort((a, b) => b.editedAt.localeCompare(a.editedAt)).slice(0, 4);
   return (
-    <Widget tool="wiki" error={error} loading={!data} action={can('wiki', 'create') && data?.spaces.length ? { to: '/wiki?new=1', label: 'Seite' } : undefined}>
+    <Widget tool="wiki" error={error} loading={!data} action={can('wiki', 'create') && data?.spaces.length ? { to: '/wiki?new=1', label: tr('Seite') } : undefined}>
       {recent.length ? (
         recent.map((p) => <WidgetRow key={p.id} to={`/wiki/${p.id}`} title={p.title} sub={`${fmtDate(p.editedAt, false)} · ${p.updatedBy}`} />)
       ) : (
-        <p className="muted">Noch keine Seiten.</p>
+        <p className="muted">{tr('Noch keine Seiten.')}</p>
       )}
     </Widget>
   );
@@ -242,11 +243,11 @@ function PasswordsWidget() {
     .sort((a, b) => b.count - a.count)
     .slice(0, 4);
   return (
-    <Widget tool="passwords" error={error} loading={!data} action={can('passwords', 'create') ? { to: '/passwords?new=1', label: 'Eintrag' } : undefined}>
+    <Widget tool="passwords" error={error} loading={!data} action={can('passwords', 'create') ? { to: '/passwords?new=1', label: tr('Eintrag') } : undefined}>
       {top.map((c) => (
-        <WidgetRow key={c.id} to={`/passwords?category=${c.id}`} title={c.name} aside={<small className="muted">{c.count === 1 ? '1 Eintrag' : `${c.count} Einträge`}</small>} />
+        <WidgetRow key={c.id} to={`/passwords?category=${c.id}`} title={c.name} aside={<small className="muted">{c.count === 1 ? '1 Eintrag' : tr('{count} Einträge', { count: c.count })}</small>} />
       ))}
-      {!top.length && <p className="muted">{data?.entries.length ? `${data.entries.length} Einträge, noch ohne Kategorien.` : 'Noch keine Einträge.'}</p>}
+      {!top.length && <p className="muted">{data?.entries.length ? tr('{n} Einträge, noch ohne Kategorien.', { n: data.entries.length }) : tr('Noch keine Einträge.')}</p>}
     </Widget>
   );
 }

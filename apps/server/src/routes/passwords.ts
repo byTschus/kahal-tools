@@ -1,3 +1,4 @@
+import { msg, tr } from '../lib/i18n.js';
 import { Router, type Request } from 'express';
 import type { PasswordCategory } from '@prisma/client';
 import { z } from 'zod';
@@ -46,7 +47,7 @@ async function accessibleCategories(req: Request) {
 /** Eintrag laden und Zugriff prüfen */
 async function findEntry(req: Request, id: string) {
   const entry = await prisma.passwordEntry.findFirst({ where: { id, tenantId: tid(req) }, include: { category: true } });
-  if (!entry || !canAccess(req, entry.category)) throw notFound('Eintrag');
+  if (!entry || !canAccess(req, entry.category)) throw notFound(tr('Eintrag'));
   return entry;
 }
 
@@ -54,7 +55,7 @@ async function findEntry(req: Request, id: string) {
 async function checkCategory(req: Request, categoryId: string | null | undefined) {
   if (!categoryId) return null;
   const category = await prisma.passwordCategory.findFirst({ where: { id: categoryId, tenantId: tid(req) } });
-  if (!category || !canAccess(req, category)) throw new HttpError(400, 'Kategorie nicht gefunden');
+  if (!category || !canAccess(req, category)) throw new HttpError(400, tr('Kategorie nicht gefunden'));
   return category.id;
 }
 
@@ -102,7 +103,7 @@ passwordsRouter.get('/api/passwords', requirePerm('passwords', 'view'), async (r
 const emptyToNull = (v: string | null | undefined) => (v === undefined ? undefined : v || null);
 
 const entrySchema = z.object({
-  title: z.string().trim().min(1, 'Titel fehlt').max(190),
+  title: z.string().trim().min(1, msg('Titel fehlt')).max(190),
   username: z.string().trim().max(255).nullish().transform(emptyToNull),
   url: z.string().trim().max(2000).nullish().transform(emptyToNull),
   categoryId: z.string().nullish().transform(emptyToNull),
@@ -135,7 +136,7 @@ const secretLimit = rateLimit({
   max: 60,
   windowMs: 10 * 60_000,
   key: (req) => `pw:${req.user!.id}`,
-  message: 'Zu viele Passwörter in kurzer Zeit abgerufen. Bitte in ein paar Minuten erneut versuchen.',
+  message: msg('Zu viele Passwörter in kurzer Zeit abgerufen. Bitte in ein paar Minuten erneut versuchen.'),
 });
 
 passwordsRouter.get('/api/passwords/:id/secret', requirePerm('passwords', 'view'), secretLimit, async (req, res) => {
@@ -188,7 +189,7 @@ passwordsRouter.get('/api/passwords/:id/log', requirePerm('passwords', 'view'), 
 // ----- Kategorien (Recht "Einstellungen") -----
 
 const categorySchema = z.object({
-  name: z.string().trim().min(1, 'Name fehlt').max(100),
+  name: z.string().trim().min(1, msg('Name fehlt')).max(100),
   color: z.enum(COLORS).default('blue'),
   groupIds: z.array(z.string()).max(100).default([]),
 });
@@ -210,7 +211,7 @@ passwordsRouter.patch('/api/passwords-categories/:id', requirePerm('passwords', 
   const body = categorySchema.partial().parse(req.body);
   const tenantId = tid(req);
   const category = await prisma.passwordCategory.findFirst({ where: { id: String(req.params.id), tenantId } });
-  if (!category || !canAccess(req, category)) throw notFound('Kategorie');
+  if (!category || !canAccess(req, category)) throw notFound(tr('Kategorie'));
   const updated = await prisma.passwordCategory.update({
     where: { id: category.id },
     data: { name: body.name, color: body.color, groupIds: body.groupIds ? await validGroupIds(tenantId, body.groupIds) : undefined },
@@ -220,9 +221,9 @@ passwordsRouter.patch('/api/passwords-categories/:id', requirePerm('passwords', 
 
 passwordsRouter.delete('/api/passwords-categories/:id', requirePerm('passwords', 'settings'), async (req, res) => {
   const category = await prisma.passwordCategory.findFirst({ where: { id: String(req.params.id), tenantId: tid(req) }, include: { _count: { select: { entries: true } } } });
-  if (!category || !canAccess(req, category)) throw notFound('Kategorie');
+  if (!category || !canAccess(req, category)) throw notFound(tr('Kategorie'));
   // Sonst würden eingeschränkte Einträge plötzlich für alle sichtbar
-  if (category._count.entries) throw new HttpError(409, 'Die Kategorie enthält noch Einträge. Bitte zuerst verschieben oder löschen.');
+  if (category._count.entries) throw new HttpError(409, tr('Die Kategorie enthält noch Einträge. Bitte zuerst verschieben oder löschen.'));
   await prisma.passwordCategory.delete({ where: { id: category.id } });
   res.json({ ok: true });
 });

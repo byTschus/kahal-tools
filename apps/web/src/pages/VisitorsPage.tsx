@@ -1,3 +1,4 @@
+import { locale, rich, tr } from '../lib/i18n';
 import { Download, Plus, RefreshCw, Trash2, Users } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
@@ -34,10 +35,10 @@ const LIVESTREAM_COLOR = 'var(--chart-5)';
 
 const DAY = 86_400_000;
 const RANGES = [
-  { key: '3m', label: '3 Monate', from: () => isoDate(new Date(Date.now() - 91 * DAY)) },
-  { key: '12m', label: '12 Monate', from: () => isoDate(new Date(Date.now() - 365 * DAY)) },
-  { key: 'year', label: 'Dieses Jahr', from: () => `${new Date().getFullYear()}-01-01` },
-  { key: 'all', label: 'Alles', from: () => '2000-01-01' },
+  { key: '3m', label: tr('3 Monate'), from: () => isoDate(new Date(Date.now() - 91 * DAY)) },
+  { key: '12m', label: tr('12 Monate'), from: () => isoDate(new Date(Date.now() - 365 * DAY)) },
+  { key: 'year', label: tr('Dieses Jahr'), from: () => `${new Date().getFullYear()}-01-01` },
+  { key: 'all', label: tr('Alles'), from: () => '2000-01-01' },
 ];
 
 type Open = { kind: 'edit'; count: VisitorCount } | { kind: 'new'; plan: PlanningEvent | null };
@@ -86,23 +87,23 @@ export function VisitorsPage() {
   ) : loading && !counts ? (
     <Spinner />
   ) : !counts?.length ? (
-    <Empty icon={Users} title="Keine Erfassungen">
-      Im gewählten Zeitraum wurden keine Besucher erfasst.
+    <Empty icon={Users} title={tr('Keine Erfassungen')}>
+      {tr('Im gewählten Zeitraum wurden keine Besucher erfasst.')}
     </Empty>
   ) : (
     <div className="table-wrap">
       <table>
         <thead>
           <tr>
-            <th>Datum</th>
-            <th>Event</th>
+            <th>{tr('Datum')}</th>
+            <th>{tr('Event')}</th>
             {columns.map((l) => (
               <th key={l.id} className="num">
                 {l.name}
               </th>
             ))}
-            <th className="num">Livestream</th>
-            <th className="num">Total</th>
+            <th className="num">{tr('Livestream')}</th>
+            <th className="num">{tr('Total')}</th>
             <th></th>
           </tr>
         </thead>
@@ -122,14 +123,14 @@ export function VisitorsPage() {
                     <div className="cell-title">{c.eventTitle}</div>
                   )}
                   {c.notes && <div className="cell-sub">{c.notes}</div>}
-                  {c.imported && !c.planId && <Badge plain>Importiert</Badge>}
+                  {c.imported && !c.planId && <Badge plain>{tr('Importiert')}</Badge>}
                 </td>
                 {columns.map((l) => (
                   <td key={l.id} className="num">
                     {fmtNumber(c.values.find((v) => v.locationId === l.id)?.value)}
                   </td>
                 ))}
-                <td className="num" title={c.livestreamMode === 'views' ? 'Aufrufe' : 'Gleichzeitige Zuschauer'}>
+                <td className="num" title={c.livestreamMode === 'views' ? tr('Aufrufe') : tr('Gleichzeitige Zuschauer')}>
                   {c.livestreamEnabled ? fmtNumber(c.livestreamCount) : '–'}
                 </td>
                 <td className="num">
@@ -138,7 +139,7 @@ export function VisitorsPage() {
                 <td onClick={(e) => e.stopPropagation()}>
                   <div className="actions">
                     {can('visitors', 'delete') && (
-                      <ConfirmButton icon={Trash2} title="Löschen" aria-label={`Erfassung ${c.eventTitle} löschen`} question={`Erfassung „${c.eventTitle}“ löschen?`} onConfirm={() => remove(c)}>
+                      <ConfirmButton icon={Trash2} title={tr('Löschen')} aria-label={tr('Erfassung {eventTitle} löschen', { eventTitle: c.eventTitle })} question={tr('Erfassung „{eventTitle}“ löschen?', { eventTitle: c.eventTitle })} onConfirm={() => remove(c)}>
                         {null}
                       </ConfirmButton>
                     )}
@@ -152,7 +153,7 @@ export function VisitorsPage() {
     </div>
   );
   const todo = missing.length > 0 && (
-    <Card title="Noch nicht erfasst">
+    <Card title={tr('Noch nicht erfasst')}>
       <div className="stack" style={{ gap: 6 }}>
         {missing.map((p) => (
           <div key={p.id} className={`todo-row ${open?.kind === 'new' && open.plan?.id === p.id ? 'selected' : ''}`}>
@@ -161,7 +162,7 @@ export function VisitorsPage() {
               <small className="muted">{fmtDate(p.startsAt)}</small>
             </span>
             <Button size="small" icon={Plus} onClick={() => show({ kind: 'new', plan: p })}>
-              Erfassen
+              {tr('Erfassen')}
             </Button>
           </div>
         ))}
@@ -179,7 +180,7 @@ export function VisitorsPage() {
   ) : (
     <>
       <KeyFigures stats={stats.data} />
-      <Card title="Besucher pro Event">
+      <Card title={tr('Besucher pro Event')}>
         <EventChart stats={stats.data} selected={openId} onSelect={selectEvent} />
       </Card>
     </>
@@ -187,19 +188,19 @@ export function VisitorsPage() {
 
   return (
     <>
-      <PageHeader title="Besucherzähler" description="Besucher vor Ort und im Livestream erfassen und auswerten.">
+      <PageHeader title={tr('Besucherzähler')} description={tr('Besucher vor Ort und im Livestream erfassen und auswerten.')}>
         <a className="btn" href={`/api/visitors/export.xlsx?${query}`}>
-          <Download size={16} /> Excel
+          <Download size={16} />{' '}{tr('Excel')}
         </a>
         {mayCreate && (
           <Button variant="primary" icon={Plus} onClick={() => show({ kind: 'new', plan: null })}>
-            Besucher erfassen
+            {tr('Besucher erfassen')}
           </Button>
         )}
       </PageHeader>
       {locations && locations.length === 0 && (
         <Alert kind="warning">
-          Es sind noch keine Orte definiert. <Link to="/settings/visitors">In den Einstellungen Orte anlegen</Link>
+          {tr('Es sind noch keine Orte definiert.')}{' '}<Link to="/settings/visitors">{tr('In den Einstellungen Orte anlegen')}</Link>
         </Alert>
       )}
       <Workspace>
@@ -225,16 +226,16 @@ export function VisitorsPage() {
               })}
             </div>
             <div className="row" style={{ flexWrap: 'nowrap' }}>
-              <input type="date" aria-label="Von" value={from} onChange={(e) => e.target.value && setFrom(e.target.value)} style={{ width: 150 }} />
+              <input type="date" aria-label={tr('Von')} value={from} onChange={(e) => e.target.value && setFrom(e.target.value)} style={{ width: 150 }} />
               <span>–</span>
-              <input type="date" aria-label="Bis" value={to} onChange={(e) => e.target.value && setTo(e.target.value)} style={{ width: 150 }} />
+              <input type="date" aria-label={tr('Bis')} value={to} onChange={(e) => e.target.value && setTo(e.target.value)} style={{ width: 150 }} />
             </div>
           </div>
           {wide ? (
             <>
               {overview}
               <div className="split wide-left">
-                <Card title="Erfassungen">{table}</Card>
+                <Card title={tr('Erfassungen')}>{table}</Card>
                 <div className="split-col">
                   {todo}
                   {stats.data && <Breakdown stats={stats.data} />}
@@ -245,8 +246,8 @@ export function VisitorsPage() {
             <>
               <Tabs
                 tabs={[
-                  { key: 'list', label: 'Erfassungen' },
-                  { key: 'stats', label: 'Statistik' },
+                  { key: 'list', label: tr('Erfassungen') },
+                  { key: 'stats', label: tr('Statistik') },
                 ]}
                 value={tab}
                 onChange={setTab}
@@ -286,12 +287,12 @@ export function VisitorsPage() {
 function KeyFigures({ stats: { summary: s } }: { stats: Stats }) {
   return (
     <div className="key-figures">
-      <Stat label="Events" value={fmtNumber(s.events)} />
-      <Stat label="Ø vor Ort" value={fmtNumber(s.avgOnSite)} />
-      <Stat label="Ø Livestream" value={fmtNumber(s.avgLivestream)} />
-      <Stat label="Ø Total" value={fmtNumber(s.avgTotal)} />
-      <Stat label="Total Besuche" value={fmtNumber(s.total)} />
-      {s.maxEvent && <Stat label={`Höchstwert (${fmtDate(s.maxEvent.date, false)})`} value={fmtNumber(s.maxEvent.total)} />}
+      <Stat label={tr('Events')} value={fmtNumber(s.events)} />
+      <Stat label={tr('Ø vor Ort')} value={fmtNumber(s.avgOnSite)} />
+      <Stat label={tr('Ø Livestream')} value={fmtNumber(s.avgLivestream)} />
+      <Stat label={tr('Ø Total')} value={fmtNumber(s.avgTotal)} />
+      <Stat label={tr('Total Besuche')} value={fmtNumber(s.total)} />
+      {s.maxEvent && <Stat label={tr('Höchstwert ({date})', { date: fmtDate(s.maxEvent.date, false) })} value={fmtNumber(s.maxEvent.total)} />}
     </div>
   );
 }
@@ -299,7 +300,7 @@ function KeyFigures({ stats: { summary: s } }: { stats: Stats }) {
 function EventChart({ stats, selected, onSelect }: { stats: Stats; selected: string | null; onSelect: (id: string) => void }) {
   const series = [
     ...stats.perLocation.filter((l) => l.entries > 0).map((l, i) => ({ key: l.id, label: l.name, color: COLORS[i % COLORS.length]! })),
-    { key: 'livestream', label: 'Livestream', color: LIVESTREAM_COLOR },
+    { key: 'livestream', label: tr('Livestream'), color: LIVESTREAM_COLOR },
   ];
   return (
     <BarChart
@@ -307,7 +308,7 @@ function EventChart({ stats, selected, onSelect }: { stats: Stats; selected: str
       selected={stats.events.findIndex((e) => e.id === selected)}
       onSelect={(i) => onSelect(stats.events[i]!.id)}
       data={stats.events.map((e) => ({
-        label: new Date(e.date).toLocaleDateString('de-CH', { day: '2-digit', month: '2-digit', year: '2-digit' }),
+        label: new Date(e.date).toLocaleDateString(locale(), { day: '2-digit', month: '2-digit', year: '2-digit' }),
         title: e.title,
         values: { ...e.values, livestream: e.livestream },
       }))}
@@ -318,21 +319,21 @@ function EventChart({ stats, selected, onSelect }: { stats: Stats; selected: str
 function Breakdown({ stats }: { stats: Stats }) {
   return (
     <>
-      <Card title="Pro Ort">
+      <Card title={tr('Pro Ort')}>
         <table>
           <thead>
             <tr>
-              <th>Ort</th>
+              <th>{tr('Ort')}</th>
               <th className="num">Ø</th>
-              <th className="num">Max.</th>
-              <th className="num">Summe</th>
+              <th className="num">{tr('Max.')}</th>
+              <th className="num">{tr('Summe')}</th>
             </tr>
           </thead>
           <tbody>
             {stats.perLocation.map((l) => (
               <tr key={l.id}>
                 <td>
-                  {l.name} {!l.active && <small>(inaktiv)</small>}
+                  {l.name} {!l.active && <small>{tr('(inaktiv)')}</small>}
                 </td>
                 <td className="num">{fmtNumber(l.avg)}</td>
                 <td className="num">{fmtNumber(l.max)}</td>
@@ -342,14 +343,14 @@ function Breakdown({ stats }: { stats: Stats }) {
           </tbody>
         </table>
       </Card>
-      <Card title="Pro Monat">
+      <Card title={tr('Pro Monat')}>
         <table>
           <thead>
             <tr>
-              <th>Monat</th>
-              <th className="num">Events</th>
-              <th className="num">Ø vor Ort</th>
-              <th className="num">Ø Total</th>
+              <th>{tr('Monat')}</th>
+              <th className="num">{tr('Events')}</th>
+              <th className="num">{tr('Ø vor Ort')}</th>
+              <th className="num">{tr('Ø Total')}</th>
             </tr>
           </thead>
           <tbody>
@@ -419,7 +420,7 @@ function CountPanel({
       setLsVideoId(res.videoId ?? null);
       if (res.count != null) setLsCount(String(res.count));
     }
-    setLsInfo(res.message ?? (res.found ? `Wert von YouTube übernommen${res.title ? ` („${res.title}“)` : ''}` : null));
+    setLsInfo(res.message ?? (res.found ? tr('Wert von YouTube übernommen{text}', { text: res.title ? ` ${tr('(„{title}“)', { title: res.title })}` : '' }) : null));
   };
 
   const chooseEvent = (ev: PlanningEvent) => {
@@ -472,16 +473,16 @@ function CountPanel({
 
   return (
     <Panel
-      title={count ? 'Erfassung bearbeiten' : 'Besucher erfassen'}
+      title={count ? tr('Erfassung bearbeiten') : tr('Besucher erfassen')}
       dirty={dirty && !save.busy}
       onClose={onClose}
       wide={step === 'event'}
       footer={
         step === 'form' ? (
           <>
-            {!count && <Button onClick={() => setStep('event')}>Anderer Plan</Button>}
+            {!count && <Button onClick={() => setStep('event')}>{tr('Anderer Plan')}</Button>}
             <Button variant="primary" busy={save.busy} onClick={submit} disabled={!title || !date || (!count && !eventId)}>
-              Speichern
+              {tr('Speichern')}
             </Button>
           </>
         ) : null
@@ -489,14 +490,14 @@ function CountPanel({
     >
       {step === 'event' ? (
         <>
-          <p className="muted">Wähle den Plan, zu dem die Besucherzahlen gehören. Jeder Plan kann nur einmal erfasst werden.</p>
+          <p className="muted">{tr('Wähle den Plan, zu dem die Besucherzahlen gehören. Jeder Plan kann nur einmal erfasst werden.')}</p>
           <EventPicker tool="visitors" ownId={count?.id} defaultRange="past" value={eventId} onChange={chooseEvent} />
         </>
       ) : (
         <>
           <Alert>{save.error}</Alert>
           {count && (
-            <Field label="Plan" hint="Titel und Datum der Erfassung bleiben beim Verknüpfen unverändert">
+            <Field label={tr('Plan')} hint={tr('Titel und Datum der Erfassung bleiben beim Verknüpfen unverändert')}>
               <PlanLink
                 tool="visitors"
                 ownId={count.id}
@@ -509,10 +510,10 @@ function CountPanel({
             </Field>
           )}
           <div className="grid grid-2">
-            <Field label="Event">
+            <Field label={tr('Event')}>
               <input type="text" value={title} onChange={(e) => setTitle(e.target.value)} />
             </Field>
-            <Field label="Datum / Zeit">
+            <Field label={tr('Datum / Zeit')}>
               <input type="datetime-local" value={date} onChange={(e) => setDate(e.target.value)} />
             </Field>
           </div>
@@ -523,7 +524,7 @@ function CountPanel({
               </Field>
             ))}
           </div>
-          <div className="muted">Vor Ort total: <b>{onSiteTotal}</b></div>
+          <div className="muted">{rich('Vor Ort total: {b}', { b: <b>{onSiteTotal}</b> })}</div>
           <div className="card-subtle">
             <Checkbox
               checked={lsEnabled}
@@ -531,17 +532,17 @@ function CountPanel({
                 setLsEnabled(v);
                 if (v && !lsCount && eventId) void fetchLivestream({ eventId });
               }}
-              label={<b>Livestream ({settings?.livestreamMode === 'views' ? 'Aufrufe' : 'gleichzeitige Zuschauer'})</b>}
+              label={<b>{tr('Livestream ({text})', { text: settings?.livestreamMode === 'views' ? tr('Aufrufe') : tr('gleichzeitige Zuschauer') })}</b>}
             />
             {lsEnabled && (
               <div className="stack" style={{ marginTop: 10 }}>
                 <div className="row" style={{ flexWrap: 'nowrap' }}>
                   <input type="number" min={0} value={lsCount} onChange={(e) => setLsCount(e.target.value)} style={{ maxWidth: 140 }} />
                   <Button size="small" icon={RefreshCw} busy={ls.busy} onClick={() => fetchLivestream({ eventId, videoId: lsVideoId })} disabled={!eventId && !lsVideoId}>
-                    Von YouTube lesen
+                    {tr('Von YouTube lesen')}
                   </Button>
                   <Button size="small" variant="ghost" onClick={() => setShowBroadcasts((s) => !s)}>
-                    Stream wählen
+                    {tr('Stream wählen')}
                   </Button>
                 </div>
                 {(lsInfo || ls.error) && <small>{ls.error ?? lsInfo}</small>}
@@ -557,7 +558,7 @@ function CountPanel({
               </div>
             )}
           </div>
-          <Field label="Notizen">
+          <Field label={tr('Notizen')}>
             <input type="text" value={notes} onChange={(e) => setNotes(e.target.value)} />
           </Field>
         </>

@@ -1,3 +1,4 @@
+import { tr } from '../lib/i18n.js';
 import { config } from '../config.js';
 import { prisma } from '../db.js';
 import { getServer, startServer, stopServer, type OpenStackCreds } from '../providers/cloud/openstack.js';
@@ -90,7 +91,7 @@ export async function startWorkerServer() {
 /** Manuell stoppen – nicht, solange ein Auftrag verarbeitet wird (auch nicht von einer anderen Gemeinde) */
 export async function stopWorkerServer() {
   const processing = await prisma.job.count({ where: { status: 'processing' } });
-  if (processing > 0) return { changed: false, reason: 'Es wird gerade ein Podcast verarbeitet.' };
+  if (processing > 0) return { changed: false, reason: tr('Es wird gerade ein Podcast verarbeitet.') };
   const changed = await stopServer(creds, cfg.serverId);
   if (changed) state.lastStopAt = new Date();
   return { changed };

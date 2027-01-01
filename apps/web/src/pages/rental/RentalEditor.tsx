@@ -1,3 +1,4 @@
+import { locale, tr } from '../../lib/i18n';
 import { ArrowLeft, Ban, Check, FileText, Pencil, Plus, Receipt, RotateCcw, Save, Trash2, UserPlus, X } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { Alert, Badge, Button, Card, Checkbox, ConfirmButton, Field, Saved, Spinner } from '../../components/ui';
@@ -145,7 +146,7 @@ export function RentalEditor({ id: initialId, preselect, onCreated, onClose, onC
     return r;
   };
   const tellNotified = (r: Rental) => {
-    if (r.notified != null) setMessage(r.notified ? `${r.notified === 1 ? 'Eine Person wurde' : `${r.notified} Personen wurden`} per E-Mail benachrichtigt.` : 'Es wurde niemand per E-Mail benachrichtigt (kein Empfänger oder kein Mailversand eingerichtet).');
+    if (r.notified != null) setMessage(r.notified ? tr('{text} per E-Mail benachrichtigt.', { text: r.notified === 1 ? tr('Eine Person wurde') : tr('{notified} Personen wurden', { notified: r.notified }) }) : tr('Es wurde niemand per E-Mail benachrichtigt (kein Empfänger oder kein Mailversand eingerichtet).'));
   };
   const run = (fn: () => Promise<void>) => {
     setMessage(null);
@@ -166,7 +167,7 @@ export function RentalEditor({ id: initialId, preselect, onCreated, onClose, onC
       try {
         next = await send(false);
       } catch (err) {
-        if (!(err instanceof ApiError && err.code === 'shortage') || !window.confirm(`${err.message}\n\nTrotzdem definitiv vermieten?`)) throw err;
+        if (!(err instanceof ApiError && err.code === 'shortage') || !window.confirm(tr('{error}\n\nTrotzdem definitiv vermieten?', { error: err.message }))) throw err;
         next = await send(true);
       }
       accept(next);
@@ -185,34 +186,34 @@ export function RentalEditor({ id: initialId, preselect, onCreated, onClose, onC
   return (
     <div className="rental-editor">
       <div className="rental-head">
-        <Button variant="ghost" icon={ArrowLeft} aria-label="Zurück zur Übersicht" title="Zurück zur Übersicht" onClick={() => confirmLeave() && onClose()} />
-        <h2>{form.title || 'Neue Vermietung'}</h2>
+        <Button variant="ghost" icon={ArrowLeft} aria-label={tr('Zurück zur Übersicht')} title={tr('Zurück zur Übersicht')} onClick={() => confirmLeave() && onClose()} />
+        <h2>{form.title || tr('Neue Vermietung')}</h2>
         {state && <Badge color={state.color}>{state.label}</Badge>}
         <div className="rental-actions">
           <Saved show={saved && !dirty} />
           {editable && (
             <Button icon={Save} variant={dirty || !rental ? 'primary' : undefined} busy={action.busy} disabled={!ready || (!dirty && Boolean(rental))} onClick={save}>
-              Speichern
+              {tr('Speichern')}
             </Button>
           )}
           {canEdit && !invoiced && (status === 'draft' || status === 'offered') && (
             <>
               <Button icon={FileText} disabled={!ready || action.busy} onClick={() => openIssue('offer')}>
-                {rental?.offerNumber ? 'Offerte neu erstellen' : 'Offerte erstellen'}
+                {rental?.offerNumber ? tr('Offerte neu erstellen') : tr('Offerte erstellen')}
               </Button>
               <Button icon={Check} variant={!dirty && rental ? 'primary' : undefined} disabled={!ready || !form.items.length || action.busy} onClick={() => setStatus('confirmed')}>
-                Definitiv vermieten
+                {tr('Definitiv vermieten')}
               </Button>
             </>
           )}
           {canEdit && status === 'confirmed' && !invoiced && (
             <Button icon={Receipt} variant={dirty ? undefined : 'primary'} disabled={!ready || action.busy} onClick={() => openIssue('invoice')}>
-              Rechnung erstellen
+              {tr('Rechnung erstellen')}
             </Button>
           )}
           {canEdit && invoiced && (
             <Button icon={rental!.paidAt ? RotateCcw : Check} variant={rental!.paidAt ? undefined : 'primary'} busy={action.busy} onClick={() => run(() => post('paid', { paid: !rental!.paidAt }))}>
-              {rental!.paidAt ? 'Doch nicht bezahlt' : 'Als bezahlt markieren'}
+              {rental!.paidAt ? tr('Doch nicht bezahlt') : tr('Als bezahlt markieren')}
             </Button>
           )}
         </div>
@@ -222,62 +223,62 @@ export function RentalEditor({ id: initialId, preselect, onCreated, onClose, onC
       {invoiced && (
         <Alert kind="info">
           {rental!.paidAt
-            ? `Rechnung ${rental!.invoiceNumber} ist bezahlt (${dateOnly(rental!.paidAt)}).`
-            : `Rechnung ${rental!.invoiceNumber} ist erstellt, zahlbar bis ${dateOnly(rental!.invoiceDue)}. Zum Ändern der Angaben zuerst die Rechnung stornieren.`}
+            ? tr('Rechnung {invoiceNumber} ist bezahlt ({paidAt}).', { invoiceNumber: rental!.invoiceNumber, paidAt: dateOnly(rental!.paidAt) })
+            : tr('Rechnung {invoiceNumber} ist erstellt, zahlbar bis {invoiceDue}. Zum Ändern der Angaben zuerst die Rechnung stornieren.', { invoiceNumber: rental!.invoiceNumber, invoiceDue: dateOnly(rental!.invoiceDue) })}
         </Alert>
       )}
       {rental && !invoiced && status === 'offered' && lastOffer && Math.abs(lastOffer.total - sums.total) >= 0.01 && (
         <Alert kind="warning">
-          Die letzte Offerte lautet auf CHF {chf(lastOffer.total)}, die Liste ergibt jetzt CHF {chf(sums.total)}. Bei Bedarf die Offerte neu erstellen.
+          {tr('Die letzte Offerte lautet auf CHF {total}, die Liste ergibt jetzt CHF {total2}. Bei Bedarf die Offerte neu erstellen.', { total: chf(lastOffer.total), total2: chf(sums.total) })}
         </Alert>
       )}
 
       <div className="rental-columns">
         <div className="split-col">
-          <Card title="Angaben">
+          <Card title={tr('Angaben')}>
             <fieldset className="plain-fieldset stack" disabled={!editable}>
               <div className="grid grid-2">
-                <Field label="Titel">
+                <Field label={tr('Titel')}>
                   <input type="text" value={form.title} maxLength={190} placeholder="z.B. Sommerfest" onChange={(e) => set({ title: e.target.value })} />
                 </Field>
-                <Field label="Kunde" hint={customer && ([customer.address, [customer.zip, customer.city].filter(Boolean).join(' ')].filter(Boolean).join(', ') || 'Adresse fehlt noch')}>
+                <Field label={tr('Kunde')} hint={customer && ([customer.address, [customer.zip, customer.city].filter(Boolean).join(' ')].filter(Boolean).join(', ') || tr('Adresse fehlt noch'))}>
                   <div className="row" style={{ flexWrap: 'nowrap' }}>
-                    <select value={form.customerId} aria-label="Kunde" onChange={(e) => set({ customerId: e.target.value })}>
-                      <option value="">Noch keiner</option>
+                    <select value={form.customerId} aria-label={tr('Kunde')} onChange={(e) => set({ customerId: e.target.value })}>
+                      <option value="">{tr('Noch keiner')}</option>
                       {customers.map((c) => (
                         <option key={c.id} value={c.id}>
                           {c.name}
                         </option>
                       ))}
                     </select>
-                    {customer && canEdit && <Button icon={Pencil} title="Kunde bearbeiten" aria-label="Kunde bearbeiten" onClick={() => setCustomerDialog(customer)} />}
-                    {can('rental', 'create') && <Button icon={UserPlus} title="Neuer Kunde" aria-label="Neuer Kunde" onClick={() => setCustomerDialog('new')} />}
+                    {customer && canEdit && <Button icon={Pencil} title={tr('Kunde bearbeiten')} aria-label={tr('Kunde bearbeiten')} onClick={() => setCustomerDialog(customer)} />}
+                    {can('rental', 'create') && <Button icon={UserPlus} title={tr('Neuer Kunde')} aria-label={tr('Neuer Kunde')} onClick={() => setCustomerDialog('new')} />}
                   </div>
                 </Field>
               </div>
               <div className="grid rental-dates">
-                <Field label="Von">
+                <Field label={tr('Von')}>
                   <input type="date" value={form.startDate} onChange={(e) => setDates(e.target.value, form.endDate)} />
                 </Field>
-                <Field label="Bis und mit">
+                <Field label={tr('Bis und mit')}>
                   <input type="date" value={form.endDate} min={form.startDate} onChange={(e) => setDates(form.startDate, e.target.value)} />
                 </Field>
-                <Field label="Verrechnete Tage">
+                <Field label={tr('Verrechnete Tage')}>
                   <input type="number" min={1} value={form.days} onChange={(e) => set({ days: e.target.value })} />
                 </Field>
               </div>
-              <Field label="Notizen" hint="Nur intern">
+              <Field label={tr('Notizen')} hint={tr('Nur intern')}>
                 <textarea rows={2} value={form.notes} onChange={(e) => set({ notes: e.target.value })} />
               </Field>
             </fieldset>
           </Card>
 
           <Card
-            title="Materialliste"
+            title={tr('Materialliste')}
             actions={
               editable && (
                 <Button size="small" icon={Plus} onClick={() => set({ items: [...form.items, { key: newKey(), articleId: null, name: '', description: '', quantity: '1', unitPrice: '0', perDay: false }] })}>
-                  Freie Position
+                  {tr('Freie Position')}
                 </Button>
               )
             }
@@ -294,49 +295,49 @@ export function RentalEditor({ id: initialId, preselect, onCreated, onClose, onC
                           {r.articleId ? (
                             <b>{r.name}</b>
                           ) : (
-                            <input type="text" value={r.name} maxLength={255} aria-label="Bezeichnung" placeholder="z.B. Transport" onChange={(e) => setRow(r.key, { name: e.target.value })} />
+                            <input type="text" value={r.name} maxLength={255} aria-label={tr('Bezeichnung')} placeholder="z.B. Transport" onChange={(e) => setRow(r.key, { name: e.target.value })} />
                           )}
                           {r.description && <small className="muted">{r.description}</small>}
-                          {short && <small className="danger-text">{`Nur ${free(article)} frei in diesem Zeitraum`}</small>}
-                          {article && article.status !== 'ok' && <small className="danger-text">Zurzeit defekt oder in Reparatur</small>}
+                          {short && <small className="danger-text">{tr('Nur {article} frei in diesem Zeitraum', { article: free(article) })}</small>}
+                          {article && article.status !== 'ok' && <small className="danger-text">{tr('Zurzeit defekt oder in Reparatur')}</small>}
                         </div>
                         <label className="rental-num">
-                          <span>Anzahl</span>
+                          <span>{tr('Anzahl')}</span>
                           <input type="number" min={1} value={r.quantity} onChange={(e) => setRow(r.key, { quantity: e.target.value })} />
                         </label>
                         <label className="rental-num price">
-                          <span>Preis CHF</span>
+                          <span>{tr('Preis CHF')}</span>
                           <input type="number" min={0} step="0.05" value={r.unitPrice} onChange={(e) => setRow(r.key, { unitPrice: e.target.value })} />
                         </label>
-                        <Checkbox checked={r.perDay} disabled={!editable} onChange={(v) => setRow(r.key, { perDay: v })} label="pro Tag" />
+                        <Checkbox checked={r.perDay} disabled={!editable} onChange={(v) => setRow(r.key, { perDay: v })} label={tr('pro Tag')} />
                         <span className="rental-line-total">{chf(lineTotal({ quantity: num(r.quantity), unitPrice: num(r.unitPrice), perDay: r.perDay }, days))}</span>
-                        {editable && <Button variant="ghost" size="small" icon={X} title="Entfernen" aria-label={`${r.name || 'Position'} entfernen`} onClick={() => set({ items: form.items.filter((x) => x.key !== r.key) })} />}
+                        {editable && <Button variant="ghost" size="small" icon={X} title={tr('Entfernen')} aria-label={tr('{name} entfernen', { name: r.name || tr('Position') })} onClick={() => set({ items: form.items.filter((x) => x.key !== r.key) })} />}
                       </div>
                     );
                   })}
                 </div>
               ) : (
-                <p className="muted">Noch nichts auf der Liste. Material rechts bzw. unten anklicken, um es hinzuzufügen.</p>
+                <p className="muted">{tr('Noch nichts auf der Liste. Material rechts bzw. unten anklicken, um es hinzuzufügen.')}</p>
               )}
               <dl className="rental-sums">
                 <div>
-                  <dt>Zwischentotal</dt>
+                  <dt>{tr('Zwischentotal')}</dt>
                   <dd>{chf(sums.subtotal)}</dd>
                 </div>
                 <div>
                   <dt>
-                    Rabatt <input type="number" min={0} max={100} step="1" value={form.discountPercent} aria-label="Rabatt in Prozent" onChange={(e) => set({ discountPercent: e.target.value })} /> %
+                    {tr('Rabatt')}{' '}<input type="number" min={0} max={100} step="1" value={form.discountPercent} aria-label={tr('Rabatt in Prozent')} onChange={(e) => set({ discountPercent: e.target.value })} /> %
                   </dt>
                   <dd>{sums.discount ? `–${chf(sums.discount)}` : '0.00'}</dd>
                 </div>
                 {catalog.vatRate > 0 && (
                   <div>
-                    <dt>MWST {catalog.vatRate} %</dt>
+                    <dt>{tr('MWST {vatRate}', { vatRate: catalog.vatRate })} %</dt>
                     <dd>{chf(sums.vat)}</dd>
                   </div>
                 )}
                 <div className="total">
-                  <dt>Total CHF</dt>
+                  <dt>{tr('Total CHF')}</dt>
                   <dd>{chf(sums.total)}</dd>
                 </div>
               </dl>
@@ -344,17 +345,17 @@ export function RentalEditor({ id: initialId, preselect, onCreated, onClose, onC
           </Card>
 
           {rental && rental.documents.length > 0 && (
-            <Card title="Offerten und Rechnungen">
+            <Card title={tr('Offerten und Rechnungen')}>
               <div className="rental-docs">
                 {rental.documents.map((d) => (
                   <a key={d.id} href={`/api/rental/documents/${d.id}`} target="_blank" rel="noreferrer">
                     <FileText size={16} />
                     <span>
-                      {d.kind === 'offer' ? 'Offerte' : 'Rechnung'} {d.number}
+                      {d.kind === 'offer' ? tr('Offerte') : tr('Rechnung')} {d.number}
                     </span>
-                    {d.voidedAt && <Badge>Storniert</Badge>}
+                    {d.voidedAt && <Badge>{tr('Storniert')}</Badge>}
                     <small className="muted">
-                      {fmtDate(d.createdAt)} · CHF {chf(d.total)}
+                      {tr('{createdAt} · CHF {total}', { createdAt: fmtDate(d.createdAt), total: chf(d.total) })}
                     </small>
                   </a>
                 ))}
@@ -365,34 +366,34 @@ export function RentalEditor({ id: initialId, preselect, onCreated, onClose, onC
           {rental && (
             <div className="row">
               {canEdit && invoiced && !rental.paidAt && (
-                <ConfirmButton icon={Ban} question={`Rechnung ${rental.invoiceNumber} stornieren? Das PDF bleibt gespeichert. Danach lassen sich die Angaben wieder ändern; eine neue Rechnung bekommt eine neue Nummer.`} onConfirm={async () => void (await run(() => post('void-invoice')))}>
-                  Rechnung stornieren
+                <ConfirmButton icon={Ban} question={tr('Rechnung {invoiceNumber} stornieren? Das PDF bleibt gespeichert. Danach lassen sich die Angaben wieder ändern; eine neue Rechnung bekommt eine neue Nummer.', { invoiceNumber: rental.invoiceNumber })} onConfirm={async () => void (await run(() => post('void-invoice')))}>
+                  {tr('Rechnung stornieren')}
                 </ConfirmButton>
               )}
               {canEdit && !invoiced && status === 'confirmed' && (
                 <>
                   <Button size="small" icon={FileText} disabled={action.busy} onClick={() => openIssue('offer')}>
-                    Offerte erstellen
+                    {tr('Offerte erstellen')}
                   </Button>
-                  <ConfirmButton icon={RotateCcw} question="Wieder provisorisch machen? Die Verantwortlichen erhalten eine Nachricht, dass das Material nicht mehr vermietet ist." onConfirm={async () => void (await setStatus('draft'))}>
-                    Wieder provisorisch
+                  <ConfirmButton icon={RotateCcw} question={tr('Wieder provisorisch machen? Die Verantwortlichen erhalten eine Nachricht, dass das Material nicht mehr vermietet ist.')} onConfirm={async () => void (await setStatus('draft'))}>
+                    {tr('Wieder provisorisch')}
                   </ConfirmButton>
                 </>
               )}
               {canEdit && !invoiced && status === 'cancelled' && (
                 <Button size="small" icon={RotateCcw} disabled={action.busy} onClick={() => setStatus('draft')}>
-                  Wieder aufnehmen
+                  {tr('Wieder aufnehmen')}
                 </Button>
               )}
               {canEdit && !invoiced && status !== 'cancelled' && (
-                <ConfirmButton icon={Ban} question={`Vermietung absagen?${status === 'confirmed' ? ' Die Verantwortlichen werden benachrichtigt.' : ''}`} onConfirm={async () => void (await setStatus('cancelled'))}>
-                  Absagen
+                <ConfirmButton icon={Ban} question={tr('Vermietung absagen?{text}', { text: status === 'confirmed' ? ` ${tr('Die Verantwortlichen werden benachrichtigt.')}` : '' })} onConfirm={async () => void (await setStatus('cancelled'))}>
+                  {tr('Absagen')}
                 </ConfirmButton>
               )}
               {can('rental', 'delete') && !rental.documents.some((d) => d.kind === 'invoice') && (
                 <ConfirmButton
                   icon={Trash2}
-                  question="Vermietung mit allen Offerten endgültig löschen?"
+                  question={tr('Vermietung mit allen Offerten endgültig löschen?')}
                   onConfirm={async () =>
                     void (await run(async () => {
                       await api.del(`/api/rental/rentals/${rental.id}`);
@@ -417,7 +418,7 @@ export function RentalEditor({ id: initialId, preselect, onCreated, onClose, onC
           customer={customerDialog === 'new' ? null : customerDialog}
           onClose={() => setCustomerDialog(null)}
           onSaved={(c) => {
-            setCustomers([...customers.filter((x) => x.id !== c.id), c].sort((a, b) => a.name.localeCompare(b.name, 'de')));
+            setCustomers([...customers.filter((x) => x.id !== c.id), c].sort((a, b) => a.name.localeCompare(b.name, locale())));
             set({ customerId: c.id });
             setRental((r) => (r && r.customerId === c.id ? { ...r, customer: c } : r));
             setCustomerDialog(null);
@@ -433,7 +434,7 @@ export function RentalEditor({ id: initialId, preselect, onCreated, onClose, onC
           onDone={(r) => {
             accept(r);
             setIssuing(null);
-            setMessage(`${issuing === 'offer' ? `Offerte ${r.offerNumber}` : `Rechnung ${r.invoiceNumber}`} ist erstellt und liegt unten als PDF bereit.`);
+            setMessage(tr('{text} ist erstellt und liegt unten als PDF bereit.', { text: issuing === 'offer' ? tr('Offerte {offerNumber}', { offerNumber: r.offerNumber }) : tr('Rechnung {invoiceNumber}', { invoiceNumber: r.invoiceNumber }) }));
             onChanged();
           }}
         />

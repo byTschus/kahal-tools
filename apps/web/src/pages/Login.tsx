@@ -1,7 +1,9 @@
+import { getLanguage, rich, tr } from '../lib/i18n';
 import { ArrowLeft, ArrowRight, BookOpen, Mic, Package, Radio, Users } from 'lucide-react';
 import { type FormEvent, type ReactNode, useEffect, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { Brand } from '../components/Brand';
+import { LanguageSwitch } from '../components/LanguageSwitch';
 import { CopyField } from '../components/CopyField';
 import { Alert, Avatar, Button, Field, Spinner } from '../components/ui';
 import { api, useAction, useApi } from '../lib/api';
@@ -22,46 +24,46 @@ function AuthShell({ children, wide }: { children: ReactNode; wide?: boolean }) 
   return (
     <div className="auth-page">
       <aside className="auth-aside">
-        <Brand subtitle="für Gemeinden" />
+        <Brand subtitle={tr('für Gemeinden')} />
         <div>
-          <h2>Die Technik rund um den Gottesdienst – an einem Ort.</h2>
+          <h2>{tr('Die Technik rund um den Gottesdienst – an einem Ort.')}</h2>
           <ul>
             <li>
               <Radio size={18} />
               <span>
-                <b>Livestream</b>Streams direkt aus dem Plan anlegen, mit Titel, Beschreibung und Startzeit.
+                <b>{tr('Livestream')}</b>{tr('Streams direkt aus dem Plan anlegen, mit Titel, Beschreibung und Startzeit.')}
               </span>
             </li>
             <li>
               <Mic size={18} />
               <span>
-                <b>Podcast</b>Die Predigt aus dem Stream schneiden und automatisch veröffentlichen.
+                <b>{tr('Podcast')}</b>{tr('Die Predigt aus dem Stream schneiden und automatisch veröffentlichen.')}
               </span>
             </li>
             <li>
               <Users size={18} />
               <span>
-                <b>Besucherzähler</b>Besucher vor Ort und online erfassen und auswerten.
+                <b>{tr('Besucherzähler')}</b>{tr('Besucher vor Ort und online erfassen und auswerten.')}
               </span>
             </li>
             <li>
               <Package size={18} />
               <span>
-                <b>Material</b>Geräte und Quittungen verwalten, Defekte melden.
+                <b>{tr('Material')}</b>{tr('Geräte und Quittungen verwalten, Defekte melden.')}
               </span>
             </li>
             <li>
               <BookOpen size={18} />
               <span>
-                <b>Wiki</b>Anleitungen und Schemas für das ganze Team.
+                <b>{tr('Wiki')}</b>{tr('Anleitungen und Schemas für das ganze Team.')}
               </span>
             </li>
           </ul>
           <Link to="/ueber" className="auth-about">
-            Mehr über kahal.tools <ArrowRight size={15} />
+            {tr('Mehr über kahal.tools')}{' '}<ArrowRight size={15} />
           </Link>
         </div>
-        <small style={{ color: 'rgba(232,239,233,0.5)' }}>Verbunden mit Planning Center und ChurchTools</small>
+        <small style={{ color: 'rgba(232,239,233,0.5)' }}>{tr('Verbunden mit Planning Center und ChurchTools')}</small>
         <svg className="lines" viewBox="0 0 200 200" fill="none" stroke="#8fd3bd" strokeWidth="1.2" aria-hidden="true">
           {Array.from({ length: 9 }, (_, i) => (
             <circle key={i} cx="200" cy="200" r={30 + i * 20} />
@@ -75,10 +77,11 @@ function AuthShell({ children, wide }: { children: ReactNode; wide?: boolean }) 
           </div>
           {children}
         </div>
-        <nav className="auth-legal" aria-label="Rechtliches">
-          <Link to="/ueber">Über kahal.tools</Link>
-          <a href="/datenschutz">Datenschutz</a>
-          <a href="/impressum">Impressum</a>
+        <nav className="auth-legal" aria-label={tr('Rechtliches')}>
+          <Link to="/ueber">{tr('Über kahal.tools')}</Link>
+          <a href={`/datenschutz?lang=${getLanguage()}`}>{tr('Datenschutz')}</a>
+          <a href={`/impressum?lang=${getLanguage()}`}>{tr('Impressum')}</a>
+          <LanguageSwitch />
         </nav>
       </main>
     </div>
@@ -105,10 +108,10 @@ function TenantLogin({ slug }: { slug: string }) {
         <Spinner />
       ) : error || !tenant ? (
         <>
-          <h1>Gemeinde nicht gefunden</h1>
-          <p className="lead">Zum Kürzel „{slug}“ gibt es keine Gemeinde.</p>
+          <h1>{tr('Gemeinde nicht gefunden')}</h1>
+          <p className="lead">{tr('Zum Kürzel „{slug}“ gibt es keine Gemeinde.', { slug })}</p>
           <Link to="/login" className="btn block">
-            <ArrowLeft size={16} /> Zur Anmeldung
+            <ArrowLeft size={16} />{' '}{tr('Zur Anmeldung')}
           </Link>
         </>
       ) : (
@@ -117,46 +120,43 @@ function TenantLogin({ slug }: { slug: string }) {
             <Avatar name={tenant.name} url={tenant.avatarUrl} size={44} />
             <div>
               <h1>{tenant.name}</h1>
-              <small>Anmeldung bei kahal.tools</small>
+              <small>{tr('Anmeldung bei kahal.tools')}</small>
             </div>
           </div>
           <Alert>{params.get('error')}</Alert>
-          {loggedOut && <Alert kind="success">Du bist abgemeldet.</Alert>}
+          {loggedOut && <Alert kind="success">{tr('Du bist abgemeldet.')}</Alert>}
           {tenant.ready ? (
             <a
               className="btn primary large block"
               href={`/auth/${tenant.provider.key}/login?tenant=${encodeURIComponent(tenant.slug)}`}
             >
-              Mit {tenant.provider.label} anmelden <ArrowRight size={16} />
+              {tr('Mit {label} anmelden', { label: tenant.provider.label })}{' '}<ArrowRight size={16} />
             </a>
           ) : tenant.address ? (
             <>
-              <Alert kind="warning">Für {tenant.name} sind keine {tenant.provider.label}-Zugangsdaten hinterlegt. Ein Administrator muss sie neu eintragen.</Alert>
+              <Alert kind="warning">{tr('Für {name} sind keine {label}-Zugangsdaten hinterlegt. Ein Administrator muss sie neu eintragen.', { name: tenant.name, label: tenant.provider.label })}</Alert>
               <Link to={setupLink(tenant.address)} className="btn primary large block">
-                Zugangsdaten eintragen <ArrowRight size={16} />
+                {tr('Zugangsdaten eintragen')}{' '}<ArrowRight size={16} />
               </Link>
             </>
           ) : (
             <Alert kind="warning">
-              Auf dem Server sind noch keine {tenant.provider.label}-Zugangsdaten hinterlegt. Bitte den Betreiber von kahal.tools kontaktieren.
+              {tr('Auf dem Server sind noch keine {label}-Zugangsdaten hinterlegt. Bitte den Betreiber von kahal.tools kontaktieren.', { label: tenant.provider.label })}
             </Alert>
           )}
           <Link to="/login" className="btn large block">
-            Bei einer anderen Gemeinde anmelden
+            {tr('Bei einer anderen Gemeinde anmelden')}
           </Link>
           {loggedOut && tenant.ready && tenant.address && (
             <small>
-              In {tenant.provider.label} bist du im Browser weiterhin angemeldet. Für ein anderes Konto von {tenant.name} melde dich zuerst{' '}
-              <a href={`https://${tenant.address}`} target="_blank" rel="noopener noreferrer">
-                dort
-              </a>{' '}
-              ab.
+              {rich('In {label} bist du im Browser weiterhin angemeldet. Für ein anderes Konto von {name} melde dich zuerst {link} ab.', { label: tenant.provider.label, name: tenant.name, link: <a href={`https://${tenant.address}`} target="_blank" rel="noopener noreferrer">
+                {tr('dort')}
+              </a> })}
             </small>
           )}
           {tenant.ready && tenant.address && params.get('error') && (
             <small>
-              Wurde der OAuth-Client in {tenant.provider.label} geändert oder gelöscht?{' '}
-              <Link to={setupLink(tenant.address)}>Zugangsdaten neu eintragen</Link> (nur für Administratoren)
+              {rich('Wurde der OAuth-Client in {label} geändert oder gelöscht? {link} (nur für Administratoren)', { label: tenant.provider.label, link: <Link to={setupLink(tenant.address)}>{tr('Zugangsdaten neu eintragen')}</Link> })}
             </small>
           )}
         </>
@@ -219,11 +219,11 @@ function ChurchToolsLogin() {
   if (!found)
     return (
       <AuthShell>
-        <h1>Mit ChurchTools anmelden</h1>
-        <p className="lead">Gib die Adresse ein, unter der du euer ChurchTools im Browser öffnest.</p>
+        <h1>{tr('Mit ChurchTools anmelden')}</h1>
+        <p className="lead">{tr('Gib die Adresse ein, unter der du euer ChurchTools im Browser öffnest.')}</p>
         <Alert>{error ?? params.get('error')}</Alert>
         <form className="stack" onSubmit={submitAddress}>
-          <Field label="Adresse eures ChurchTools">
+          <Field label={tr('Adresse eures ChurchTools')}>
             <input
               type="text"
               inputMode="url"
@@ -237,56 +237,53 @@ function ChurchToolsLogin() {
             />
           </Field>
           <Button type="submit" variant="primary" busy={busy} disabled={!address.trim()}>
-            Weiter
+            {tr('Weiter')}
           </Button>
         </form>
         <small>
-          <Link to="/login">Andere Anmeldung wählen</Link>
+          <Link to="/login">{tr('Andere Anmeldung wählen')}</Link>
         </small>
       </AuthShell>
     );
 
   return (
     <AuthShell wide>
-      <h1>{found.slug ? 'Zugangsdaten ersetzen' : 'ChurchTools verbinden'}</h1>
+      <h1>{found.slug ? tr('Zugangsdaten ersetzen') : tr('ChurchTools verbinden')}</h1>
       <p className="lead">
         {found.slug ? (
           <>
-            Trage den neuen OAuth-Client von <b>{found.name}</b> ein und melde dich danach als Administrator an. Alle anderen Personen müssen sich danach ebenfalls
-            neu anmelden.
+            {rich('Trage den neuen OAuth-Client von {b} ein und melde dich danach als Administrator an. Alle anderen Personen müssen sich danach ebenfalls neu anmelden.', { b: <b>{found.name}</b> })}
           </>
         ) : (
           <>
-            <b>{found.name}</b> ({found.address}) ist noch nicht bei kahal.tools. Für die Einrichtung brauchst du in ChurchTools Zugriff auf die
-            Systemeinstellungen.
+            <b>{found.name}</b>{' '}{tr('({address}) ist noch nicht bei kahal.tools. Für die Einrichtung brauchst du in ChurchTools Zugriff auf die Systemeinstellungen.', { address: found.address })}
           </>
         )}
       </p>
       <Alert>{error ?? params.get('error')}</Alert>
       <ol style={{ margin: 0, paddingLeft: 20, display: 'grid', gap: 6 }}>
         <li>
-          In ChurchTools <b>Systemeinstellungen → Login</b> öffnen und einen <b>OAuth-Client</b> hinzufügen, z.B. mit dem Namen „kahal.tools“.
+          {rich('In ChurchTools {b} öffnen und einen {b2} hinzufügen, z.B. mit dem Namen „kahal.tools“.', { b: <b>{tr('Systemeinstellungen → Login')}</b>, b2: <b>{tr('OAuth-Client')}</b> })}
         </li>
-        <li>Diese Redirect-URI eintragen:</li>
+        <li>{tr('Diese Redirect-URI eintragen:')}</li>
       </ol>
       <CopyField value={found.redirectUri} />
       <form className="stack" onSubmit={submitSetup}>
-        <Field label="Client-Identifikator">
+        <Field label={tr('Client-Identifikator')}>
           <input type="text" autoComplete="off" spellCheck={false} value={clientId} onChange={(e) => setClientId(e.target.value)} />
         </Field>
-        <Field label="Client-Secret" hint="ChurchTools zeigt das Secret nur einmal, direkt nach dem Anlegen. Es wird verschlüsselt gespeichert.">
+        <Field label={tr('Client-Secret')} hint={tr('ChurchTools zeigt das Secret nur einmal, direkt nach dem Anlegen. Es wird verschlüsselt gespeichert.')}>
           <input type="password" autoComplete="off" value={clientSecret} onChange={(e) => setClientSecret(e.target.value)} />
         </Field>
         <small>
-          Alle Personen, die kahal.tools benutzen, brauchen in ChurchTools das Recht „Über ChurchTools-Konto in Drittsystem einloggen“.
-          {!found.slug && ' Mit der ersten Anmeldung wirst du Administrator der Gemeinde in kahal.tools.'}
+          {tr('Alle Personen, die kahal.tools benutzen, brauchen in ChurchTools das Recht „Über ChurchTools-Konto in Drittsystem einloggen“.{text}', { text: !found.slug && ` ${tr('Mit der ersten Anmeldung wirst du Administrator der Gemeinde in kahal.tools.')}` })}
         </small>
         <div className="row">
           <Button type="submit" variant="primary" busy={busy} disabled={!clientId.trim() || !clientSecret.trim()}>
-            Speichern und bei ChurchTools anmelden
+            {tr('Speichern und bei ChurchTools anmelden')}
           </Button>
           <Button type="button" variant="ghost" onClick={back}>
-            Andere Adresse
+            {tr('Andere Adresse')}
           </Button>
         </div>
       </form>
@@ -301,8 +298,8 @@ function GenericLogin() {
 
   return (
     <AuthShell>
-      <h1>Anmelden</h1>
-      <p className="lead">Melde dich mit dem Konto an, das du in eurem Planungstool benutzt. Deine Gemeinde wird dabei automatisch erkannt.</p>
+      <h1>{tr('Anmelden')}</h1>
+      <p className="lead">{tr('Melde dich mit dem Konto an, das du in eurem Planungstool benutzt. Deine Gemeinde wird dabei automatisch erkannt.')}</p>
       <Alert>{params.get('error')}</Alert>
       {loading ? (
         <Spinner />
@@ -310,16 +307,15 @@ function GenericLogin() {
         <div className="stack">
           {available.map((p, i) => (
             <a key={p.key} className={`btn large block ${i === 0 ? 'primary' : ''}`} href={p.appPerTenant ? `/login?${p.key}=` : `/auth/${p.key}/login`}>
-              Mit {p.label} anmelden <ArrowRight size={16} />
+              {tr('Mit {label} anmelden', { label: p.label })}{' '}<ArrowRight size={16} />
             </a>
           ))}
           <small>
-            Ist deine Gemeinde noch nicht bei kahal.tools, wird sie bei der ersten Anmeldung eingerichtet und du wirst Administrator. Weitere Personen lädt ein
-            Administrator ein oder schaltet sie nach der Anmeldung frei.
+            {tr('Ist deine Gemeinde noch nicht bei kahal.tools, wird sie bei der ersten Anmeldung eingerichtet und du wirst Administrator. Weitere Personen lädt ein Administrator ein oder schaltet sie nach der Anmeldung frei.')}
           </small>
         </div>
       ) : (
-        <Alert kind="warning">Auf dem Server ist noch kein Planungstool eingerichtet. Bitte den Betreiber von kahal.tools kontaktieren.</Alert>
+        <Alert kind="warning">{tr('Auf dem Server ist noch kein Planungstool eingerichtet. Bitte den Betreiber von kahal.tools kontaktieren.')}</Alert>
       )}
     </AuthShell>
   );
@@ -333,24 +329,22 @@ export function BlockedPage({ me, blocked, reload }: { me: Me; blocked: TenantBl
     <AuthShell>
       {blocked.status === 'purging' ? (
         <>
-          <h1>{name} wird gelöscht</h1>
-          <p className="lead">Alle Daten werden gerade endgültig gelöscht.</p>
+          <h1>{tr('{name} wird gelöscht', { name })}</h1>
+          <p className="lead">{tr('Alle Daten werden gerade endgültig gelöscht.')}</p>
         </>
       ) : blocked.suspended ? (
         <>
-          <h1>{name} ist gesperrt</h1>
+          <h1>{tr('{name} ist gesperrt', { name })}</h1>
           <p className="lead">
-            Der Betreiber von kahal.tools hat die Gemeinde gesperrt. Bitte wende dich an ihn, die Kontaktangaben stehen im{' '}
-            <a href="/impressum">Impressum</a>.
+            {rich('Der Betreiber von kahal.tools hat die Gemeinde gesperrt. Bitte wende dich an ihn, die Kontaktangaben stehen im {link}.', { link: <a href={`/impressum?lang=${getLanguage()}`}>{tr('Impressum')}</a> })}
           </p>
-          {blocked.reason && <p>Grund: {blocked.reason}</p>}
+          {blocked.reason && <p>{tr('Grund: {reason}', { reason: blocked.reason })}</p>}
         </>
       ) : (
         <>
-          <h1>{name} wurde gelöscht</h1>
+          <h1>{tr('{name} wurde gelöscht', { name })}</h1>
           <p className="lead">
-            {blocked.deletedBy} hat die Gemeinde am {fmtDate(blocked.deletedAt, false)} gelöscht. Bis am <b>{fmtDate(blocked.purgeAt)}</b> kann sie ein Administrator wiederherstellen. Danach werden
-            alle Daten endgültig gelöscht.
+            {rich('{deletedBy} hat die Gemeinde am {deletedAt} gelöscht. Bis am {b} kann sie ein Administrator wiederherstellen. Danach werden alle Daten endgültig gelöscht.', { deletedBy: blocked.deletedBy, deletedAt: fmtDate(blocked.deletedAt, false), b: <b>{fmtDate(blocked.purgeAt)}</b> })}
           </p>
         </>
       )}
@@ -367,11 +361,11 @@ export function BlockedPage({ me, blocked, reload }: { me: Me; blocked: TenantBl
               })
             }
           >
-            Gemeinde wiederherstellen
+            {tr('Gemeinde wiederherstellen')}
           </Button>
         )}
         <Button variant="ghost" onClick={() => logoutFrom(me.tenant.slug)}>
-          Abmelden
+          {tr('Abmelden')}
         </Button>
       </div>
     </AuthShell>
@@ -382,20 +376,20 @@ export function PendingPage({ me }: { me: Me }) {
   const logout = () => logoutFrom(me.tenant.slug);
   return (
     <AuthShell>
-      <h1>Hallo {me.user.name.split(' ')[0]}</h1>
+      <h1>{tr('Hallo {text}', { text: me.user.name.split(' ')[0] })}</h1>
       {me.user.status === 'disabled' ? (
-        <p className="lead">Dein Zugang zu {me.tenant.name} ist deaktiviert. Bitte wende dich an einen Administrator.</p>
+        <p className="lead">{tr('Dein Zugang zu {name} ist deaktiviert. Bitte wende dich an einen Administrator.', { name: me.tenant.name })}</p>
       ) : (
         <p className="lead">
-          Deine Anfrage für <b>{me.tenant.name}</b> ist eingegangen. Sobald ein Administrator dich freischaltet, kannst du loslegen.
+          {rich('Deine Anfrage für {b} ist eingegangen. Sobald ein Administrator dich freischaltet, kannst du loslegen.', { b: <b>{me.tenant.name}</b> })}
         </p>
       )}
       <div className="row">
         <Button variant="primary" onClick={() => window.location.reload()}>
-          Erneut prüfen
+          {tr('Erneut prüfen')}
         </Button>
         <Button variant="ghost" onClick={logout}>
-          Abmelden
+          {tr('Abmelden')}
         </Button>
       </div>
     </AuthShell>

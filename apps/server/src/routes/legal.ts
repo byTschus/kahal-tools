@@ -1,5 +1,7 @@
 import { Router } from 'express';
 import { config } from '../config.js';
+import { currentLanguage, tr } from '../lib/i18n.js';
+import { impressumEn, privacyEn } from './legalEn.js';
 import { getLifecycleSettings, type LifecycleSettings } from '../services/operatorSettings.js';
 
 /**
@@ -18,13 +20,14 @@ legalRouter.use(['/datenschutz', '/privacy', '/impressum', '/imprint'], (_req, r
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
-/** Stand der Erklärung – bei inhaltlichen Änderungen anpassen */
-const UPDATED = '16. Dezember 2026';
+/** Stand der Erklärung – bei inhaltlichen Änderungen anpassen (auch die englische Fassung in legalEn.ts) */
+const UPDATED = '1. Januar 2027';
+const UPDATED_EN = '1 January 2027';
 
 /** Gemeinsame Hülle der rechtlichen Seiten */
 function shell(title: string, description: string, content: string) {
   return `<!doctype html>
-<html lang="de">
+<html lang="${currentLanguage()}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -56,23 +59,24 @@ function shell(title: string, description: string, content: string) {
 <body>
 <main>
 ${content}
-<footer><a href="/">kahal.tools</a><a href="/datenschutz">Datenschutz</a><a href="/impressum">Impressum</a></footer>
+<footer><a href="/">kahal.tools</a><a href="/datenschutz?lang=${currentLanguage()}">${tr('Datenschutz')}</a><a href="/impressum?lang=${currentLanguage()}">${tr('Impressum')}</a>${currentLanguage() === 'en' ? '<a href="?lang=de" hreflang="de" lang="de">Deutsch</a>' : '<a href="?lang=en" hreflang="en" lang="en">English</a>'}</footer>
 </main>
 </body>
 </html>`;
 }
 
-const days = (n: number) => (n === 1 ? '1 Tag' : `${n} Tage`);
+const days = (n: number) => tr('{n} {n|Tag|Tage}', { n });
 
 /** Name, Adresse und E-Mail des Betreibers als HTML (oder Hinweis, dass die Angaben fehlen) */
 function operatorBlock() {
   const { name, address, email } = config.legal;
   return name
-    ? `<p><b>${esc(name)}</b>${address ? `<br>${esc(address).replace(/\n/g, '<br>')}` : ''}${email ? `<br>E-Mail: <a href="mailto:${esc(email)}">${esc(email)}</a>` : ''}</p>`
-    : `<p class="todo">Angaben zum Betreiber fehlen: bitte <code>LEGAL_NAME</code>, <code>LEGAL_ADDRESS</code> und <code>LEGAL_EMAIL</code> in der Server-.env setzen.</p>`;
+    ? `<p><b>${esc(name)}</b>${address ? `<br>${esc(address).replace(/\n/g, '<br>')}` : ''}${email ? `<br>${tr('E-Mail')}: <a href="mailto:${esc(email)}">${esc(email)}</a>` : ''}</p>`
+    : `<p class="todo">${tr('Angaben zum Betreiber fehlen: bitte LEGAL_NAME, LEGAL_ADDRESS und LEGAL_EMAIL in der Server-.env setzen.')}</p>`;
 }
 
 function impressum() {
+  if (currentLanguage() === 'en') return shell('Legal notice', 'Legal notice of kahal.tools', impressumEn({ operator: operatorBlock() }));
   return shell(
     'Impressum',
     'Impressum von kahal.tools',
@@ -102,8 +106,15 @@ ${operatorBlock()}
 function page({ restoreDays, inactiveMonths, warnDays }: LifecycleSettings) {
   const { email } = config.legal;
   const operator = operatorBlock();
-  const contact = email ? `<a href="mailto:${esc(email)}">${esc(email)}</a>` : 'den oben genannten Betreiber';
+  const contact = email ? `<a href="mailto:${esc(email)}">${esc(email)}</a>` : tr('den oben genannten Betreiber');
   const host = esc(new URL(config.appUrl).host);
+
+  if (currentLanguage() === 'en')
+    return shell(
+      'Privacy policy',
+      'Privacy policy of kahal.tools: which data is processed, for what purpose and where.',
+      privacyEn({ operator, contact, host, updated: UPDATED_EN, restoreDays: days(restoreDays), inactiveMonths, warnDays: days(warnDays) }),
+    );
 
   return shell('Datenschutzerklärung', 'Datenschutzerklärung von kahal.tools: welche Daten verarbeitet werden, wozu und wo.', `<header>
   <a href="/">kahal.tools</a>
@@ -136,8 +147,8 @@ ${operator}
 <h3>Benutzerkonto</h3>
 <ul>
   <li>Name, E-Mail-Adresse, Profilbild und die Personen-ID aus dem Planungstool (Planning Center oder ChurchTools)</li>
-  <li>Name, ID bzw. ChurchTools-Adresse, Zeitzone und Logo der Organisation (Gemeinde) aus dem Planungstool</li>
-  <li>Rolle, Rechte und Gruppen in kahal.tools, Zeitpunkt der letzten Anmeldung</li>
+  <li>Name, ID bzw. ChurchTools-Adresse, Land, Zeitzone und Logo der Organisation (Gemeinde) aus dem Planungstool</li>
+  <li>Rolle, Rechte und Gruppen in kahal.tools, gewählte Sprache, Zeitpunkt der letzten Anmeldung</li>
   <li>Zeitpunkt, zu dem die Gemeinde kahal.tools zuletzt benutzt hat</li>
   <li>Zugangs-Tokens für das Planungstool (verschlüsselt gespeichert)</li>
   <li>Bei ChurchTools zusätzlich die Zugangsdaten des OAuth-Clients der Gemeinde (verschlüsselt gespeichert)</li>
@@ -178,6 +189,7 @@ ${operator}
 
 <h3>Technische Daten</h3>
 <p>Beim Aufruf der Anwendung verarbeitet der Webserver technisch notwendige Angaben wie IP-Adresse, Zeitpunkt, aufgerufene Adresse und Browser-Kennung. Sie dienen dem Betrieb und der Sicherheit und werden vom Hosting-Anbieter nach kurzer Zeit gelöscht. Es gibt keine Werbung, kein Tracking und keine Analyse-Tools.</p>
+<p>Damit die Website in der passenden Sprache erscheint, bestimmt der Server aus der IP-Adresse das Land. Dazu dient eine Liste auf dem Server selbst; die IP-Adresse wird nicht weitergegeben, und weder sie noch das Land werden gespeichert.</p>
 
 <h2 id="google">3. YouTube und Google-Daten</h2>
 <p>Verbindet eine Gemeinde ihren YouTube-Kanal, erhält kahal.tools über die YouTube Data API Zugriff auf diesen Kanal (Berechtigung <code>https://www.googleapis.com/auth/youtube</code>). kahal.tools verwendet diesen Zugriff ausschliesslich, um:</p>
@@ -206,6 +218,7 @@ ${operator}
   <li><code>kt_session</code>: hält dich angemeldet (30 Tage, technisch notwendig).</li>
   <li><code>kt_operator</code>: hält den Betreiber in seiner Verwaltung angemeldet (12 Stunden, nur beim Betreiber).</li>
   <li><code>kt_oauth</code>: schützt die Anmeldung beim Planungstool bzw. die Verbindung mit YouTube (15 Minuten, technisch notwendig).</li>
+  <li><code>kt_lang</code>: merkt sich die Sprache, wenn du ohne Anmeldung eine wählst (1 Jahr).</li>
 </ul>
 <p>Weitere Daten werden nicht im Browser gespeichert, und es werden keine Cookies von Drittanbietern gesetzt.</p>
 

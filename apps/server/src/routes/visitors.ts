@@ -1,3 +1,4 @@
+import { tr } from '../lib/i18n.js';
 import express, { Router, type Request } from 'express';
 import ExcelJS from 'exceljs';
 import { z } from 'zod';
@@ -33,14 +34,14 @@ visitorsRouter.post('/api/visitors/locations', requirePerm('visitors', 'settings
 visitorsRouter.patch('/api/visitors/locations/:id', requirePerm('visitors', 'settings'), async (req, res) => {
   const body = locationSchema.partial().parse(req.body);
   const loc = await prisma.visitorLocation.findFirst({ where: { id: String(req.params.id), tenantId: tid(req) } });
-  if (!loc) throw notFound('Ort');
+  if (!loc) throw notFound(tr('Ort'));
   res.json(await prisma.visitorLocation.update({ where: { id: loc.id }, data: body }));
 });
 
 /** Orte mit erfassten Werten werden nur deaktiviert, damit die Statistik erhalten bleibt */
 visitorsRouter.delete('/api/visitors/locations/:id', requirePerm('visitors', 'settings'), async (req, res) => {
   const loc = await prisma.visitorLocation.findFirst({ where: { id: String(req.params.id), tenantId: tid(req) }, include: { _count: { select: { values: true } } } });
-  if (!loc) throw notFound('Ort');
+  if (!loc) throw notFound(tr('Ort'));
   if (loc._count.values > 0) {
     await prisma.visitorLocation.update({ where: { id: loc.id }, data: { active: false } });
     res.json({ ok: true, deactivated: true });
@@ -70,7 +71,7 @@ visitorsRouter.post('/api/visitors/livestream-count', requirePerm('visitors', 'c
   const settings = await getSettings(tenantId, 'visitors');
   const streaming = await streamingFor(tenantId);
   if (!streaming) {
-    res.json({ found: false, message: 'Keine Streaming-Plattform verbunden' });
+    res.json({ found: false, message: tr('Keine Streaming-Plattform verbunden') });
     return;
   }
   const local = body.videoId
@@ -80,7 +81,7 @@ visitorsRouter.post('/api/visitors/livestream-count', requirePerm('visitors', 'c
       : null;
   const videoId = body.videoId ?? local?.externalId;
   if (!videoId) {
-    res.json({ found: false, message: 'Zu diesem Event wurde kein Livestream gefunden – bitte manuell auswählen' });
+    res.json({ found: false, message: tr('Zu diesem Event wurde kein Livestream gefunden – bitte manuell auswählen') });
     return;
   }
   const stats = (await streaming.client.getStats([videoId]))[videoId];
@@ -88,7 +89,7 @@ visitorsRouter.post('/api/visitors/livestream-count', requirePerm('visitors', 'c
   let message: string | undefined;
   if (settings.livestreamMode === 'concurrent') {
     count = Math.max(local?.peakConcurrent ?? 0, stats?.concurrentViewers ?? 0) || null;
-    if (count === null) message = 'Spitzenwert gleichzeitiger Zuschauer nicht verfügbar (wird nur während des Streams aufgezeichnet)';
+    if (count === null) message = tr('Spitzenwert gleichzeitiger Zuschauer nicht verfügbar (wird nur während des Streams aufgezeichnet)');
   } else {
     count = stats?.viewCount ?? null;
   }
@@ -136,7 +137,7 @@ async function validLocationValues(tenantId: string, values: { locationId: strin
 visitorsRouter.post('/api/visitors/counts', requirePerm('visitors', 'create'), async (req, res) => {
   const body = countSchema.parse(req.body);
   const tenantId = tid(req);
-  if (!body.eventId) throw new HttpError(400, 'Bitte einen Plan auswählen');
+  if (!body.eventId) throw new HttpError(400, tr('Bitte einen Plan auswählen'));
   await assertPlanFree('visitors', tenantId, body.eventId);
   const values = await validLocationValues(tenantId, body.values);
   const count = await prisma.visitorCount.create({
@@ -162,7 +163,7 @@ visitorsRouter.patch('/api/visitors/counts/:id', requirePerm('visitors', 'edit')
   const body = countSchema.partial().parse(req.body);
   const tenantId = tid(req);
   const existing = await prisma.visitorCount.findFirst({ where: { id: String(req.params.id), tenantId } });
-  if (!existing) throw notFound('Erfassung');
+  if (!existing) throw notFound(tr('Erfassung'));
   if (body.eventId) await assertPlanFree('visitors', tenantId, body.eventId, existing.id);
   if (body.values) {
     const values = await validLocationValues(tenantId, body.values);
@@ -188,7 +189,7 @@ visitorsRouter.patch('/api/visitors/counts/:id', requirePerm('visitors', 'edit')
 
 visitorsRouter.delete('/api/visitors/counts/:id', requirePerm('visitors', 'delete'), async (req, res) => {
   const { count } = await prisma.visitorCount.deleteMany({ where: { id: String(req.params.id), tenantId: tid(req) } });
-  if (!count) throw notFound('Erfassung');
+  if (!count) throw notFound(tr('Erfassung'));
   res.json({ ok: true });
 });
 
@@ -203,7 +204,7 @@ visitorsRouter.put(
     const tenantId = tid(req);
     const fileName = String(req.query.fileName ?? 'import.csv');
     const createLocations = req.query.createLocations === 'true';
-    if (!Buffer.isBuffer(req.body) || !req.body.length) throw new HttpError(400, 'Keine Datei erhalten');
+    if (!Buffer.isBuffer(req.body) || !req.body.length) throw new HttpError(400, tr('Keine Datei erhalten'));
     const table = await readTable(fileName, req.body);
     const result = await analyzeImport(tenantId, req.user!.tenant.timeZone, table, createLocations);
     // ?matchPlans=true: neue Einträge automatisch einem Plan zuordnen (Datum, Uhrzeit, Titel)
@@ -326,16 +327,16 @@ visitorsRouter.get('/api/visitors/export.xlsx', requirePerm('visitors', 'view'),
     ws.views = [{ state: 'frozen', ySplit: 1 }];
   };
 
-  const ws = wb.addWorksheet('Erfassungen');
+  const ws = wb.addWorksheet(tr('Erfassungen'));
   ws.columns = [
-    { header: 'Datum', key: 'date', width: 12 },
-    { header: 'Zeit', key: 'time', width: 8 },
-    { header: 'Event', key: 'title', width: 36 },
+    { header: tr('Datum'), key: 'date', width: 12 },
+    { header: tr('Zeit'), key: 'time', width: 8 },
+    { header: tr('Event'), key: 'title', width: 36 },
     ...locations.map((l) => ({ header: l.name, key: `loc_${l.id}`, width: 14 })),
-    { header: 'Vor Ort', key: 'onSite', width: 10 },
-    { header: 'Livestream', key: 'livestream', width: 12 },
-    { header: 'Total', key: 'total', width: 10 },
-    { header: 'Notizen', key: 'notes', width: 40 },
+    { header: tr('Vor Ort'), key: 'onSite', width: 10 },
+    { header: tr('Livestream'), key: 'livestream', width: 12 },
+    { header: tr('Total'), key: 'total', width: 10 },
+    { header: tr('Notizen'), key: 'notes', width: 40 },
   ];
   for (const c of [...counts].reverse()) {
     const t = rowTotals(c);
@@ -352,26 +353,26 @@ visitorsRouter.get('/api/visitors/export.xlsx', requirePerm('visitors', 'view'),
   }
   header(ws);
 
-  const wm = wb.addWorksheet('Monate');
+  const wm = wb.addWorksheet(tr('Monate'));
   wm.columns = [
-    { header: 'Monat', key: 'month', width: 10 },
-    { header: 'Events', key: 'events', width: 8 },
-    { header: 'Vor Ort', key: 'onSite', width: 10 },
-    { header: 'Livestream', key: 'livestream', width: 12 },
-    { header: 'Total', key: 'total', width: 10 },
-    { header: 'Ø Vor Ort', key: 'avgOnSite', width: 10 },
-    { header: 'Ø Total', key: 'avgTotal', width: 10 },
+    { header: tr('Monat'), key: 'month', width: 10 },
+    { header: tr('Events'), key: 'events', width: 8 },
+    { header: tr('Vor Ort'), key: 'onSite', width: 10 },
+    { header: tr('Livestream'), key: 'livestream', width: 12 },
+    { header: tr('Total'), key: 'total', width: 10 },
+    { header: tr('Ø Vor Ort'), key: 'avgOnSite', width: 10 },
+    { header: tr('Ø Total'), key: 'avgTotal', width: 10 },
   ];
   stats.perMonth.forEach((m) => wm.addRow(m));
   header(wm);
 
-  const wl = wb.addWorksheet('Orte');
+  const wl = wb.addWorksheet(tr('Orte'));
   wl.columns = [
-    { header: 'Ort', key: 'name', width: 24 },
-    { header: 'Summe', key: 'sum', width: 10 },
-    { header: 'Durchschnitt', key: 'avg', width: 12 },
-    { header: 'Maximum', key: 'max', width: 10 },
-    { header: 'Erfassungen', key: 'entries', width: 12 },
+    { header: tr('Ort'), key: 'name', width: 24 },
+    { header: tr('Summe'), key: 'sum', width: 10 },
+    { header: tr('Durchschnitt'), key: 'avg', width: 12 },
+    { header: tr('Maximum'), key: 'max', width: 10 },
+    { header: tr('Erfassungen'), key: 'entries', width: 12 },
   ];
   stats.perLocation.forEach((l) => wl.addRow(l));
   header(wl);

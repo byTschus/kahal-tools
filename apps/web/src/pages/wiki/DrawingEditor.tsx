@@ -1,3 +1,4 @@
+import { tr } from '../../lib/i18n';
 import { Excalidraw, exportToBlob, getSceneVersion, loadFromBlob } from '@excalidraw/excalidraw';
 import '@excalidraw/excalidraw/index.css';
 import type { ExcalidrawImperativeAPI, ExcalidrawInitialDataState } from '@excalidraw/excalidraw/types';
@@ -22,7 +23,7 @@ export default function DrawingEditor({ source, onSave, onClose }: { source: str
     let current = true;
     fetch(source)
       .then((r) => {
-        if (!r.ok) throw new Error('Die Zeichnung konnte nicht geladen werden');
+        if (!r.ok) throw new Error(tr('Die Zeichnung konnte nicht geladen werden'));
         return r.blob();
       })
       .then((blob) => loadFromBlob(blob, null, null))
@@ -32,7 +33,7 @@ export default function DrawingEditor({ source, onSave, onClose }: { source: str
           savedVersion.current = getSceneVersion(scene.elements);
           setInitial({ elements: scene.elements, files: scene.files, scrollToContent: true });
         },
-        () => current && setError('Dieses Bild enthält keine bearbeitbare Zeichnung.'),
+        () => current && setError(tr('Dieses Bild enthält keine bearbeitbare Zeichnung.')),
       );
     return () => {
       current = false;
@@ -54,12 +55,12 @@ export default function DrawingEditor({ source, onSave, onClose }: { source: str
   const elements = () => excalidraw.current?.getSceneElements() ?? [];
   const close = () => {
     const changed = elements().length > 0 && getSceneVersion(elements()) !== savedVersion.current;
-    if (!changed || window.confirm('Die Zeichnung ist nicht gespeichert. Trotzdem schliessen?')) onClose();
+    if (!changed || window.confirm(tr('Die Zeichnung ist nicht gespeichert. Trotzdem schliessen?'))) onClose();
   };
   const save = async () => {
     const api = excalidraw.current;
     if (!api) return;
-    if (!elements().length) return setError('Die Zeichnung ist noch leer.');
+    if (!elements().length) return setError(tr('Die Zeichnung ist noch leer.'));
     setBusy(true);
     setError(null);
     try {
@@ -76,7 +77,7 @@ export default function DrawingEditor({ source, onSave, onClose }: { source: str
         },
       });
       if (await onSave(image)) onClose();
-      else setError('Die Zeichnung konnte nicht gespeichert werden. Bitte nochmals versuchen.');
+      else setError(tr('Die Zeichnung konnte nicht gespeichert werden. Bitte nochmals versuchen.'));
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -85,13 +86,13 @@ export default function DrawingEditor({ source, onSave, onClose }: { source: str
   };
 
   return createPortal(
-    <div className="drawing-dialog" role="dialog" aria-modal="true" aria-label="Zeichnung">
+    <div className="drawing-dialog" role="dialog" aria-modal="true" aria-label={tr('Zeichnung')}>
       <div className="drawing-head">
-        <h2>Zeichnung</h2>
+        <h2>{tr('Zeichnung')}</h2>
         <div className="row">
-          <Button onClick={close}>Abbrechen</Button>
+          <Button onClick={close}>{tr('Abbrechen')}</Button>
           <Button variant="primary" busy={busy} disabled={busy || !initial} onClick={() => void save()}>
-            Zeichnung übernehmen
+            {tr('Zeichnung übernehmen')}
           </Button>
         </div>
       </div>

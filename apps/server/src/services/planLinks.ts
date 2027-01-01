@@ -1,10 +1,11 @@
+import { msg, tr } from '../lib/i18n.js';
 import { prisma } from '../db.js';
 import { HttpError } from '../lib/http.js';
 
 /** Jeder Plan kann pro Tool nur einem Eintrag zugeordnet sein. */
 export type PlanTool = 'livestream' | 'podcast' | 'visitors';
 
-const TOOL_LABEL: Record<PlanTool, string> = { livestream: 'Livestream', podcast: 'Podcast', visitors: 'Besucher-Erfassung' };
+const TOOL_LABEL: Record<PlanTool, string> = { livestream: msg('Livestream'), podcast: msg('Podcast'), visitors: msg('Besucher-Erfassung') };
 
 /** Zuordnungen (planId -> Eintrag) für die angegebenen Pläne */
 export async function linkedEntries(tool: PlanTool, tenantId: string, planIds: string[]) {
@@ -23,6 +24,6 @@ export async function assertPlanFree(tool: PlanTool, tenantId: string, planId: s
   if (!planId) return;
   const existing = (await linkedEntries(tool, tenantId, [planId])).get(planId);
   if (existing && existing.id !== ownId) {
-    throw new HttpError(409, `Dieser Plan ist bereits dem ${TOOL_LABEL[tool]} „${existing.title}“ zugeordnet`);
+    throw new HttpError(409, tr('Dieser Plan ist bereits dem {text} „{title}“ zugeordnet', { text: tr(TOOL_LABEL[tool]), title: existing.title }));
   }
 }

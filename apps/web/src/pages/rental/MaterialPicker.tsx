@@ -1,3 +1,4 @@
+import { tr } from '../../lib/i18n';
 import { Boxes, Plus, Search } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { fold } from '../../components/SuggestInput';
@@ -29,14 +30,14 @@ export function MaterialPicker({ catalog, free, tentative, inList, onAdd }: {
     .filter((g) => g.members.length && (!category || g.members.some((a) => a.category === category)) && matches(g.name));
 
   return (
-    <Card title="Material hinzufügen">
+    <Card title={tr('Material hinzufügen')}>
       <div className="rental-search">
         <div className="search">
           <Search size={15} />
-          <input type="search" value={query} placeholder="Suchen …" aria-label="Material suchen" onChange={(e) => setQuery(e.target.value)} />
+          <input type="search" value={query} placeholder={tr('Suchen …')} aria-label={tr('Material suchen')} onChange={(e) => setQuery(e.target.value)} />
         </div>
-        <select value={category} aria-label="Kategorie" onChange={(e) => setCategory(e.target.value)}>
-          <option value="">Alle Kategorien</option>
+        <select value={category} aria-label={tr('Kategorie')} onChange={(e) => setCategory(e.target.value)}>
+          <option value="">{tr('Alle Kategorien')}</option>
           {categories.map((c) => (
             <option key={c} value={c}>
               {c}
@@ -50,7 +51,7 @@ export function MaterialPicker({ catalog, free, tentative, inList, onAdd }: {
             <Thumb url={null} icon={Boxes} small />
             <span className="rental-pick-text">
               <b>{g.name}</b>
-              <small>Baugruppe · {g.members.length} Artikel</small>
+              <small>{tr('Baugruppe · {n} Artikel', { n: g.members.length })}</small>
             </span>
             <Plus size={16} />
           </button>
@@ -65,24 +66,24 @@ export function MaterialPicker({ catalog, free, tentative, inList, onAdd }: {
                 <b>{a.name}</b>
                 <small>
                   <span className={left <= 0 ? 'danger-text' : undefined}>
-                    {left <= 0 ? 'Keines mehr frei' : `${left} von ${a.quantity} frei`}
+                    {left <= 0 ? tr('Keines mehr frei') : tr('{left} von {quantity} frei', { left, quantity: a.quantity })}
                   </span>
-                  {offered > 0 && ` · ${offered} in Offerten`}
+                  {offered > 0 && ` ${tr('· {offered} in Offerten', { offered })}`}
                   {a.status !== 'ok' && <span className="danger-text"> · {ARTICLE_STATUS[a.status].label}</span>}
                 </small>
               </span>
-              <span className="rental-pick-price">{a.price == null ? 'kein Preis' : chf(a.price)}</span>
+              <span className="rental-pick-price">{a.price == null ? tr('kein Preis') : chf(a.price)}</span>
               {inList.has(a.id) ? <span className="rental-pick-count">{inList.get(a.id)}</span> : <Plus size={16} />}
             </button>
           );
         })}
         {!articles.length && !groups.length && (
           <div className="stack" style={{ padding: 14 }}>
-            <span className="muted">{catalog.articles.length ? 'Nichts gefunden.' : 'Noch kein Material erfasst.'}</span>
+            <span className="muted">{catalog.articles.length ? tr('Nichts gefunden.') : tr('Noch kein Material erfasst.')}</span>
             {(query || category) && (
               <div>
                 <Button size="small" onClick={() => (setQuery(''), setCategory(''))}>
-                  Suche zurücksetzen
+                  {tr('Suche zurücksetzen')}
                 </Button>
               </div>
             )}

@@ -1,3 +1,4 @@
+import { currentLanguage, tr } from '../lib/i18n.js';
 import PDFDocument from 'pdfkit';
 import { SwissQRBill } from 'swissqrbill/pdf';
 
@@ -86,7 +87,7 @@ export function renderRentalPdf(input: RentalPdfInput): Promise<Buffer> {
   const { kind, settings, customer, items, days } = input;
   const sender = settings.sender;
   const isOffer = kind === 'offer';
-  const label = isOffer ? 'Offerte' : 'Rechnung';
+  const label = isOffer ? tr('Offerte') : tr('Rechnung');
   const totals = rentalTotals(items, days, input.discountPercent, settings.vatRate);
 
   const doc = new PDFDocument({
@@ -159,11 +160,11 @@ export function renderRentalPdf(input: RentalPdfInput): Promise<Buffer> {
   put(input.title, LEFT, y, WIDTH);
   y = doc.y + mm(4);
   const facts: [string, string][] = [
-    ['Datum', fmtDay(input.date)],
-    [isOffer ? 'Gültig bis' : 'Zahlbar bis', fmtDay(input.dueDate)],
-    ['Mietdauer', input.from.getTime() === input.to.getTime() ? fmtDay(input.from) : `${fmtDay(input.from)} – ${fmtDay(input.to)}`],
+    [tr('Datum'), fmtDay(input.date)],
+    [isOffer ? tr('Gültig bis') : tr('Zahlbar bis'), fmtDay(input.dueDate)],
+    [tr('Mietdauer'), input.from.getTime() === input.to.getTime() ? fmtDay(input.from) : `${fmtDay(input.from)} – ${fmtDay(input.to)}`],
   ];
-  if (items.some((i) => i.perDay)) facts.push(['Verrechnet', `${days} ${days === 1 ? 'Tag' : 'Tage'}`]);
+  if (items.some((i) => i.perDay)) facts.push([tr('Verrechnet'), tr('{n} {n|Tag|Tage}', { n: days })]);
   const factX = [0, 0.22, 0.44, 0.78].map((f) => LEFT + f * WIDTH);
   facts.forEach(([k, v], i) => {
     font(false, 8.5, GREY);
@@ -183,11 +184,11 @@ export function renderRentalPdf(input: RentalPdfInput): Promise<Buffer> {
   const nameWidth = cols.qty - mm(4);
   const tableHead = () => {
     font(true, 9);
-    put('Bezeichnung', LEFT, y, nameWidth);
-    put('Anzahl', LEFT + cols.qty - mm(3), y, mm(15), 'right');
-    put('Preis', LEFT + cols.price, y, mm(22), 'right');
-    if (perDay) put('Tage', LEFT + cols.days, y, mm(11), 'right');
-    put('Total CHF', LEFT + cols.total, y, WIDTH - cols.total, 'right');
+    put(tr('Bezeichnung'), LEFT, y, nameWidth);
+    put(tr('Anzahl'), LEFT + cols.qty - mm(3), y, mm(15), 'right');
+    put(tr('Preis'), LEFT + cols.price, y, mm(22), 'right');
+    if (perDay) put(tr('Tage'), LEFT + cols.days, y, mm(11), 'right');
+    put(tr('Total CHF'), LEFT + cols.total, y, WIDTH - cols.total, 'right');
     y += 15;
     rule('#000000');
     y += 5;
@@ -226,10 +227,10 @@ export function renderRentalPdf(input: RentalPdfInput): Promise<Buffer> {
 
   // ----- Summen -----
   const sums: [string, string, boolean][] = [];
-  if (totals.discount || totals.vat) sums.push(['Zwischentotal', money(totals.subtotal), false]);
-  if (totals.discount) sums.push([`Rabatt ${input.discountPercent} %`, `–${money(totals.discount)}`, false]);
+  if (totals.discount || totals.vat) sums.push([tr('Zwischentotal'), money(totals.subtotal), false]);
+  if (totals.discount) sums.push([tr('Rabatt {discountPercent} %', { discountPercent: input.discountPercent }), `–${money(totals.discount)}`, false]);
   if (settings.vatRate > 0) sums.push([`MWST ${settings.vatRate} %`, money(totals.vat), false]);
-  sums.push(['Total CHF', money(totals.total), true]);
+  sums.push([tr('Total CHF'), money(totals.total), true]);
   space(sums.length * 16 + 8);
   for (const [k, v, bold] of sums) {
     font(bold, bold ? 11 : 10);
@@ -246,12 +247,12 @@ export function renderRentalPdf(input: RentalPdfInput): Promise<Buffer> {
     space(mm(32));
     y += mm(8);
     font(true, 10);
-    put('Offerte angenommen', LEFT, y, WIDTH);
+    put(tr('Offerte angenommen'), LEFT, y, WIDTH);
     y += mm(18);
     const half = WIDTH / 2 - mm(6);
     for (const [x, text] of [
-      [LEFT, 'Ort, Datum'],
-      [LEFT + WIDTH / 2 + mm(6), `Unterschrift ${customer.contact || customer.name}`],
+      [LEFT, tr('Ort, Datum')],
+      [LEFT + WIDTH / 2 + mm(6), tr('Unterschrift {contact}', { contact: customer.contact || customer.name })],
     ] as const) {
       doc.moveTo(x, y).lineTo(x + half, y).lineWidth(0.6).strokeColor('#000000').stroke();
       font(false, 8.5, GREY);
@@ -273,7 +274,7 @@ export function renderRentalPdf(input: RentalPdfInput): Promise<Buffer> {
         reference: paymentReference(settings.iban, input.preview ? '0' : input.number, settings.referencePrefix),
         message: `${label} ${input.number}`,
       },
-      { language: 'DE' },
+      { language: currentLanguage() === 'en' ? 'EN' : 'DE' },
     ).attachTo(doc, 0, PAGE.height - QR_HEIGHT);
   }
 
@@ -283,7 +284,7 @@ export function renderRentalPdf(input: RentalPdfInput): Promise<Buffer> {
     doc.switchToPage(i);
     if (count > 1) {
       font(false, 8.5, GREY);
-      put(`${label} ${input.number} · Seite ${i + 1} von ${count}`, LEFT, mm(9), WIDTH, 'right');
+      put(tr('{label} {number} · Seite {text} von {count}', { label, number: input.number, text: i + 1, count }), LEFT, mm(9), WIDTH, 'right');
     }
     if (input.preview) {
       doc.save();

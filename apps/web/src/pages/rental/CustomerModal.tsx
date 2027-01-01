@@ -1,3 +1,4 @@
+import { tr } from '../../lib/i18n';
 import { useEffect, useState } from 'react';
 import { SuggestInput } from '../../components/SuggestInput';
 import { Alert, Button, ConfirmButton, Field, Modal } from '../../components/ui';
@@ -53,20 +54,20 @@ export function CustomerModal({ customer, onClose, onSaved, onDeleted }: { custo
 
   return (
     <Modal
-      title={customer ? 'Kunde bearbeiten' : 'Neuer Kunde'}
+      title={customer ? tr('Kunde bearbeiten') : tr('Neuer Kunde')}
       onClose={onClose}
       footer={
         <div className="row between" style={{ width: '100%' }}>
           <div>
             {customer && onDeleted && can('rental', 'delete') && !customer.rentalCount && (
-              <ConfirmButton question={`${customer.name} löschen?`} onConfirm={async () => void (await save.run(async () => (await api.del(`/api/rental/customers/${customer.id}`), onDeleted())))} />
+              <ConfirmButton question={tr('{name} löschen?', { name: customer.name })} onConfirm={async () => void (await save.run(async () => (await api.del(`/api/rental/customers/${customer.id}`), onDeleted())))} />
             )}
           </div>
           <div className="row">
-            <Button onClick={onClose}>Abbrechen</Button>
+            <Button onClick={onClose}>{tr('Abbrechen')}</Button>
             {editable && (
               <Button variant="primary" busy={save.busy} disabled={!form.name.trim()} onClick={submit}>
-                Speichern
+                {tr('Speichern')}
               </Button>
             )}
           </div>
@@ -75,12 +76,12 @@ export function CustomerModal({ customer, onClose, onSaved, onDeleted }: { custo
     >
       <div className="stack">
         {can('rental', 'create') && editable && (
-          <Field label="Aus dem Planungstool übernehmen" hint={search.busy ? 'Sucht …' : 'Name eingeben und Person wählen. Die Felder lassen sich danach anpassen.'}>
+          <Field label={tr('Aus dem Planungstool übernehmen')} hint={search.busy ? tr('Sucht …') : tr('Name eingeben und Person wählen. Die Felder lassen sich danach anpassen.')}>
             <SuggestInput
               value={query}
               onChange={setQuery}
-              placeholder="Person suchen …"
-              aria-label="Person im Planungstool suchen"
+              placeholder={tr('Person suchen …')}
+              aria-label={tr('Person im Planungstool suchen')}
               suggestions={people.map((p) => ({ key: p.externalId, label: p.name, sub: p.email }))}
               onPick={(id) => void takeOver(id)}
             />
@@ -88,24 +89,24 @@ export function CustomerModal({ customer, onClose, onSaved, onDeleted }: { custo
         )}
         <Alert kind="warning">{search.error && `${me.tenant.name}: ${search.error}`}</Alert>
         <div className="grid grid-2">
-          <Field label="Name oder Organisation">
+          <Field label={tr('Name oder Organisation')}>
             <input type="text" value={form.name} maxLength={190} onChange={(e) => set({ name: e.target.value })} />
           </Field>
-          <Field label="Kontaktperson">
-            <input type="text" value={form.contact} maxLength={190} placeholder="bei Organisationen" onChange={(e) => set({ contact: e.target.value })} />
+          <Field label={tr('Kontaktperson')}>
+            <input type="text" value={form.contact} maxLength={190} placeholder={tr('bei Organisationen')} onChange={(e) => set({ contact: e.target.value })} />
           </Field>
         </div>
-        <Field label="Strasse und Nummer">
+        <Field label={tr('Strasse und Nummer')}>
           <input type="text" value={form.address} maxLength={190} onChange={(e) => set({ address: e.target.value })} />
         </Field>
         <div className="customer-place">
           <Field label="PLZ">
             <input type="text" value={form.zip} maxLength={16} onChange={(e) => set({ zip: e.target.value })} />
           </Field>
-          <Field label="Ort">
+          <Field label={tr('Ortschaft')}>
             <input type="text" value={form.city} maxLength={100} onChange={(e) => set({ city: e.target.value })} />
           </Field>
-          <Field label="Land">
+          <Field label={tr('Land')}>
             <input type="text" value={form.country} maxLength={2} onChange={(e) => set({ country: e.target.value.toUpperCase() })} />
           </Field>
         </div>
@@ -113,11 +114,11 @@ export function CustomerModal({ customer, onClose, onSaved, onDeleted }: { custo
           <Field label="E-Mail">
             <input type="email" value={form.email} onChange={(e) => set({ email: e.target.value })} />
           </Field>
-          <Field label="Telefon">
+          <Field label={tr('Telefon')}>
             <input type="text" inputMode="tel" value={form.phone} onChange={(e) => set({ phone: e.target.value })} />
           </Field>
         </div>
-        <Field label="Notizen" hint="Nur intern, erscheint nicht auf Offerte und Rechnung">
+        <Field label={tr('Notizen')} hint={tr('Nur intern, erscheint nicht auf Offerte und Rechnung')}>
           <textarea rows={2} value={form.notes} onChange={(e) => set({ notes: e.target.value })} />
         </Field>
         <Alert>{save.error}</Alert>

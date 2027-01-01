@@ -1,3 +1,4 @@
+import { tr } from '../lib/i18n';
 import { CalendarDays, Lock, Unlink } from 'lucide-react';
 import { useState } from 'react';
 import { fmtDate } from '../lib/format';
@@ -38,10 +39,10 @@ export function PlanLink({
         <CalendarDays size={16} style={{ flex: 'none', color: 'var(--muted)' }} />
         {value ? (
           <span style={{ minWidth: 0 }}>
-            {value.title ?? 'Plan'} {value.startsAt && <small>({fmtDate(value.startsAt, false)})</small>}
+            {value.title ?? tr('Plan')} {value.startsAt && <small>({fmtDate(value.startsAt, false)})</small>}
           </span>
         ) : (
-          <small>Kein Plan verknüpft</small>
+          <small>{tr('Kein Plan verknüpft')}</small>
         )}
       </div>
       {locked ? (
@@ -51,15 +52,15 @@ export function PlanLink({
       ) : (
         <div className="row" style={{ flexWrap: 'nowrap' }}>
           <Button size="small" onClick={() => setPicking(true)}>
-            {value ? 'Ändern' : 'Plan wählen'}
+            {value ? tr('Ändern') : tr('Plan wählen')}
           </Button>
           {value && !required && (
-            <Button size="small" variant="ghost" icon={Unlink} title="Verknüpfung lösen" aria-label="Verknüpfung lösen" onClick={() => onChange(null)} />
+            <Button size="small" variant="ghost" icon={Unlink} title={tr('Verknüpfung lösen')} aria-label={tr('Verknüpfung lösen')} onClick={() => onChange(null)} />
           )}
         </div>
       )}
       {picking && (
-        <Modal title="Plan auswählen" wide onClose={() => setPicking(false)}>
+        <Modal title={tr('Plan auswählen')} wide onClose={() => setPicking(false)}>
           <EventPicker
             tool={tool}
             ownId={ownId}

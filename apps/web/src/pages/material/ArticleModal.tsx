@@ -1,3 +1,4 @@
+import { tr } from '../../lib/i18n';
 import { BookOpen, Boxes, ExternalLink, Pencil, Plus } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -44,7 +45,7 @@ export function ArticleModal({
   if (!id) return <ArticleForm {...shared} article={null} initialGroupId={initialGroupId} onClose={onClose} onSaved={onOpen} />;
   if (!detail)
     return (
-      <Panel title="Artikel" onClose={onClose} wide>
+      <Panel title={tr('Artikel')} onClose={onClose} wide>
         {error ? <Alert>{error.message}</Alert> : <Spinner />}
       </Panel>
     );
@@ -111,12 +112,12 @@ function ArticleView({
   const count = (n: number) => (n ? ` (${n})` : '');
   /** Nur ausgefüllte Angaben zeigen */
   const facts = [
-    ['Anzahl', String(a.quantity)],
-    ['Kaufwert', totals([a])],
-    ['Letzter Kauf', lastPurchase && dateOnly(lastPurchase)],
-    ['Inventar-Nr.', a.inventoryNumber],
-    ['Mietpreis', a.rentalPrice != null && `CHF ${chf(a.rentalPrice)}`],
-    ['Kategorie', [a.category, a.subcategory].filter(Boolean).join(' › ')],
+    [tr('Anzahl'), String(a.quantity)],
+    [tr('Kaufwert'), totals([a])],
+    [tr('Letzter Kauf'), lastPurchase && dateOnly(lastPurchase)],
+    [tr('Inventar-Nr.'), a.inventoryNumber],
+    [tr('Mietpreis'), a.rentalPrice != null && `CHF ${chf(a.rentalPrice)}`],
+    [tr('Kategorie'), [a.category, a.subcategory].filter(Boolean).join(' › ')],
   ].filter((f): f is [string, string] => Boolean(f[1]));
 
   return (
@@ -129,18 +130,18 @@ function ArticleView({
           <div>
             {can('material', 'delete') && (
               <ConfirmButton
-                question="Artikel mit Meldungen löschen? Quittungen, die zu keinem anderen Artikel gehören, werden ebenfalls gelöscht."
+                question={tr('Artikel mit Meldungen löschen? Quittungen, die zu keinem anderen Artikel gehören, werden ebenfalls gelöscht.')}
                 onConfirm={async () => (await api.del(`/api/material/articles/${a.id}`), onDeleted())}
               >
-                Löschen
+                {tr('Löschen')}
               </ConfirmButton>
             )}
           </div>
           <div className="row">
-            <Button onClick={onClose}>Schliessen</Button>
+            <Button onClick={onClose}>{tr('Schliessen')}</Button>
             {editable && (
               <Button variant="primary" icon={Pencil} onClick={onEdit}>
-                Bearbeiten
+                {tr('Bearbeiten')}
               </Button>
             )}
           </div>
@@ -154,7 +155,7 @@ function ArticleView({
             <span className="muted">{[a.brand, a.model].filter(Boolean).join(' · ')}</span>
             <select
               className="status-select"
-              aria-label="Status"
+              aria-label={tr('Status')}
               value={a.status}
               disabled={!editable || status.busy}
               onChange={(e) =>
@@ -180,7 +181,7 @@ function ArticleView({
             ))}
             {group && (
               <div>
-                <dt>Baugruppe</dt>
+                <dt>{tr('Baugruppe')}</dt>
                 <dd>
                   <button type="button" className="link-button accent-text" onClick={() => onOpen(`group:${group.id}`)}>
                     <Boxes size={14} /> {group.name}
@@ -196,10 +197,10 @@ function ArticleView({
         <Alert kind="info">
           {rentals.slice(0, 4).map((r) => (
             <div key={r.id}>
-              <b>{period(r.startDate, r.endDate)}</b>: {r.items.reduce((sum, i) => sum + i.quantity, 0)} {r.status === 'confirmed' ? 'vermietet' : 'in einer Offerte'} ({r.title})
+              <b>{period(r.startDate, r.endDate)}</b>: {r.items.reduce((sum, i) => sum + i.quantity, 0)} {r.status === 'confirmed' ? tr('vermietet') : tr('in einer Offerte')} ({r.title})
             </div>
           ))}
-          {rentals.length > 4 && <div>und {rentals.length - 4} weitere</div>}
+          {rentals.length > 4 && <div>{tr('und {n} weitere', { n: rentals.length - 4 })}</div>}
         </Alert>
       )}
 
@@ -207,9 +208,9 @@ function ArticleView({
         <Tabs<Tab>
           variant="underline"
           tabs={[
-            { key: 'info', label: 'Angaben' },
-            { key: 'purchases', label: `Käufe & Quittungen${count(a.purchases.length)}` },
-            { key: 'reports', label: open ? `Meldungen (${open} offen)` : `Meldungen${count(a.reports.length)}` },
+            { key: 'info', label: tr('Angaben') },
+            { key: 'purchases', label: tr('Käufe & Quittungen{n}', { n: count(a.purchases.length) }) },
+            { key: 'reports', label: open ? tr('Meldungen ({open} offen)', { open }) : `${tr('Meldungen')}${count(a.reports.length)}` },
           ]}
           value={tab}
           onChange={setTab}
@@ -220,31 +221,31 @@ function ArticleView({
               {a.description && <div className="prose-text">{a.description}</div>}
               {a.notes && (
                 <div className="card-subtle">
-                  <small className="muted">Interne Notiz</small>
+                  <small className="muted">{tr('Interne Notiz')}</small>
                   <div className="prose-text">{a.notes}</div>
                 </div>
               )}
               {a.productUrl && /^https?:\/\//i.test(a.productUrl) && (
                 <a href={a.productUrl} target="_blank" rel="noreferrer" className="row" style={{ gap: 6 }}>
-                  <ExternalLink size={15} /> Produktseite öffnen
+                  <ExternalLink size={15} />{' '}{tr('Produktseite öffnen')}
                 </a>
               )}
               {can('wiki', 'view') && <WikiLinks articleId={a.id} />}
-              {!a.description && !a.notes && !a.productUrl && <p className="muted">Keine Beschreibung oder Notiz erfasst.</p>}
+              {!a.description && !a.notes && !a.productUrl && <p className="muted">{tr('Keine Beschreibung oder Notiz erfasst.')}</p>}
             </>
           )}
           {tab === 'purchases' && (
             <>
               <div className="section">
                 <div className="row between">
-                  <h3>Käufe</h3>
+                  <h3>{tr('Käufe')}</h3>
                   {editable && (
                     <Button size="small" icon={Plus} onClick={onAddPurchase}>
-                      Kauf hinzufügen
+                      {tr('Kauf hinzufügen')}
                     </Button>
                   )}
                 </div>
-                {!a.purchases.length && <p className="muted">Noch kein Kauf erfasst.</p>}
+                {!a.purchases.length && <p className="muted">{tr('Noch kein Kauf erfasst.')}</p>}
                 <PurchaseReceipts article={a} onChanged={onChanged} />
               </div>
             </>
@@ -262,7 +263,7 @@ function WikiLinks({ articleId }: { articleId: string }) {
   if (!data?.length) return null;
   return (
     <div className="stack" style={{ gap: 6 }}>
-      <small className="muted">Anleitungen im Wiki</small>
+      <small className="muted">{tr('Anleitungen im Wiki')}</small>
       <div className="row">
         {data.map((p) => (
           <Link key={p.id} className="file-chip saved" to={`/wiki/${p.id}`}>

@@ -1,3 +1,4 @@
+import { tr } from '../lib/i18n.js';
 import type { Podcast, Tenant } from '@prisma/client';
 import { config } from '../config.js';
 import { prisma } from '../db.js';
@@ -54,7 +55,7 @@ registerJobHandler(PODCAST_JOB, {
     const podcast = await prisma.podcast.findUniqueOrThrow({ where: { id: job.refId! } });
     const host = await requirePodcastHost(job.tenantId);
     const settings = await getSettings(job.tenantId, 'podcast');
-    if (!podcast.sourceVideoId || podcast.startSec == null || podcast.endSec == null) throw new Error('Episode hat kein Quellvideo');
+    if (!podcast.sourceVideoId || podcast.startSec == null || podcast.endSec == null) throw new Error(tr('Episode hat kein Quellvideo'));
     return {
       podcastId: podcast.id,
       videoUrl: videoUrlOf(podcast),
@@ -102,7 +103,7 @@ registerJobHandler(PODCAST_JOB, {
   async onFailed(job, error, final) {
     await prisma.podcast.updateMany({
       where: { id: job.refId! },
-      data: final ? { status: 'failed', error } : { status: 'queued', error: `${error} – neuer Versuch folgt` },
+      data: final ? { status: 'failed', error } : { status: 'queued', error: tr('{error} – neuer Versuch folgt', { error }) },
     });
   },
 });

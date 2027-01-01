@@ -1,5 +1,6 @@
 import { Router, type NextFunction, type Request, type Response } from 'express';
 import { requireUser, tid } from '../auth/middleware.js';
+import { tr } from '../lib/i18n.js';
 import { HttpError } from '../lib/http.js';
 import { can, type ToolKey } from '../permissions.js';
 import { syncFeed } from '../services/podcasts.js';
@@ -10,14 +11,14 @@ export const settingsRouter = Router();
 /** planning-Einstellungen: nur Admins; Tool-Einstellungen: Recht "settings" des Tools */
 function checkAccess(req: Request, key: SettingsKey, write: boolean) {
   if (key === 'planning') {
-    if (write && !req.user!.isAdmin) throw new HttpError(403, 'Nur für Administratoren');
+    if (write && !req.user!.isAdmin) throw new HttpError(403, tr('Nur für Administratoren'));
     return;
   }
-  if (!can(req.perms!, key as ToolKey, write ? 'settings' : 'view')) throw new HttpError(403, 'Keine Berechtigung');
+  if (!can(req.perms!, key as ToolKey, write ? 'settings' : 'view')) throw new HttpError(403, tr('Keine Berechtigung'));
 }
 
 function settingsKey(req: Request, _res: Response, next: NextFunction) {
-  if (!isSettingsKey(String(req.params.tool))) throw new HttpError(404, 'Unbekanntes Tool');
+  if (!isSettingsKey(String(req.params.tool))) throw new HttpError(404, tr('Unbekanntes Tool'));
   next();
 }
 
@@ -33,8 +34,8 @@ async function withAutoUser(req: Request, key: 'livestream' | 'podcast') {
   let userId = prev.userId;
   if (auto.enabled && (!prev.enabled || !prev.userId || takeOver)) {
     if (!can(req.perms!, key, 'create'))
-      throw new HttpError(403, `Zum Einschalten der Automatik braucht es das Recht, ${key === 'podcast' ? 'Podcasts' : 'Livestreams'} zu erstellen`);
-    if (!req.user!.planningAuth) throw new HttpError(400, 'Bitte zuerst neu beim Planungstool anmelden');
+      throw new HttpError(403, tr('Zum Einschalten der Automatik braucht es das Recht, {what} zu erstellen', { what: key === 'podcast' ? tr('Podcasts') : tr('Livestreams') }));
+    if (!req.user!.planningAuth) throw new HttpError(400, tr('Bitte zuerst neu beim Planungstool anmelden'));
     userId = req.user!.id;
   }
   return { ...body, auto: { ...auto, userId } };

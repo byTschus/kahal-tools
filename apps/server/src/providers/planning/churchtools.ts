@@ -1,3 +1,4 @@
+import { msg, tr } from '../../lib/i18n.js';
 import { HttpError } from '../../lib/http.js';
 import { safeRequest } from '../../lib/safeFetch.js';
 import {
@@ -55,7 +56,7 @@ export interface ChurchToolsInstance {
 /** Öffentliche Angaben einer ChurchTools-Instanz (ohne Anmeldung). Prüft Adresse und Version. */
 export async function probeChurchTools(input: string): Promise<ChurchToolsInstance> {
   const host = normalizeHost(input);
-  if (!host) throw new HttpError(400, 'Bitte die Adresse eures ChurchTools angeben, z.B. gemeinde.church.tools');
+  if (!host) throw new HttpError(400, tr('Bitte die Adresse eures ChurchTools angeben, z.B. gemeinde.church.tools'));
   const instance = await readInstance(host);
   // Zweite Adresse derselben Instanz (z.B. eigene Domain): die Hauptadresse verwenden, sonst entstünden zwei Gemeinden.
   // Das ist keine Vertrauensfrage: Anmeldung und Abrufe laufen danach über die Hauptadresse selbst.
@@ -81,7 +82,7 @@ async function readInstance(startHost: string): Promise<ChurchToolsInstance & { 
     const info = res.status === 200 ? parseJson(res.data) : undefined;
     if (typeof info?.version !== 'string' || info.build === undefined) break;
     if (!isSupportedVersion(info.version)) {
-      throw new HttpError(400, `Dieses ChurchTools hat Version ${info.version.slice(0, 20)}. Nötig ist mindestens Version ${MIN_VERSION}.`);
+      throw new HttpError(400, tr('Dieses ChurchTools hat Version {value}. Nötig ist mindestens Version {MIN_VERSION}.', { value: info.version.slice(0, 20), MIN_VERSION }));
     }
     const configRes = await load('/api/config');
     const cfg = (configRes.status === 200 && parseJson(configRes.data)) || {};
@@ -94,7 +95,7 @@ async function readInstance(startHost: string): Promise<ChurchToolsInstance & { 
       siteUrl: typeof cfg.site_url === 'string' ? cfg.site_url : undefined,
     };
   }
-  throw new HttpError(400, `Unter ${startHost} wurde kein ChurchTools gefunden. Bitte die Adresse prüfen.`);
+  throw new HttpError(400, tr('Unter {startHost} wurde kein ChurchTools gefunden. Bitte die Adresse prüfen.', { startHost }));
 }
 
 function validTimeZone(value: unknown): string | undefined {
@@ -108,7 +109,7 @@ function validTimeZone(value: unknown): string | undefined {
 }
 
 function requireApp(app: OAuthAppCreds | null) {
-  if (!app?.baseUrl) throw new HttpError(400, 'Für ChurchTools sind keine Zugangsdaten hinterlegt', 'no-app');
+  if (!app?.baseUrl) throw new HttpError(400, tr('Für ChurchTools sind keine Zugangsdaten hinterlegt'), 'no-app');
   return { ...app, baseUrl: app.baseUrl };
 }
 
@@ -124,13 +125,13 @@ async function requestTokens(app: ReturnType<typeof requireApp>, params: Record<
   const body = parseJson(res.data);
   if (res.status !== 200 || typeof body?.access_token !== 'string') {
     if (body?.error === 'invalid_client' || res.status === 404) {
-      throw new HttpError(401, 'ChurchTools lehnt die hinterlegten Zugangsdaten ab. Bitte Client-Identifikator und Secret prüfen.', 'reauth');
+      throw new HttpError(401, tr('ChurchTools lehnt die hinterlegten Zugangsdaten ab. Bitte Client-Identifikator und Secret prüfen.'), 'reauth');
     }
     if (params.grant_type === 'refresh_token' && res.status >= 400 && res.status < 500 && res.status !== 429) {
-      throw new HttpError(401, 'ChurchTools: Sitzung abgelaufen, bitte neu anmelden', 'reauth');
+      throw new HttpError(401, tr('ChurchTools: Sitzung abgelaufen, bitte neu anmelden'), 'reauth');
     }
-    const detail = body?.error_description ?? body?.translatedMessage ?? body?.message ?? `Fehler ${res.status}`;
-    throw new HttpError(502, `ChurchTools: ${String(detail).slice(0, 300)}`, 'upstream');
+    const detail = body?.error_description ?? body?.translatedMessage ?? body?.message ?? tr('Fehler {status}', { status: res.status });
+    throw new HttpError(502, tr('ChurchTools: {value}', { value: String(detail).slice(0, 300) }), 'upstream');
   }
   return {
     accessToken: body.access_token,
@@ -144,7 +145,7 @@ async function requestTokens(app: ReturnType<typeof requireApp>, params: Record<
 export const churchtoolsProvider: PlanningProvider = {
   key: CHURCHTOOLS,
   label: 'ChurchTools',
-  sourceLabel: 'Kalender',
+  sourceLabel: msg('Kalender'),
   requiresApp: true,
   appPerTenant: true,
 
@@ -171,8 +172,8 @@ export const churchtoolsProvider: PlanningProvider = {
   },
 
   async refresh(tokens, app) {
-    if (!app) throw new HttpError(401, 'ChurchTools: Zugangsdaten wurden geändert, bitte neu anmelden', 'reauth');
-    if (!tokens.refreshToken) throw new HttpError(401, 'ChurchTools: Sitzung abgelaufen, bitte neu anmelden', 'reauth');
+    if (!app) throw new HttpError(401, tr('ChurchTools: Zugangsdaten wurden geändert, bitte neu anmelden'), 'reauth');
+    if (!tokens.refreshToken) throw new HttpError(401, tr('ChurchTools: Sitzung abgelaufen, bitte neu anmelden'), 'reauth');
     return requestTokens(requireApp({ ...app, baseUrl: tokens.baseUrl ?? app.baseUrl }), { grant_type: 'refresh_token', refresh_token: tokens.refreshToken });
   },
 
@@ -190,7 +191,7 @@ class ChurchToolsClient implements PlanningClient {
     tokens: PlanningTokens,
     private latestTokens?: () => Promise<PlanningTokens | null>,
   ) {
-    if (!tokens.baseUrl) throw new HttpError(401, 'ChurchTools: Bitte neu anmelden', 'reauth');
+    if (!tokens.baseUrl) throw new HttpError(401, tr('ChurchTools: Bitte neu anmelden'), 'reauth');
     this.baseUrl = tokens.baseUrl;
     this.accessToken = tokens.accessToken;
   }
@@ -216,11 +217,11 @@ class ChurchToolsClient implements PlanningClient {
         return this.get(path, retries - 1);
       }
     }
-    if (res.status === 401) throw new HttpError(401, 'ChurchTools: Anmeldung abgelaufen, bitte neu anmelden', 'reauth');
+    if (res.status === 401) throw new HttpError(401, tr('ChurchTools: Anmeldung abgelaufen, bitte neu anmelden'), 'reauth');
     const body = res.truncated ? undefined : parseJson(res.data);
     if (res.status !== 200 || body === undefined) {
-      const detail = res.truncated ? 'Die Antwort ist zu gross' : (body?.translatedMessage ?? body?.message ?? `Fehler ${res.status}`);
-      const err = new HttpError(res.status === 404 ? 404 : 502, `ChurchTools: ${String(detail).slice(0, 300)}`, 'upstream');
+      const detail = res.truncated ? tr('Die Antwort ist zu gross') : (body?.translatedMessage ?? body?.message ?? tr('Fehler {status}', { status: res.status }));
+      const err = new HttpError(res.status === 404 ? 404 : 502, tr('ChurchTools: {value}', { value: String(detail).slice(0, 300) }), 'upstream');
       throw Object.assign(err, { upstreamStatus: res.status });
     }
     return body.data as T;
@@ -252,7 +253,7 @@ class ChurchToolsClient implements PlanningClient {
     const host = new URL(this.baseUrl).hostname;
     const [me, instance] = await Promise.all([this.get<CtPerson>('/whoami?only_allow_authenticated=true'), readInstance(host)]);
     // Ohne gültige Anmeldung liefert whoami eine anonyme Person mit ID -1
-    if (!Number.isInteger(me?.id) || me.id <= 0) throw new HttpError(401, 'ChurchTools: Die Anmeldung wurde nicht bestätigt', 'reauth');
+    if (!Number.isInteger(me?.id) || me.id <= 0) throw new HttpError(401, tr('ChurchTools: Die Anmeldung wurde nicht bestätigt'), 'reauth');
     return {
       org: { externalId: host, name: instance.name ?? host, timeZone: instance.timeZone, avatarUrl: instance.avatarUrl },
       person: toPerson(me),
@@ -286,7 +287,7 @@ class ChurchToolsClient implements PlanningClient {
   }
 
   async getEvent(id: string) {
-    if (!/^\d+$/.test(id)) throw new HttpError(400, 'Ungültige Event-ID');
+    if (!/^\d+$/.test(id)) throw new HttpError(400, tr('Ungültige Event-ID'));
     // Ohne Ablaufplan antwortet ChurchTools mit 404
     const [event, agenda, master] = await Promise.all([this.get<CtEvent>(`/events/${id}`), this.optional<CtAgenda>(`/events/${id}/agenda`), this.getMasterData()]);
     return toDetail(event, agenda, master.services, master.groups);
@@ -298,7 +299,7 @@ class ChurchToolsClient implements PlanningClient {
   }
 
   async getPersonContact(id: string) {
-    if (!/^\d+$/.test(id)) throw new HttpError(400, 'Ungültige Person');
+    if (!/^\d+$/.test(id)) throw new HttpError(400, tr('Ungültige Person'));
     return toContact(await this.get<CtPerson>(`/persons/${id}`));
   }
 

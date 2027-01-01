@@ -1,3 +1,4 @@
+import { tr } from './i18n';
 import { useEffect } from 'react';
 
 /** Offene Formulare mit nicht gespeicherten Änderungen (seit sie neben der Liste stehen, kann man jederzeit wegklicken) */
@@ -18,4 +19,4 @@ export function useUnsaved(dirty: boolean) {
 }
 
 /** Vor dem Wechsel zu einem anderen Eintrag oder einer anderen Seite fragen */
-export const confirmLeave = () => !open.size || window.confirm('Es gibt nicht gespeicherte Änderungen. Trotzdem weiter?');
+export const confirmLeave = () => !open.size || window.confirm(tr('Es gibt nicht gespeicherte Änderungen. Trotzdem weiter?'));

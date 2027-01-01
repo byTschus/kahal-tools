@@ -1,3 +1,5 @@
+import { currentLanguage, tr, withLanguage } from '../lib/i18n.js';
+import { userLanguage } from './language.js';
 import type { Prisma, Tenant } from '@prisma/client';
 import { config } from '../config.js';
 import { prisma } from '../db.js';
@@ -42,19 +44,19 @@ export async function touchTenant(tenant: Tenant, now = new Date()) {
 }
 
 export type SendMail = typeof sendMail;
-const longDate = (date: Date, timeZone: string) => formatDate(date, 'd. MMMM yyyy', timeZone);
+const longDate = (date: Date, timeZone: string) => formatDate(date, currentLanguage() === 'en' ? 'd MMMM yyyy' : 'd. MMMM yyyy', timeZone, currentLanguage());
 const messageOf = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
 /** E-Mail an alle aktiven Administratoren. Gilt als verschickt, wenn sie bei mindestens einer Person angenommen wurde. */
-async function mailAdmins(tenant: Tenant, key: 'inactivityWarning' | 'tenantDeleted', vars: Record<string, string>, send: SendMail): Promise<{ sent: number; error: string | null }> {
-  const admins = await prisma.user.findMany({ where: { tenantId: tenant.id, isAdmin: true, status: 'active' }, select: { name: true, email: true } });
+async function mailAdmins(tenant: Tenant, key: 'inactivityWarning' | 'tenantDeleted', vars: () => Record<string, string>, send: SendMail): Promise<{ sent: number; error: string | null }> {
+  const admins = await prisma.user.findMany({ where: { tenantId: tenant.id, isAdmin: true, status: 'active' }, select: { name: true, email: true, language: true } });
   const withMail = admins.filter((a) => a.email?.includes('@'));
-  if (!withMail.length) return { sent: 0, error: 'Kein aktiver Administrator mit E-Mail-Adresse' };
+  if (!withMail.length) return { sent: 0, error: tr('Kein aktiver Administrator mit E-Mail-Adresse') };
   let sent = 0;
   let error: string | null = null;
   for (const a of withMail) {
     try {
-      const mail = await composeMail(key, { gemeinde: tenant.name, vorname: firstNameOf(a.name), ...vars }, `${config.appUrl}/login/${tenant.slug}`);
+      const mail = await withLanguage(userLanguage(a, tenant), () => composeMail(key, { gemeinde: tenant.name, vorname: firstNameOf(a.name), ...vars() }, `${config.appUrl}/login/${tenant.slug}`));
       await send({ to: a.email!, ...mail });
       sent++;
     } catch (err) {
@@ -80,7 +82,7 @@ export async function deleteTenant(tenantId: string, by: string, opts: { now?: D
   console.log(`[gemeinden] ${tenantId}: gelöscht, wiederherstellbar bis ${purgeAt.toISOString()}`);
   await parkJobs(tenantId);
   const tenant = await prisma.tenant.findUniqueOrThrow({ where: { id: tenantId } });
-  const mail = await mailAdmins(tenant, 'tenantDeleted', { person: by, loeschdatum: longDate(purgeAt, tenant.timeZone), tage: String(restoreDays) }, opts.send ?? sendMail);
+  const mail = await mailAdmins(tenant, 'tenantDeleted', () => ({ person: by, loeschdatum: longDate(purgeAt, tenant.timeZone), tage: String(restoreDays) }), opts.send ?? sendMail);
   return { purgeAt, mail };
 }
 
@@ -127,7 +129,7 @@ async function warnInactive(now: Date, send: SendMail) {
     const { sent, error } = await mailAdmins(
       tenant,
       'inactivityWarning',
-      { inaktivSeit: longDate(tenant.lastActiveAt, tenant.timeZone), loeschdatum: longDate(purgeAt, tenant.timeZone), tage: String(warnDays) },
+      () => ({ inaktivSeit: longDate(tenant.lastActiveAt, tenant.timeZone), loeschdatum: longDate(purgeAt, tenant.timeZone), tage: String(warnDays) }),
       send,
     );
     // Nur wenn inzwischen niemand da war. Die Frist beginnt erst mit einer verschickten Warnung.
@@ -135,7 +137,7 @@ async function warnInactive(now: Date, send: SendMail) {
       where: { id: tenant.id, ...LIVE_TENANT, lastActiveAt: tenant.lastActiveAt },
       data: sent
         ? { inactivityWarnedAt: now, inactivityPurgeAt: purgeAt, inactivityTriedAt: now, inactivityError: null }
-        : { inactivityTriedAt: now, inactivityError: (error ?? 'Unbekannter Fehler').slice(0, 500) },
+        : { inactivityTriedAt: now, inactivityError: (error ?? tr('Unbekannter Fehler')).slice(0, 500) },
     });
     console.log(`[gemeinden] ${tenant.id}: inaktiv, Warnung ${sent ? `verschickt, Löschung ab ${purgeAt.toISOString()}` : `nicht verschickt (${error})`}`);
   }

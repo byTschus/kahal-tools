@@ -1,3 +1,4 @@
+import { rich, tr } from '../lib/i18n';
 import { ArrowLeft, ArrowLeftToLine, ArrowRightToLine, Check, Lock, Mic, Play, SkipForward } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
@@ -33,9 +34,9 @@ export function PodcastCreatePage() {
   const [video, setVideo] = useState<Broadcast | null>(null);
   return (
     <>
-      <PageHeader title="Neuer Podcast" description="Livestream wählen, Ausschnitt festlegen, Angaben prüfen.">
+      <PageHeader title={tr('Neuer Podcast')} description={tr('Livestream wählen, Ausschnitt festlegen, Angaben prüfen.')}>
         <Link to="/podcast" className="btn">
-          <ArrowLeft size={16} /> Zurück
+          <ArrowLeft size={16} />{' '}{tr('Zurück')}
         </Link>
       </PageHeader>
       {video ? <PodcastEditor video={video} onBack={() => setVideo(null)} /> : <SourcePicker onSelect={setVideo} />}
@@ -54,10 +55,10 @@ function SourcePicker({ onSelect }: { onSelect: (b: Broadcast) => void }) {
   }, [data]);
 
   return (
-    <Card title="1. Vergangenen Livestream auswählen">
+    <Card title={tr('1. Vergangenen Livestream auswählen')}>
       {error?.code === 'no-streaming' ? (
-        <Empty icon={Mic} title="Noch kein YouTube-Kanal verbunden">
-          <Link to="/settings/livestream">In den Einstellungen verbinden</Link>
+        <Empty icon={Mic} title={tr('Noch kein YouTube-Kanal verbunden')}>
+          <Link to="/settings/livestream">{tr('In den Einstellungen verbinden')}</Link>
         </Empty>
       ) : error ? (
         <Alert>{error.message}</Alert>
@@ -74,17 +75,17 @@ function SourcePicker({ onSelect }: { onSelect: (b: Broadcast) => void }) {
                 </span>
                 {b.hasPodcast && (
                   <Badge color="green" plain>
-                    <Check size={12} /> Podcast vorhanden
+                    <Check size={12} />{' '}{tr('Podcast vorhanden')}
                   </Badge>
                 )}
               </button>
             ))}
           </div>
           {loading && <Spinner />}
-          {!loading && items.length === 0 && <Empty>Keine vergangenen Livestreams gefunden.</Empty>}
+          {!loading && items.length === 0 && <Empty>{tr('Keine vergangenen Livestreams gefunden.')}</Empty>}
           {data?.nextPageToken && !loading && (
             <Button onClick={() => setPageToken(data.nextPageToken)} style={{ alignSelf: 'center' }}>
-              Weitere laden
+              {tr('Weitere laden')}
             </Button>
           )}
         </div>
@@ -160,9 +161,9 @@ function PodcastEditor({ video, onBack }: { video: Broadcast; onBack: () => void
 
   return (
     <div className="editor-grid">
-      <Card title="2. Ausschnitt wählen" actions={<Button size="small" onClick={onBack}>Anderes Video</Button>}>
+      <Card title={tr('2. Ausschnitt wählen')} actions={<Button size="small" onClick={onBack}>{tr('Anderes Video')}</Button>}>
         <YouTubePlayer ref={player} videoId={video.id} onReady={onReady} onTime={setCurrent} />
-        <div className="range" aria-label="Ausschnitt">
+        <div className="range" aria-label={tr('Ausschnitt')}>
           <div className="track" />
           <div className="sel" style={{ left: pct(range[0]), width: `calc(${pct(range[1])} - ${pct(range[0])})` }} />
           <div className="cursor" style={{ left: pct(current) }} />
@@ -170,87 +171,86 @@ function PodcastEditor({ video, onBack }: { video: Broadcast; onBack: () => void
           <input type="range" min={0} max={max} value={range[1]} onChange={(e) => setEnd(Number(e.target.value))} onMouseUp={() => player.current?.seekTo(Math.max(0, range[1] - 5))} />
         </div>
         <div className="row between">
-          <TimeBox label="Start" value={range[0]} onChange={setStart} />
+          <TimeBox label={tr('Start')} value={range[0]} onChange={setStart} />
           <div className="muted" style={{ textAlign: 'center' }}>
-            Position {fmtDuration(current)}
+            {tr('Position {current}', { current: fmtDuration(current) })}
             <br />
-            Länge <b>{fmtDuration(range[1] - range[0])}</b>
+            {rich('Länge {b}', { b: <b>{fmtDuration(range[1] - range[0])}</b> })}
           </div>
-          <TimeBox label="Ende" value={range[1]} onChange={setEnd} />
+          <TimeBox label={tr('Ende')} value={range[1]} onChange={setEnd} />
         </div>
         <div className="row" style={{ marginTop: 10, justifyContent: 'center' }}>
           <Button size="small" icon={ArrowLeftToLine} onClick={() => setStart(player.current?.getCurrentTime() ?? 0)}>
-            Start setzen
+            {tr('Start setzen')}
           </Button>
           <Button size="small" variant="ghost" icon={Play} onClick={() => player.current?.seekTo(range[0], true)}>
-            Ab Start
+            {tr('Ab Start')}
           </Button>
           <Button size="small" variant="ghost" icon={SkipForward} onClick={() => player.current?.seekTo(Math.max(0, range[1] - 10), true)}>
-            Ende anhören
+            {tr('Ende anhören')}
           </Button>
           <Button size="small" icon={ArrowRightToLine} onClick={() => setEnd(player.current?.getCurrentTime() ?? 0)}>
-            Ende setzen
+            {tr('Ende setzen')}
           </Button>
         </div>
       </Card>
 
-      <Card title="3. Angaben prüfen">
-        {prep.busy && !prepared && <Spinner label="Angaben werden aus dem Plan erstellt …" />}
+      <Card title={tr('3. Angaben prüfen')}>
+        {prep.busy && !prepared && <Spinner label={tr('Angaben werden aus dem Plan erstellt …')} />}
         <Alert>{prep.error}</Alert>
         {prepared && (
           <div className="stack">
             <div className="row between">
               <div>
-                <div className="label">Plan</div>
+                <div className="label">{tr('Plan')}</div>
                 {prepared.event ? (
                   <span>
                     {prepared.event.title} <small>({fmtDate(prepared.event.startsAt, false)})</small>
                   </span>
                 ) : (
-                  <small>Noch kein Plan gewählt</small>
+                  <small>{tr('Noch kein Plan gewählt')}</small>
                 )}
               </div>
               {prepared.planLocked ? (
                 <small className="row muted" style={{ gap: 4, flexWrap: 'nowrap' }}>
-                  <Lock size={13} /> vom Livestream
+                  <Lock size={13} />{' '}{tr('vom Livestream')}
                 </small>
               ) : (
                 <Button size="small" onClick={() => setPickEvent(true)}>
-                  {prepared.event ? 'Ändern' : 'Plan wählen'}
+                  {prepared.event ? tr('Ändern') : tr('Plan wählen')}
                 </Button>
               )}
             </div>
-            {!prepared.event && !prepared.planLocked && <Alert kind="warning">Bitte den Plan wählen, zu dem dieser Podcast gehört.</Alert>}
+            {!prepared.event && !prepared.planLocked && <Alert kind="warning">{tr('Bitte den Plan wählen, zu dem dieser Podcast gehört.')}</Alert>}
             {prepared.eventLinkedTo &&
               (prepared.planLocked ? (
                 <Alert kind="warning">
-                  Zum Plan dieses Livestreams gibt es bereits den Podcast „{prepared.eventLinkedTo}“. Pro Plan ist nur ein Podcast möglich – bearbeite oder lösche
-                  den bestehenden.
+                  {tr('Zum Plan dieses Livestreams gibt es bereits den Podcast „{eventLinkedTo}“. Pro Plan ist nur ein Podcast möglich – bearbeite oder lösche den bestehenden.', { eventLinkedTo: prepared.eventLinkedTo })}
                 </Alert>
               ) : (
-                <Alert kind="warning">Dieser Plan ist bereits dem Podcast „{prepared.eventLinkedTo}“ zugeordnet. Bitte einen anderen Plan wählen.</Alert>
+                <Alert kind="warning">{tr('Dieser Plan ist bereits dem Podcast „{eventLinkedTo}“ zugeordnet. Bitte einen anderen Plan wählen.', { eventLinkedTo: prepared.eventLinkedTo })}</Alert>
               ))}
-            <Field label="Titel">
+            <Field label={tr('Titel')}>
               <input type="text" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} />
             </Field>
             <div className="grid grid-2">
-              <Field label="Sprecher">
+              <Field label={tr('Sprecher')}>
                 <input type="text" value={form.speaker} onChange={(e) => setForm({ ...form, speaker: e.target.value })} />
               </Field>
-              <Field label="Bibelstelle">
+              <Field label={tr('Bibelstelle')}>
                 <input type="text" value={form.scripture} placeholder="z.B. Johannes 3,16" onChange={(e) => setForm({ ...form, scripture: e.target.value })} />
               </Field>
             </div>
-            <Field label="Beschreibung">
+            <Field label={tr('Beschreibung')}>
               <textarea className="prose" rows={6} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} />
             </Field>
-            <Field label="Bild der Episode">
+            <Field label={tr('Bild der Episode')}>
               <div className="stack" style={{ gap: 8 }}>
                 <Tabs
                   tabs={[
-                    ...(prepared.planImageUrl ? [{ key: 'plan' as const, label: 'Bild aus Plan' }] : []),
-                    ...(prepared.channelImageUrl ? [{ key: 'channel' as const, label: 'Kanalbild' }] : []),
-                    { key: 'custom' as const, label: 'Eigene URL' },
+                    ...(prepared.planImageUrl ? [{ key: 'plan' as const, label: tr('Bild aus Plan') }] : []),
+                    ...(prepared.channelImageUrl ? [{ key: 'channel' as const, label: tr('Kanalbild') }] : []),
+                    { key: 'custom' as const, label: tr('Eigene URL') },
                   ]}
                   value={imageChoice}
                   onChange={chooseImage}
@@ -261,7 +261,7 @@ function PodcastEditor({ video, onBack }: { video: Broadcast; onBack: () => void
                     <input type="text" value={form.imageUrl} placeholder="https://…" onChange={(e) => setForm({ ...form, imageUrl: e.target.value })} />
                   ) : (
                     <small className="muted" style={{ wordBreak: 'break-all' }}>
-                      {imageChoice === 'plan' ? 'Serienbild bzw. Bild gemäss Vorlage in den Podcast-Einstellungen' : 'Bild des Podcast-Kanals (Einstellungen → Podcast-Feed)'}
+                      {imageChoice === 'plan' ? tr('Serienbild bzw. Bild gemäss Vorlage in den Podcast-Einstellungen') : tr('Bild des Podcast-Kanals (Einstellungen → Podcast-Feed)')}
                     </small>
                   )}
                 </div>
@@ -269,15 +269,15 @@ function PodcastEditor({ video, onBack }: { video: Broadcast; onBack: () => void
             </Field>
             <Alert>{save.error}</Alert>
             <Button variant="primary" size="large" busy={save.busy} onClick={submit} disabled={!form.title || range[1] - range[0] < 10 || !planOk}>
-              Podcast erstellen
+              {tr('Podcast erstellen')}
             </Button>
-            <small>Das Audio wird im Hintergrund geladen, geschnitten und hochgeladen. Den Fortschritt siehst du in der Podcast-Übersicht.</small>
+            <small>{tr('Das Audio wird im Hintergrund geladen, geschnitten und hochgeladen. Den Fortschritt siehst du in der Podcast-Übersicht.')}</small>
           </div>
         )}
       </Card>
 
       {pickEvent && (
-        <Modal title="Plan auswählen" wide onClose={() => setPickEvent(false)}>
+        <Modal title={tr('Plan auswählen')} wide onClose={() => setPickEvent(false)}>
           <EventPicker
             tool="podcast"
             defaultRange="past"

@@ -1,3 +1,4 @@
+import { tr } from '../../lib/i18n';
 import { Extension, type Editor } from '@tiptap/core';
 import { Placeholder } from '@tiptap/extensions';
 import { EditorContent, useEditor, useEditorState } from '@tiptap/react';
@@ -65,13 +66,13 @@ export function WikiEditor(props: EditorProps) {
     <div className="wiki-editor">
       <Tabs
         tabs={[
-          { key: 'visual', label: 'Visuell' },
-          { key: 'markdown', label: 'Markdown' },
+          { key: 'visual', label: tr('Visuell') },
+          { key: 'markdown', label: tr('Markdown') },
         ]}
         value={mode}
         onChange={change}
       />
-      {notice && <Alert kind="info">Diese Seite enthält Markdown, das der visuelle Editor nicht darstellen kann. Damit nichts verloren geht, lässt sie sich nur als Markdown bearbeiten.</Alert>}
+      {notice && <Alert kind="info">{tr('Diese Seite enthält Markdown, das der visuelle Editor nicht darstellen kann. Damit nichts verloren geht, lässt sie sich nur als Markdown bearbeiten.')}</Alert>}
       <Alert>{error}</Alert>
       {mode === 'visual' ? <VisualEditor {...props} upload={upload} /> : <MarkdownEditor {...props} upload={upload} />}
     </div>
@@ -83,12 +84,12 @@ type InnerProps = Omit<EditorProps, 'upload'> & { upload: (file: File) => Promis
 /** Zeicheneditor; gespeichert wird immer eine neue Datei, damit frühere Fassungen der Seite ihre Zeichnung behalten */
 function DrawingDialog({ source, upload, onSaved, onClose }: { source: string | null; upload: InnerProps['upload']; onSaved: (file: WikiFile) => void; onClose: () => void }) {
   return (
-    <Suspense fallback={<Modal title="Zeichnung" onClose={onClose}>Zeicheneditor wird geladen …</Modal>}>
+    <Suspense fallback={<Modal title={tr('Zeichnung')} onClose={onClose}>{tr('Zeicheneditor wird geladen …')}</Modal>}>
       <DrawingEditor
         source={source}
         onClose={onClose}
         onSave={async (image) => {
-          const saved = await upload(new File([image], 'Zeichnung.excalidraw.png', { type: 'image/png' }));
+          const saved = await upload(new File([image], tr('Zeichnung.excalidraw.png'), { type: 'image/png' }));
           if (saved) onSaved(saved);
           return Boolean(saved);
         }}
@@ -168,13 +169,13 @@ function VisualEditor({ value, onChange, upload, pages, files }: InnerProps) {
       .run();
 
   const editor = useEditor({
-    extensions: useMemo(() => [...wikiExtensions({ editable: true, codeBlockView }), PipeTable, Placeholder.configure({ placeholder: 'Schreiben … (z.B. „# “ für einen Titel, „- “ für eine Liste, „| A | B |“ und Enter für eine Tabelle)' })], []),
+    extensions: useMemo(() => [...wikiExtensions({ editable: true, codeBlockView }), PipeTable, Placeholder.configure({ placeholder: tr('Schreiben … (z.B. „# “ für einen Titel, „- “ für eine Liste, „| A | B |“ und Enter für eine Tabelle)') })], []),
     // Cursor ans Ende, damit Eingefügtes nicht vor dem Titel landet
     autofocus: 'end',
     content: useMemo(() => parseMarkdown(value), []), // eslint-disable-line react-hooks/exhaustive-deps
     onUpdate: ({ editor: e }) => onChange(toMarkdown(e.getJSON())),
     editorProps: {
-      attributes: { 'aria-label': 'Inhalt der Seite', role: 'textbox', 'aria-multiline': 'true' },
+      attributes: { 'aria-label': tr('Inhalt der Seite'), role: 'textbox', 'aria-multiline': 'true' },
       handleDoubleClickOn: (_view, _pos, node) => {
         if (node.type.name !== 'image' || !drawingAt(node.attrs.src)) return false;
         setDrawing({ source: node.attrs.src as string });
@@ -290,9 +291,9 @@ function Toolbar({
   const run = () => editor.chain().focus();
   const drawing = s.image && drawingSelected(s.image) ? s.image : null;
   return (
-    <div className="editor-toolbar" role="toolbar" aria-label="Formatierung">
+    <div className="editor-toolbar" role="toolbar" aria-label={tr('Formatierung')}>
       <select
-        aria-label="Absatzart"
+        aria-label={tr('Absatzart')}
         value={s.heading}
         onChange={(e) => {
           const level = Number(e.target.value);
@@ -300,41 +301,41 @@ function Toolbar({
           else run().setParagraph().run();
         }}
       >
-        <option value={0}>Text</option>
-        <option value={1}>Titel 1</option>
-        <option value={2}>Titel 2</option>
-        <option value={3}>Titel 3</option>
+        <option value={0}>{tr('Text')}</option>
+        <option value={1}>{tr('Titel 1')}</option>
+        <option value={2}>{tr('Titel 2')}</option>
+        <option value={3}>{tr('Titel 3')}</option>
       </select>
-      <ToolButton icon={Bold} title="Fett" active={s.bold} onClick={() => run().toggleBold().run()} />
-      <ToolButton icon={Italic} title="Kursiv" active={s.italic} onClick={() => run().toggleItalic().run()} />
-      <ToolButton icon={Strikethrough} title="Durchgestrichen" active={s.strike} onClick={() => run().toggleStrike().run()} />
-      <ToolButton icon={Code} title="Code im Text" active={s.code} onClick={() => run().toggleCode().run()} />
-      <ToolButton icon={Link2} title="Link" active={s.link} onClick={onLink} />
+      <ToolButton icon={Bold} title={tr('Fett')} active={s.bold} onClick={() => run().toggleBold().run()} />
+      <ToolButton icon={Italic} title={tr('Kursiv')} active={s.italic} onClick={() => run().toggleItalic().run()} />
+      <ToolButton icon={Strikethrough} title={tr('Durchgestrichen')} active={s.strike} onClick={() => run().toggleStrike().run()} />
+      <ToolButton icon={Code} title={tr('Code im Text')} active={s.code} onClick={() => run().toggleCode().run()} />
+      <ToolButton icon={Link2} title={tr('Link')} active={s.link} onClick={onLink} />
       <span className="tool-gap" />
-      <ToolButton icon={List} title="Liste" active={s.bullet} onClick={() => run().toggleBulletList().run()} />
-      <ToolButton icon={ListOrdered} title="Nummerierte Liste" active={s.ordered} onClick={() => run().toggleOrderedList().run()} />
-      <ToolButton icon={ListChecks} title="Checkliste" active={s.task} onClick={() => run().toggleTaskList().run()} />
-      <ToolButton icon={Quote} title="Zitat" active={s.quote} onClick={() => run().toggleBlockquote().run()} />
-      <ToolButton icon={SquareCode} title="Codeblock" active={s.codeBlock} onClick={() => run().toggleCodeBlock().run()} />
-      <ToolButton icon={Minus} title="Trennlinie" onClick={() => run().setHorizontalRule().run()} />
+      <ToolButton icon={List} title={tr('Liste')} active={s.bullet} onClick={() => run().toggleBulletList().run()} />
+      <ToolButton icon={ListOrdered} title={tr('Nummerierte Liste')} active={s.ordered} onClick={() => run().toggleOrderedList().run()} />
+      <ToolButton icon={ListChecks} title={tr('Checkliste')} active={s.task} onClick={() => run().toggleTaskList().run()} />
+      <ToolButton icon={Quote} title={tr('Zitat')} active={s.quote} onClick={() => run().toggleBlockquote().run()} />
+      <ToolButton icon={SquareCode} title={tr('Codeblock')} active={s.codeBlock} onClick={() => run().toggleCodeBlock().run()} />
+      <ToolButton icon={Minus} title={tr('Trennlinie')} onClick={() => run().setHorizontalRule().run()} />
       <span className="tool-gap" />
-      <ToolButton icon={Table2} title="Tabelle" active={s.table} disabled={s.table} onClick={() => run().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run()} />
-      <ToolButton icon={ImagePlus} title="Bild" onClick={onImage} />
-      <ToolButton icon={PenTool} title={drawing ? 'Zeichnung bearbeiten' : 'Zeichnung'} active={Boolean(drawing)} onClick={() => onDraw(drawing)} />
-      <ToolButton icon={Workflow} title="Diagramm" disabled={s.table} onClick={() => run().insertContent({ type: 'codeBlock', attrs: { language: DIAGRAM_LANGUAGE }, content: [{ type: 'text', text: DIAGRAM_TEMPLATES[0]!.code }] }).run()} />
-      <ToolButton icon={Paperclip} title="Datei anhängen" onClick={onFile} />
+      <ToolButton icon={Table2} title={tr('Tabelle')} active={s.table} disabled={s.table} onClick={() => run().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run()} />
+      <ToolButton icon={ImagePlus} title={tr('Bild')} onClick={onImage} />
+      <ToolButton icon={PenTool} title={drawing ? tr('Zeichnung bearbeiten') : tr('Zeichnung')} active={Boolean(drawing)} onClick={() => onDraw(drawing)} />
+      <ToolButton icon={Workflow} title={tr('Diagramm')} disabled={s.table} onClick={() => run().insertContent({ type: 'codeBlock', attrs: { language: DIAGRAM_LANGUAGE }, content: [{ type: 'text', text: DIAGRAM_TEMPLATES[0]!.code }] }).run()} />
+      <ToolButton icon={Paperclip} title={tr('Datei anhängen')} onClick={onFile} />
       <span className="tool-gap" />
-      <ToolButton icon={Undo2} title="Rückgängig" disabled={!s.undo} onClick={() => run().undo().run()} />
-      <ToolButton icon={Redo2} title="Wiederholen" disabled={!s.redo} onClick={() => run().redo().run()} />
+      <ToolButton icon={Undo2} title={tr('Rückgängig')} disabled={!s.undo} onClick={() => run().undo().run()} />
+      <ToolButton icon={Redo2} title={tr('Wiederholen')} disabled={!s.redo} onClick={() => run().redo().run()} />
       {s.table && (
         <div className="table-tools">
           {(
             [
-              ['Zeile darunter', () => run().addRowAfter().run()],
-              ['Spalte rechts', () => run().addColumnAfter().run()],
-              ['Zeile löschen', () => run().deleteRow().run()],
-              ['Spalte löschen', () => run().deleteColumn().run()],
-              ['Tabelle löschen', () => run().deleteTable().run()],
+              [tr('Zeile darunter'), () => run().addRowAfter().run()],
+              [tr('Spalte rechts'), () => run().addColumnAfter().run()],
+              [tr('Zeile löschen'), () => run().deleteRow().run()],
+              [tr('Spalte löschen'), () => run().deleteColumn().run()],
+              [tr('Tabelle löschen'), () => run().deleteTable().run()],
             ] as [string, () => void][]
           ).map(([text, action]) => (
             <button key={text} type="button" className="chip" onMouseDown={(e) => e.preventDefault()} onClick={action}>
@@ -350,15 +351,15 @@ function Toolbar({
 // ----- Markdown -----
 
 const CHEATS: [string, ReactNode][] = [
-  ['# Titel\n## Untertitel', 'Titel'],
-  ['**fett** *kursiv* ~~weg~~', 'Hervorheben'],
-  ['- Punkt\n  - darunter\n1. Schritt', 'Listen'],
-  ['- [ ] offen\n- [x] erledigt', 'Checkliste'],
-  ['| Kanal | Gerät |\n| --- | --- |\n| 1 | Pastor |', 'Tabelle'],
-  ['[Text](https://…)\n![Bild](Adresse)', 'Link und Bild'],
-  ['> Hinweis', 'Zitat'],
-  ['```\nCode\n```', 'Codeblock'],
-  ['```mermaid\nflowchart LR\n  A[Router] --- B[Switch]\n```', 'Diagramm (Mermaid)'],
+  [tr('# Titel\n## Untertitel'), tr('Titel')],
+  ['**fett** *kursiv* ~~weg~~', tr('Hervorheben')],
+  [tr('- Punkt\n  - darunter\n1. Schritt'), tr('Listen')],
+  ['- [ ] offen\n- [x] erledigt', tr('Checkliste')],
+  [tr('| Kanal | Gerät |\n| --- | --- |\n| 1 | Pastor |'), tr('Tabelle')],
+  [tr('[Text](https://…)\n![Bild](Adresse)'), tr('Link und Bild')],
+  [tr('> Hinweis'), tr('Zitat')],
+  [tr('```\nCode\n```'), tr('Codeblock')],
+  [tr('```mermaid\nflowchart LR\n  A[Router] --- B[Switch]\n```'), tr('Diagramm (Mermaid)')],
 ];
 
 function MarkdownEditor({ value, onChange, upload, pages, files }: InnerProps) {
@@ -417,18 +418,18 @@ function MarkdownEditor({ value, onChange, upload, pages, files }: InnerProps) {
           void addFiles(list);
         }}
       />
-      <div className="editor-toolbar standalone" role="toolbar" aria-label="Einfügen">
-        <ToolButton icon={Table2} title="Tabelle" onClick={() => insertBlock('| Spalte 1 | Spalte 2 |\n| --- | --- |\n|  |  |')} />
-        <ToolButton icon={ListChecks} title="Checkliste" onClick={() => insertBlock('- [ ] ')} />
-        <ToolButton icon={Link2} title="Link" onClick={() => setLinking(true)} />
-        <ToolButton icon={PenTool} title="Zeichnung" onClick={draw} />
-        <ToolButton icon={Workflow} title="Diagramm" onClick={() => insertBlock(`\`\`\`${DIAGRAM_LANGUAGE}\n${DIAGRAM_TEMPLATES[0]!.code}\n\`\`\``)} />
-        <ToolButton icon={Paperclip} title="Bild oder Datei" onClick={() => file.current?.click()} />
+      <div className="editor-toolbar standalone" role="toolbar" aria-label={tr('Einfügen')}>
+        <ToolButton icon={Table2} title={tr('Tabelle')} onClick={() => insertBlock(tr('| Spalte 1 | Spalte 2 |\n| --- | --- |\n|  |  |'))} />
+        <ToolButton icon={ListChecks} title={tr('Checkliste')} onClick={() => insertBlock('- [ ] ')} />
+        <ToolButton icon={Link2} title={tr('Link')} onClick={() => setLinking(true)} />
+        <ToolButton icon={PenTool} title={tr('Zeichnung')} onClick={draw} />
+        <ToolButton icon={Workflow} title={tr('Diagramm')} onClick={() => insertBlock(`\`\`\`${DIAGRAM_LANGUAGE}\n${DIAGRAM_TEMPLATES[0]!.code}\n\`\`\``)} />
+        <ToolButton icon={Paperclip} title={tr('Bild oder Datei')} onClick={() => file.current?.click()} />
       </div>
       <div className="markdown-split">
         <textarea
           ref={area}
-          aria-label="Inhalt als Markdown"
+          aria-label={tr('Inhalt als Markdown')}
           spellCheck
           value={value}
           onChange={(e) => onChange(e.target.value)}
@@ -445,11 +446,11 @@ function MarkdownEditor({ value, onChange, upload, pages, files }: InnerProps) {
             void addFiles(files);
           }}
         />
-        <div className="markdown-preview" aria-label="Vorschau">
-          {preview.trim() ? <WikiContent content={preview} /> : <p className="muted">Hier erscheint die Vorschau.</p>}
+        <div className="markdown-preview" aria-label={tr('Vorschau')}>
+          {preview.trim() ? <WikiContent content={preview} /> : <p className="muted">{tr('Hier erscheint die Vorschau.')}</p>}
         </div>
       </div>
-      <Disclosure title="Markdown-Hilfe" summary="Titel, Listen, Tabellen …">
+      <Disclosure title={tr('Markdown-Hilfe')} summary={tr('Titel, Listen, Tabellen …')}>
         <div className="cheats">
           {CHEATS.map(([code, name]) => (
             <div key={code}>
@@ -487,7 +488,7 @@ function LinkModal({ pages, href, onPick, onRemove, onClose }: { pages: WikiPage
   };
   return (
     <Modal
-      title="Link"
+      title={tr('Link')}
       onClose={onClose}
       footer={
         <>
@@ -499,19 +500,19 @@ function LinkModal({ pages, href, onPick, onRemove, onClose }: { pages: WikiPage
                 onRemove();
               }}
             >
-              Link entfernen
+              {tr('Link entfernen')}
             </Button>
           )}
           <Button variant="primary" disabled={!isPath || !isSafeLink(url)} onClick={() => pick(url, value.trim())}>
-            Adresse verlinken
+            {tr('Adresse verlinken')}
           </Button>
         </>
       }
     >
-      <Field label="Adresse oder Wiki-Seite">
-        <input type="text" value={value} autoFocus placeholder="https://… oder Titel der Seite" onChange={(e) => setValue(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && isPath && isSafeLink(url) && pick(url, value.trim())} />
+      <Field label={tr('Adresse oder Wiki-Seite')}>
+        <input type="text" value={value} autoFocus placeholder={tr('https://… oder Titel der Seite')} onChange={(e) => setValue(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && isPath && isSafeLink(url) && pick(url, value.trim())} />
       </Field>
-      {isPath && !isSafeLink(url) && <Alert>Diese Art von Adresse ist nicht erlaubt.</Alert>}
+      {isPath && !isSafeLink(url) && <Alert>{tr('Diese Art von Adresse ist nicht erlaubt.')}</Alert>}
       {hits.length > 0 && (
         <div className="picker-list">
           {hits.map((p) => (

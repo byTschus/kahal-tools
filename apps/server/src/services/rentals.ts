@@ -1,3 +1,5 @@
+import { msg, tr, withLanguage } from '../lib/i18n.js';
+import { LANGUAGE_FIELDS, tenantLanguage, userLanguage } from './language.js';
 import type { Prisma } from '@prisma/client';
 import { config } from '../config.js';
 import { prisma } from '../db.js';
@@ -25,7 +27,7 @@ export type FullRental = Prisma.RentalGetPayload<{ include: typeof rentalInclude
 
 export async function findRental(tenantId: string, id: string): Promise<FullRental> {
   const rental = await prisma.rental.findFirst({ where: { id, tenantId }, include: rentalInclude });
-  if (!rental) throw notFound('Vermietung');
+  if (!rental) throw notFound(tr('Vermietung'));
   return rental;
 }
 
@@ -88,16 +90,16 @@ export const todayIn = (timeZone: string) => new Date(`${new Intl.DateTimeFormat
 /** Was für ein Dokument noch fehlt, verständlich formuliert */
 function checkComplete(rental: FullRental, settings: Settings<'rental'>, kind: DocumentKind) {
   const { sender } = settings;
-  if (!sender.name || !sender.address || !sender.zip || !sender.city) throw new HttpError(400, 'In den Einstellungen unter „Vermietung“ fehlen Name oder Adresse der Gemeinde', 'rental-settings');
-  if (kind === 'invoice' && !settings.iban) throw new HttpError(400, 'In den Einstellungen unter „Vermietung“ fehlt die IBAN für die QR-Rechnung', 'rental-settings');
-  if (!rental.customer) throw new HttpError(400, 'Bitte zuerst eine Kundin oder einen Kunden wählen');
-  if (!rental.items.length) throw new HttpError(400, 'Die Materialliste ist leer');
-  if (kind === 'invoice' && totalsOf(rental, settings).total <= 0) throw new HttpError(400, 'Der Rechnungsbetrag ist 0. Bitte zuerst Preise eintragen.');
+  if (!sender.name || !sender.address || !sender.zip || !sender.city) throw new HttpError(400, tr('In den Einstellungen unter „Vermietung“ fehlen Name oder Adresse der Gemeinde'), 'rental-settings');
+  if (kind === 'invoice' && !settings.iban) throw new HttpError(400, tr('In den Einstellungen unter „Vermietung“ fehlt die IBAN für die QR-Rechnung'), 'rental-settings');
+  if (!rental.customer) throw new HttpError(400, tr('Bitte zuerst eine Kundin oder einen Kunden wählen'));
+  if (!rental.items.length) throw new HttpError(400, tr('Die Materialliste ist leer'));
+  if (kind === 'invoice' && totalsOf(rental, settings).total <= 0) throw new HttpError(400, tr('Der Rechnungsbetrag ist 0. Bitte zuerst Preise eintragen.'));
 }
 
 async function buildPdf(rental: FullRental, kind: DocumentKind, number: string, preview: boolean, settings: Settings<'rental'>) {
   const [tenant, logo] = await Promise.all([
-    prisma.tenant.findUniqueOrThrow({ where: { id: rental.tenantId }, select: { name: true, timeZone: true } }),
+    prisma.tenant.findUniqueOrThrow({ where: { id: rental.tenantId }, select: { name: true, ...LANGUAGE_FIELDS } }),
     prisma.rentalLogo.findUnique({ where: { tenantId: rental.tenantId } }),
   ]);
   const date = todayIn(tenant.timeZone);
@@ -115,7 +117,8 @@ async function buildPdf(rental: FullRental, kind: DocumentKind, number: string, 
     zahlbarBis: fmtDay(dueDate),
   };
   const [intro, terms] = kind === 'offer' ? [rental.offerIntro ?? settings.offerIntro, rental.offerTerms ?? settings.offerTerms] : [rental.invoiceIntro ?? settings.invoiceIntro, rental.invoiceTerms ?? settings.invoiceTerms];
-  const pdf = await renderRentalPdf({
+  // Offerte und Rechnung gehen an Kunden: immer in der Sprache der Gemeinde
+  const pdf = await withLanguage(tenantLanguage(tenant), () => renderRentalPdf({
     kind,
     number,
     preview,
@@ -132,14 +135,14 @@ async function buildPdf(rental: FullRental, kind: DocumentKind, number: string, 
     terms: render(terms, vars),
     settings,
     logo: logo ? Buffer.from(logo.data) : null,
-  });
+  }));
   return { pdf, date, dueDate };
 }
 
 export async function previewDocument(rental: FullRental, kind: DocumentKind) {
   const settings = await getSettings(rental.tenantId, 'rental');
   checkComplete(rental, settings, kind);
-  return (await buildPdf(rental, kind, 'Vorschau', true, settings)).pdf;
+  return (await buildPdf(rental, kind, tr('Vorschau'), true, settings)).pdf;
 }
 
 /**
@@ -153,10 +156,10 @@ export async function issueDocument(tenantId: string, id: string, kind: Document
       // Sperrt die Vermietung: zwei gleichzeitige Klicks ergeben nicht zwei Rechnungen
       await tx.$queryRaw`SELECT id FROM Rental WHERE id = ${id} AND tenantId = ${tenantId} FOR UPDATE`;
       const rental = await tx.rental.findFirst({ where: { id, tenantId }, include: rentalInclude });
-      if (!rental) throw notFound('Vermietung');
-      if (rental.status === 'cancelled') throw new HttpError(409, 'Die Vermietung ist abgesagt');
-      if (rental.invoiceNumber) throw new HttpError(409, `Es gibt schon die Rechnung ${rental.invoiceNumber}`);
-      if (kind === 'invoice' && rental.status !== 'confirmed') throw new HttpError(409, 'Eine Rechnung gibt es erst, wenn die Vermietung definitiv ist');
+      if (!rental) throw notFound(tr('Vermietung'));
+      if (rental.status === 'cancelled') throw new HttpError(409, tr('Die Vermietung ist abgesagt'));
+      if (rental.invoiceNumber) throw new HttpError(409, tr('Es gibt schon die Rechnung {invoiceNumber}', { invoiceNumber: rental.invoiceNumber }));
+      if (kind === 'invoice' && rental.status !== 'confirmed') throw new HttpError(409, tr('Eine Rechnung gibt es erst, wenn die Vermietung definitiv ist'));
       checkComplete(rental, settings, kind);
       let number = kind === 'offer' ? rental.offerNumber : null;
       if (!number) {
@@ -180,7 +183,7 @@ export async function issueDocument(tenantId: string, id: string, kind: Document
 
 // ----- Benachrichtigung -----
 
-const EVENTS = { confirmed: 'Material ist vermietet', changed: 'Vermietung geändert', cancelled: 'Vermietung abgesagt', released: 'Vermietung nicht mehr definitiv' } as const;
+const EVENTS = { confirmed: msg('Material ist vermietet'), changed: msg('Vermietung geändert'), cancelled: msg('Vermietung abgesagt'), released: msg('Vermietung nicht mehr definitiv') } as const;
 
 /** Material und Zeitraum als Text: daran erkennt man, ob eine Änderung die Verantwortlichen betrifft */
 export const materialKey = (r: FullRental) => JSON.stringify([isoDay(r.startDate), isoDay(r.endDate), r.items.filter((i) => i.articleId).map((i) => `${i.articleId}:${i.quantity}`).sort()]);
@@ -188,7 +191,7 @@ export const materialKey = (r: FullRental) => JSON.stringify([isoDay(r.startDate
 /** E-Mail an alle mit dem Recht "Vermietung → Meldungen erhalten"; liefert die Anzahl der Empfänger */
 export async function notifyRental(rental: FullRental, event: keyof typeof EVENTS): Promise<number> {
   if (!mailEnabled()) return 0;
-  const [tenant, { users }] = await Promise.all([prisma.tenant.findUniqueOrThrow({ where: { id: rental.tenantId }, select: { name: true } }), reportRecipients(rental.tenantId, 'rental')]);
+  const [tenant, { users }] = await Promise.all([prisma.tenant.findUniqueOrThrow({ where: { id: rental.tenantId }, select: { name: true, ...LANGUAGE_FIELDS } }), reportRecipients(rental.tenantId, 'rental')]);
   const material = rental.items.filter((i) => i.articleId).map((i) => `- ${i.quantity} × ${i.name}`);
   const from = fmtDay(rental.startDate);
   const to = fmtDay(rental.endDate);
@@ -196,11 +199,11 @@ export async function notifyRental(rental: FullRental, event: keyof typeof EVENT
   for (const u of users) {
     if (!u.email) continue;
     try {
-      const mail = await composeMail(
+      const mail = await withLanguage(userLanguage(u, tenant), () => composeMail(
         'rental',
-        { vorname: firstNameOf(u.name), gemeinde: tenant.name, was: EVENTS[event], titel: rental.title, kunde: rental.customer?.name ?? '–', zeitraum: from === to ? from : `${from} bis ${to}`, material: material.join('\n') || '- Kein Material aus dem Bestand' },
+        { vorname: firstNameOf(u.name), gemeinde: tenant.name, was: tr(EVENTS[event]), titel: rental.title, kunde: rental.customer?.name ?? '–', zeitraum: from === to ? from : tr('{from} bis {to}', { from, to }), material: material.join('\n') || tr('- Kein Material aus dem Bestand') },
         `${config.appUrl}/material?tab=rentals&rental=${rental.id}`,
-      );
+      ));
       await sendMail({ to: u.email, ...mail });
       notified++;
     } catch (err) {

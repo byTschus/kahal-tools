@@ -1,3 +1,4 @@
+import { msg, tr } from './i18n.js';
 import { lookup as dnsLookup, type LookupAddress } from 'node:dns';
 import http from 'node:http';
 import https from 'node:https';
@@ -35,7 +36,7 @@ export function isPrivateAddress(ip: string): boolean {
   return v6 === '::1' || v6 === '::' || v6.startsWith('fc') || v6.startsWith('fd') || v6.startsWith('fe8') || v6.startsWith('fe9') || v6.startsWith('fea') || v6.startsWith('feb') || v6.startsWith('ff');
 }
 
-const BLOCKED = 'Diese Adresse ist nicht erlaubt';
+const BLOCKED = msg('Diese Adresse ist nicht erlaubt');
 
 /** DNS-Auflösung, die private Ziele ablehnt (wird beim Verbinden verwendet) */
 const safeLookup: LookupFunction = (hostname, options, callback) => {
@@ -56,26 +57,26 @@ const safeLookup: LookupFunction = (hostname, options, callback) => {
  */
 export async function resolvePublicHost(host: string): Promise<string> {
   const name = host.trim().replace(/^\[|\]$/g, '');
-  if (!name) throw new HttpError(400, 'Adresse fehlt');
+  if (!name) throw new HttpError(400, tr('Adresse fehlt'));
   if (isIP(name)) {
-    if (isPrivateAddress(name)) throw new HttpError(400, BLOCKED);
+    if (isPrivateAddress(name)) throw new HttpError(400, tr(BLOCKED));
     return name;
   }
   return new Promise<string>((resolve, reject) =>
-    safeLookup(name, {}, (err, address) => (err ? reject(new HttpError(400, (err as { code?: string }).code === 'EBLOCKED' ? BLOCKED : 'Die Adresse wurde nicht gefunden')) : resolve(address as string))),
+    safeLookup(name, {}, (err, address) => (err ? reject(new HttpError(400, (err as { code?: string }).code === 'EBLOCKED' ? tr(BLOCKED) : tr('Die Adresse wurde nicht gefunden'))) : resolve(address as string))),
   );
 }
 
 /** Prüft einen Rechnernamen bzw. eine IP-Adresse (z.B. FTP-Server) */
 export async function assertPublicHost(host: string) {
   const name = host.trim().replace(/^\[|\]$/g, '');
-  if (!name) throw new HttpError(400, 'Adresse fehlt');
+  if (!name) throw new HttpError(400, tr('Adresse fehlt'));
   if (isIP(name)) {
-    if (isPrivateAddress(name)) throw new HttpError(400, BLOCKED);
+    if (isPrivateAddress(name)) throw new HttpError(400, tr(BLOCKED));
     return;
   }
   await new Promise<void>((resolve, reject) =>
-    safeLookup(name, { all: true }, (err) => (err ? reject(new HttpError(400, (err as { code?: string }).code === 'EBLOCKED' ? BLOCKED : 'Die Adresse wurde nicht gefunden')) : resolve())),
+    safeLookup(name, { all: true }, (err) => (err ? reject(new HttpError(400, (err as { code?: string }).code === 'EBLOCKED' ? tr(BLOCKED) : tr('Die Adresse wurde nicht gefunden'))) : resolve())),
   );
 }
 
@@ -91,7 +92,7 @@ function request(url: URL, headers: Record<string, string>, timeoutMs: number, m
   return new Promise<http.IncomingMessage>((resolve, reject) => {
     const mod = url.protocol === 'https:' ? https : http;
     const req = mod.request(url, { method, headers: { 'Accept-Encoding': 'gzip, deflate, br', ...headers }, lookup: safeLookup, timeout: timeoutMs }, resolve);
-    req.on('timeout', () => req.destroy(Object.assign(new Error('Zeitüberschreitung'), { code: 'ETIMEDOUT' })));
+    req.on('timeout', () => req.destroy(Object.assign(new Error(tr('Zeitüberschreitung')), { code: 'ETIMEDOUT' })));
     req.on('error', reject);
     req.end(body);
   });
@@ -99,19 +100,19 @@ function request(url: URL, headers: Record<string, string>, timeoutMs: number, m
 
 /** Adresse prüfen: nur http/https, keine Zugangsdaten, keine privaten IP-Adressen (Namen prüft safeLookup beim Verbinden) */
 function assertAllowedUrl(url: URL) {
-  if (!/^https?:$/.test(url.protocol)) throw new HttpError(400, 'Nur http- und https-Adressen sind möglich');
-  if (url.username || url.password) throw new HttpError(400, 'Adressen mit Zugangsdaten sind nicht erlaubt');
+  if (!/^https?:$/.test(url.protocol)) throw new HttpError(400, tr('Nur http- und https-Adressen sind möglich'));
+  if (url.username || url.password) throw new HttpError(400, tr('Adressen mit Zugangsdaten sind nicht erlaubt'));
   // IP-Adressen direkt prüfen (ohne DNS-Auflösung wird lookup nicht aufgerufen)
   const host = url.hostname.replace(/^\[|\]$/g, '');
-  if (isIP(host) && isPrivateAddress(host)) throw new HttpError(400, BLOCKED);
+  if (isIP(host) && isPrivateAddress(host)) throw new HttpError(400, tr(BLOCKED));
 }
 
 /** Verbindungsfehler in eine verständliche Meldung umwandeln */
 function connectionError(err: unknown, what: string) {
   const code = (err as { code?: string }).code;
-  if (code === 'EBLOCKED') return new HttpError(400, BLOCKED);
-  if (code === 'ENOTFOUND' || code === 'EAI_AGAIN') return new HttpError(400, 'Die Adresse wurde nicht gefunden');
-  return new HttpError(502, `${what} konnte nicht geladen werden (${err instanceof Error ? err.message : err})`);
+  if (code === 'EBLOCKED') return new HttpError(400, tr(BLOCKED));
+  if (code === 'ENOTFOUND' || code === 'EAI_AGAIN') return new HttpError(400, tr('Die Adresse wurde nicht gefunden'));
+  return new HttpError(502, tr('{what} konnte nicht geladen werden ({text})', { what, text: err instanceof Error ? err.message : err }));
 }
 
 export interface SafeRequestOptions {
@@ -183,7 +184,7 @@ export async function safeFetch(input: string | URL, opts: { headers?: Record<st
   try {
     url = new URL(String(input).trim());
   } catch {
-    throw new HttpError(400, 'Ungültige Adresse');
+    throw new HttpError(400, tr('Ungültige Adresse'));
   }
   for (let hop = 0; hop < 5; hop++) {
     assertAllowedUrl(url);
@@ -201,23 +202,23 @@ export async function safeFetch(input: string | URL, opts: { headers?: Record<st
     }
     if (status < 200 || status >= 300) {
       res.resume();
-      throw new HttpError(502, `${opts.what} antwortet mit Fehler ${status}${status === 403 ? ' (automatische Abrufe gesperrt)' : ''}`);
+      throw new HttpError(502, tr('{what} antwortet mit Fehler {status}{text}', { what: opts.what, status, text: status === 403 ? ` ${tr('(automatische Abrufe gesperrt)')}` : '' }));
     }
     const body = await readBody(res, opts.maxBytes);
     return { ...body, url: url.toString(), contentType: String(res.headers['content-type'] ?? '').split(';')[0].trim().toLowerCase() };
   }
-  throw new HttpError(502, 'Zu viele Weiterleitungen');
+  throw new HttpError(502, tr('Zu viele Weiterleitungen'));
 }
 
 /** Bild laden (nur Rasterformate, kein SVG) */
 export async function safeFetchImage(input: string, opts: { maxBytes: number; types?: string[] }) {
   const types = opts.types ?? ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/avif'];
   const res = await safeFetch(input, {
-    what: 'Das Bild',
+    what: tr('Das Bild'),
     maxBytes: opts.maxBytes,
     headers: { 'User-Agent': 'kahal.tools/1.0 (+https://kahal.tools)', Accept: 'image/webp,image/png,image/jpeg,image/*;q=0.8' },
   });
-  if (!types.includes(res.contentType)) throw new HttpError(400, 'Die Adresse liefert kein unterstütztes Bild');
-  if (res.truncated) throw new HttpError(400, `Das Bild ist grösser als ${Math.round(opts.maxBytes / 1024 / 1024)} MB`);
+  if (!types.includes(res.contentType)) throw new HttpError(400, tr('Die Adresse liefert kein unterstütztes Bild'));
+  if (res.truncated) throw new HttpError(400, tr('Das Bild ist grösser als {value} MB', { value: Math.round(opts.maxBytes / 1024 / 1024) }));
   return { data: res.data, contentType: res.contentType };
 }

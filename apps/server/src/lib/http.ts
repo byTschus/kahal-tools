@@ -1,3 +1,4 @@
+import { tr } from './i18n.js';
 import type { NextFunction, Request, Response } from 'express';
 import { ZodError } from 'zod';
 
@@ -7,9 +8,9 @@ import { ZodError } from 'zod';
  */
 /** Fehlermeldung für Benutzer: interne Fehler (Datenbank, Programmfehler) ohne Details, damit keine Pfade oder Abfragen sichtbar werden */
 export function publicMessage(err: unknown) {
-  if (!(err instanceof Error)) return 'Unbekannter Fehler';
+  if (!(err instanceof Error)) return tr('Unbekannter Fehler');
   const internal = err.constructor.name.startsWith('PrismaClient') || err instanceof TypeError || err instanceof ReferenceError || err instanceof RangeError || err instanceof SyntaxError;
-  return internal ? 'Interner Fehler. Bitte später erneut versuchen oder den Betreiber informieren.' : err.message;
+  return internal ? tr('Interner Fehler. Bitte später erneut versuchen oder den Betreiber informieren.') : err.message;
 }
 
 export class HttpError extends Error {
@@ -22,7 +23,7 @@ export class HttpError extends Error {
   }
 }
 
-export const notFound = (what = 'Eintrag') => new HttpError(404, `${what} nicht gefunden`);
+export const notFound = (what = tr('Eintrag')) => new HttpError(404, tr('{what} nicht gefunden', { what }));
 
 export function errorHandler(err: unknown, _req: Request, res: Response, _next: NextFunction) {
   if (err instanceof HttpError) {
@@ -30,17 +31,17 @@ export function errorHandler(err: unknown, _req: Request, res: Response, _next: 
     return;
   }
   if ((err as { type?: string })?.type === 'entity.too.large') {
-    res.status(413).json({ error: 'Die Datei ist zu gross' });
+    res.status(413).json({ error: tr('Die Datei ist zu gross') });
     return;
   }
   // Eindeutigkeit verletzt (z.B. Plan bereits einem anderen Eintrag zugeordnet)
   if ((err as { code?: string })?.code === 'P2002') {
     const target = String((err as { meta?: { target?: unknown } }).meta?.target ?? '');
-    res.status(409).json({ error: /planId/.test(target) ? 'Dieser Plan ist bereits einem anderen Eintrag zugeordnet' : 'Dieser Eintrag existiert bereits' });
+    res.status(409).json({ error: /planId/.test(target) ? tr('Dieser Plan ist bereits einem anderen Eintrag zugeordnet') : tr('Dieser Eintrag existiert bereits') });
     return;
   }
   if (err instanceof ZodError) {
-    res.status(400).json({ error: 'Ungültige Eingabe', details: err.issues });
+    res.status(400).json({ error: tr('Ungültige Eingabe'), details: err.issues.map((i) => ({ ...i, message: tr(i.message) })) });
     return;
   }
   console.error(err);

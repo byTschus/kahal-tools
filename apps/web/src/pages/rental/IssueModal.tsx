@@ -1,3 +1,4 @@
+import { tr } from '../../lib/i18n';
 import { Eye, FileText } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -13,7 +14,7 @@ export function IssueModal({ rental, kind, onClose, onDone }: { rental: Rental; 
   const [texts, setTexts] = useState<{ intro: string; terms: string } | null>(null);
   const action = useAction();
   const offer = kind === 'offer';
-  const label = offer ? 'Offerte' : 'Rechnung';
+  const label = offer ? tr('Offerte') : tr('Rechnung');
   const standard = settings && (offer ? { intro: settings.offerIntro, terms: settings.offerTerms } : { intro: settings.invoiceIntro, terms: settings.invoiceTerms });
 
   useEffect(() => {
@@ -35,9 +36,9 @@ export function IssueModal({ rental, kind, onClose, onDone }: { rental: Rental; 
         await saveTexts();
         const url = `/api/rental/rentals/${rental.id}/preview?kind=${kind}`;
         const res = await fetch(url);
-        if (!res.ok) throw new ApiError(res.status, (await res.json().catch(() => null))?.error ?? 'Die Vorschau konnte nicht erstellt werden');
+        if (!res.ok) throw new ApiError(res.status, (await res.json().catch(() => null))?.error ?? tr('Die Vorschau konnte nicht erstellt werden'));
         if (tab) tab.location.href = url;
-        else throw new Error('Der Browser hat das neue Fenster blockiert. Bitte Pop-ups für diese Seite erlauben.');
+        else throw new Error(tr('Der Browser hat das neue Fenster blockiert. Bitte Pop-ups für diese Seite erlauben.'));
       } catch (err) {
         tab?.close();
         throw err;
@@ -53,17 +54,17 @@ export function IssueModal({ rental, kind, onClose, onDone }: { rental: Rental; 
 
   return (
     <Modal
-      title={`${label} erstellen`}
+      title={tr('{label} erstellen', { label })}
       onClose={onClose}
       wide
       footer={
         <>
-          <Button onClick={onClose}>Abbrechen</Button>
+          <Button onClick={onClose}>{tr('Abbrechen')}</Button>
           <Button icon={Eye} disabled={!texts || action.busy} onClick={preview}>
-            Vorschau
+            {tr('Vorschau')}
           </Button>
           <Button variant="primary" icon={FileText} busy={action.busy} disabled={!texts} onClick={issue}>
-            {label} erstellen
+            {tr('{label} erstellen', { label })}
           </Button>
         </>
       }
@@ -78,36 +79,36 @@ export function IssueModal({ rental, kind, onClose, onDone }: { rental: Rental; 
         <div className="stack">
           <dl className="facts">
             <div>
-              <dt>Kunde</dt>
-              <dd>{rental.customer?.name ?? 'fehlt noch'}</dd>
+              <dt>{tr('Kunde')}</dt>
+              <dd>{rental.customer?.name ?? tr('fehlt noch')}</dd>
             </div>
             <div>
-              <dt>Betrag</dt>
-              <dd>CHF {chf(rental.total)}</dd>
+              <dt>{tr('Betrag')}</dt>
+              <dd>{tr('CHF {total}', { total: chf(rental.total) })}</dd>
             </div>
             <div>
-              <dt>{offer ? 'Gültig' : 'Zahlungsfrist'}</dt>
-              <dd>{offer ? settings.offerValidDays : settings.paymentDays} Tage</dd>
+              <dt>{offer ? tr('Gültig') : tr('Zahlungsfrist')}</dt>
+              <dd>{tr('{text} Tage', { text: offer ? settings.offerValidDays : settings.paymentDays })}</dd>
             </div>
           </dl>
           <p className="muted" style={{ margin: 0 }}>
             {offer
               ? rental.offerNumber
-                ? `Die Offerte behält die Nummer ${rental.offerNumber}. Die bisherige Fassung bleibt gespeichert.`
-                : 'Die Offerte bekommt automatisch die nächste Nummer. Sie lässt sich später in neuer Fassung erstellen.'
-              : 'Die Rechnung bekommt die nächste Nummer und einen QR-Zahlteil. Positionen, Preise und Rabatt passt du vorher in der Materialliste an; danach sind sie gesperrt, bis die Rechnung storniert wird.'}
+                ? tr('Die Offerte behält die Nummer {offerNumber}. Die bisherige Fassung bleibt gespeichert.', { offerNumber: rental.offerNumber })
+                : tr('Die Offerte bekommt automatisch die nächste Nummer. Sie lässt sich später in neuer Fassung erstellen.')
+              : tr('Die Rechnung bekommt die nächste Nummer und einen QR-Zahlteil. Positionen, Preise und Rabatt passt du vorher in der Materialliste an; danach sind sie gesperrt, bis die Rechnung storniert wird.')}
           </p>
-          <Field label="Einleitung">
+          <Field label={tr('Einleitung')}>
             <textarea rows={5} value={texts.intro} onChange={(e) => setTexts({ ...texts, intro: e.target.value })} />
           </Field>
           <Field
-            label={offer ? 'Bedingungen und Schluss' : 'Zahlungsbedingungen und Schluss'}
-            hint="Änderungen gelten nur für diese Vermietung. Werte in {{…}} werden beim Erstellen eingesetzt."
+            label={offer ? tr('Bedingungen und Schluss') : tr('Zahlungsbedingungen und Schluss')}
+            hint={tr('Änderungen gelten nur für diese Vermietung. Werte in {{…}} werden beim Erstellen eingesetzt.')}
           >
             <textarea rows={8} value={texts.terms} onChange={(e) => setTexts({ ...texts, terms: e.target.value })} />
           </Field>
           <Alert>{action.error}</Alert>
-          {action.error?.includes('Einstellungen') && can('rental', 'settings') && <Link to="/settings/rental">Zu den Einstellungen der Vermietung</Link>}
+          {/Einstellungen|settings/.test(action.error ?? '') && can('rental', 'settings') && <Link to="/settings/rental">{tr('Zu den Einstellungen der Vermietung')}</Link>}
         </div>
       )}
     </Modal>

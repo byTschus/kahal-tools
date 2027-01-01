@@ -1,3 +1,4 @@
+import { tr } from './i18n.js';
 import busboy from 'busboy';
 import type { Request } from 'express';
 import { HttpError } from './http.js';
@@ -37,7 +38,7 @@ export function parseMultipart(req: Request, limits: { maxFiles: number; maxFile
         limits: { files: limits.maxFiles, fileSize: limits.maxFileSize, fields: limits.maxFields ?? 20, fieldSize: 20_000, parts: (limits.maxFields ?? 20) + limits.maxFiles },
       });
     } catch {
-      return reject(new HttpError(400, 'Ungültiges Formular'));
+      return reject(new HttpError(400, tr('Ungültiges Formular')));
     }
     const fields: Record<string, string> = {};
     const files: UploadedFile[] = [];
@@ -50,19 +51,19 @@ export function parseMultipart(req: Request, limits: { maxFiles: number; maxFile
       const chunks: Buffer[] = [];
       stream.on('data', (c: Buffer) => chunks.push(c));
       stream.on('limit', () => {
-        error ??= `Ein Foto ist grösser als ${Math.round(limits.maxFileSize / 1024 / 1024)} MB.`;
+        error ??= tr('Ein Foto ist grösser als {value} MB.', { value: Math.round(limits.maxFileSize / 1024 / 1024) });
       });
       stream.on('end', () => {
         const data = Buffer.concat(chunks);
         // Leeres Dateifeld (nichts ausgewählt) ignorieren
         if (!data.length) return;
-        files.push({ fileName: (info.filename || 'Foto').replace(/[\\/\r\n"]/g, '_').slice(0, 200), mimeType: info.mimeType, data });
+        files.push({ fileName: (info.filename || tr('Foto')).replace(/[\\/\r\n"]/g, '_').slice(0, 200), mimeType: info.mimeType, data });
       });
     });
     bb.on('filesLimit', () => {
-      error ??= `Höchstens ${limits.maxFiles} Fotos.`;
+      error ??= tr('Höchstens {maxFiles} Fotos.', { maxFiles: limits.maxFiles });
     });
-    bb.on('error', () => reject(new HttpError(400, 'Das Formular konnte nicht gelesen werden')));
+    bb.on('error', () => reject(new HttpError(400, tr('Das Formular konnte nicht gelesen werden'))));
     // Felder trotz Fehler zurückgeben, damit das Formular nicht neu ausgefüllt werden muss
     bb.on('close', () => resolve({ fields, files: error ? [] : files, error }));
     req.pipe(bb);

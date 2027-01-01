@@ -1,3 +1,4 @@
+import { tr } from '../../lib/i18n';
 import { Building2, Search } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -21,12 +22,12 @@ export function TenantsPage() {
 
   return (
     <>
-      <PageHeader title="Gemeinden" description="Verwaltungsdaten aller Gemeinden. Ihre Inhalte sind hier nicht sichtbar." />
+      <PageHeader title={tr('Gemeinden')} description={tr('Verwaltungsdaten aller Gemeinden. Ihre Inhalte sind hier nicht sichtbar.')} />
       <Tabs
         tabs={[
-          { key: 'all', label: `Alle (${tenants.length})` },
-          { key: 'inactive', label: `Inaktiv (${inactive.length})` },
-          { key: 'blocked', label: `Gesperrt oder gelöscht (${blocked.length})` },
+          { key: 'all', label: tr('Alle ({n})', { n: tenants.length }) },
+          { key: 'inactive', label: tr('Inaktiv ({n})', { n: inactive.length }) },
+          { key: 'blocked', label: tr('Gesperrt oder gelöscht ({n})', { n: blocked.length }) },
         ]}
         value={filter}
         onChange={setFilter}
@@ -34,19 +35,19 @@ export function TenantsPage() {
       <Card>
         <div className="search-field" style={{ marginBottom: 14 }}>
           <Search size={16} />
-          <input type="search" placeholder="Gemeinde suchen" aria-label="Gemeinde suchen" value={q} onChange={(e) => setQ(e.target.value)} />
+          <input type="search" placeholder={tr('Gemeinde suchen')} aria-label={tr('Gemeinde suchen')} value={q} onChange={(e) => setQ(e.target.value)} />
         </div>
         {!list.length ? (
-          <Empty icon={Building2} title="Keine Gemeinden gefunden" />
+          <Empty icon={Building2} title={tr('Keine Gemeinden gefunden')} />
         ) : (
           <div className="table-wrap">
             <table>
               <thead>
                 <tr>
-                  <th>Gemeinde</th>
-                  <th>Status</th>
-                  <th>Benutzer</th>
-                  <th>Zuletzt benutzt</th>
+                  <th>{tr('Gemeinde')}</th>
+                  <th>{tr('Status')}</th>
+                  <th>{tr('Benutzer')}</th>
+                  <th>{tr('Zuletzt benutzt')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -60,8 +61,8 @@ export function TenantsPage() {
                     </td>
                     <td>
                       <TenantBadge tenant={t} />
-                      {t.purgeAt && <div className="cell-sub">endgültig gelöscht ab {day(t.purgeAt)}</div>}
-                      {t.status === 'active' && t.inactivityError && <div className="cell-sub">Warnung nicht verschickt</div>}
+                      {t.purgeAt && <div className="cell-sub">{tr('endgültig gelöscht ab {purgeAt}', { purgeAt: day(t.purgeAt) })}</div>}
+                      {t.status === 'active' && t.inactivityError && <div className="cell-sub">{tr('Warnung nicht verschickt')}</div>}
                     </td>
                     <td>{t.userCount}</td>
                     <td>

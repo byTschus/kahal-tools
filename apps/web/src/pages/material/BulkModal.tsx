@@ -1,3 +1,4 @@
+import { tr } from '../../lib/i18n';
 import { useState } from 'react';
 import { Alert, Button, Field, Modal } from '../../components/ui';
 import { api, useAction } from '../../lib/api';
@@ -53,19 +54,19 @@ export function BulkModal({
 
   return (
     <Modal
-      title={`${articles.length} Artikel gemeinsam ändern`}
+      title={tr('{n} Artikel gemeinsam ändern', { n: articles.length })}
       onClose={onClose}
       footer={
         <>
-          <Button onClick={onClose}>Abbrechen</Button>
+          <Button onClick={onClose}>{tr('Abbrechen')}</Button>
           <Button variant="primary" busy={save.busy} disabled={nothing || (group === NEW && !groupName.trim())} onClick={submit}>
-            Ändern
+            {tr('Ändern')}
           </Button>
         </>
       }
     >
       <Alert>{save.error}</Alert>
-      <p className="muted">Leere Felder bleiben bei allen Artikeln, wie sie sind.</p>
+      <p className="muted">{tr('Leere Felder bleiben bei allen Artikeln, wie sie sind.')}</p>
       <div className="grid grid-2">
         <CategoryFields
           category={category}
@@ -78,9 +79,9 @@ export function BulkModal({
           groups={groups}
           disabled={false}
         />
-        <Field label="Status">
+        <Field label={tr('Status')}>
           <select value={status} onChange={(e) => setStatus(e.target.value)}>
-            <option value={KEEP}>Nicht ändern</option>
+            <option value={KEEP}>{tr('Nicht ändern')}</option>
             {Object.entries(ARTICLE_STATUS).map(([k, v]) => (
               <option key={k} value={k}>
                 {v.label}
@@ -88,11 +89,11 @@ export function BulkModal({
             ))}
           </select>
         </Field>
-        <Field label="Baugruppe">
+        <Field label={tr('Baugruppe')}>
           <select value={group} onChange={(e) => setGroup(e.target.value)}>
-            <option value={KEEP}>Nicht ändern</option>
-            {can('material', 'create') && <option value={NEW}>Neue Baugruppe …</option>}
-            <option value="">Aus Baugruppe entfernen</option>
+            <option value={KEEP}>{tr('Nicht ändern')}</option>
+            {can('material', 'create') && <option value={NEW}>{tr('Neue Baugruppe …')}</option>}
+            <option value="">{tr('Aus Baugruppe entfernen')}</option>
             {[...groups].sort(byName).map((g) => (
               <option key={g.id} value={g.id}>
                 {g.name}
@@ -102,7 +103,7 @@ export function BulkModal({
         </Field>
       </div>
       {group === NEW && (
-        <Field label="Name der neuen Baugruppe">
+        <Field label={tr('Name der neuen Baugruppe')}>
           <input type="text" value={groupName} onChange={(e) => setGroupName(e.target.value)} autoFocus placeholder="z.B. Funkmikrofon-Set 1" />
         </Field>
       )}

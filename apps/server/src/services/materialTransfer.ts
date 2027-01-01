@@ -1,3 +1,4 @@
+import { currentLanguage, msg, tr } from '../lib/i18n.js';
 import type { ArticleGroup, Prisma } from '@prisma/client';
 import { prisma } from '../db.js';
 import { HttpError } from '../lib/http.js';
@@ -11,28 +12,28 @@ import { readTable, type Cell } from './visitorImport.js';
  * Ein Export lässt sich unverändert wieder importieren. Quittungen und gespeicherte Bilder sind nicht enthalten.
  */
 
-const STATUS_LABELS: Record<string, string> = { ok: 'In Ordnung', defect: 'Defekt', repair: 'In Reparatur', retired: 'Ausgemustert' };
+const STATUS_LABELS: Record<string, string> = { ok: msg('In Ordnung'), defect: msg('Defekt'), repair: msg('In Reparatur'), retired: msg('Ausgemustert') };
 
 /** Spalten: Schlüssel (JSON), Überschrift (CSV) und weitere erkannte Überschriften */
 export const COLUMNS = [
-  { key: 'id', label: 'ID', aliases: [] },
-  { key: 'name', label: 'Name', aliases: ['artikel', 'bezeichnung', 'gerät', 'geraet'] },
-  { key: 'brand', label: 'Marke', aliases: ['hersteller'] },
-  { key: 'model', label: 'Modell', aliases: ['artikelnummer', 'modell / artikelnummer'] },
-  { key: 'category', label: 'Kategorie', aliases: [] },
-  { key: 'subcategory', label: 'Unterkategorie', aliases: [] },
-  { key: 'group', label: 'Baugruppe', aliases: ['gruppe'] },
-  { key: 'inventoryNumber', label: 'Inventar-Nr.', aliases: ['inventarnummer', 'inventar-nr', 'inventar nr', 'inventar'] },
-  { key: 'quantity', label: 'Anzahl', aliases: ['menge', 'stück', 'stk'] },
-  { key: 'status', label: 'Status', aliases: ['zustand'] },
-  { key: 'purchaseDate', label: 'Kaufdatum', aliases: ['gekauft am', 'datum'] },
-  { key: 'purchasePrice', label: 'Kaufpreis', aliases: ['preis'] },
-  { key: 'currency', label: 'Währung', aliases: ['waehrung'] },
-  { key: 'rentalPrice', label: 'Mietpreis', aliases: [] },
-  { key: 'productUrl', label: 'Link', aliases: ['link zum artikel', 'url', 'produktlink'] },
-  { key: 'imageUrl', label: 'Bild', aliases: ['bild (url)', 'bild-url', 'image'] },
-  { key: 'description', label: 'Beschreibung', aliases: [] },
-  { key: 'notes', label: 'Notizen', aliases: ['notizen (intern)', 'bemerkung'] },
+  { key: 'id', label: msg('ID'), aliases: [] },
+  { key: 'name', label: msg('Name'), aliases: ['artikel', 'bezeichnung', 'gerät', 'geraet', 'item', 'article'] },
+  { key: 'brand', label: msg('Marke'), aliases: ['hersteller', 'manufacturer'] },
+  { key: 'model', label: msg('Modell'), aliases: ['artikelnummer', 'modell / artikelnummer'] },
+  { key: 'category', label: msg('Kategorie'), aliases: [] },
+  { key: 'subcategory', label: msg('Unterkategorie'), aliases: [] },
+  { key: 'group', label: msg('Baugruppe'), aliases: ['gruppe', 'group'] },
+  { key: 'inventoryNumber', label: msg('Inventar-Nr.'), aliases: ['inventarnummer', 'inventar-nr', 'inventar nr', 'inventar', 'inventory number', 'inventory no'] },
+  { key: 'quantity', label: msg('Anzahl'), aliases: ['menge', 'stück', 'stk', 'qty'] },
+  { key: 'status', label: msg('Status'), aliases: ['zustand'] },
+  { key: 'purchaseDate', label: msg('Kaufdatum'), aliases: ['gekauft am', 'datum'] },
+  { key: 'purchasePrice', label: msg('Kaufpreis'), aliases: ['preis'] },
+  { key: 'currency', label: msg('Währung'), aliases: ['waehrung'] },
+  { key: 'rentalPrice', label: msg('Mietpreis'), aliases: [] },
+  { key: 'productUrl', label: msg('Link'), aliases: ['link zum artikel', 'url', 'produktlink', 'product link'] },
+  { key: 'imageUrl', label: msg('Bild'), aliases: ['bild (url)', 'bild-url', 'image'] },
+  { key: 'description', label: msg('Beschreibung'), aliases: [] },
+  { key: 'notes', label: msg('Notizen'), aliases: ['notizen (intern)', 'bemerkung', 'internal notes'] },
 ] as const;
 
 /** Spalten, die zu einem Kauf gehören */
@@ -84,15 +85,16 @@ export async function exportRows(tenantId: string) {
 
 type ExportRow = Awaited<ReturnType<typeof exportRows>>[number];
 
-/** CSV mit Semikolon und BOM, damit Excel (de-CH) Umlaute und Spalten richtig erkennt */
+/** CSV mit BOM, damit Excel Umlaute richtig erkennt; Trennzeichen: Semikolon (Excel auf Deutsch) bzw. Komma (Englisch) */
 export function toCsv(rows: ExportRow[]) {
+  const separator = currentLanguage() === 'en' ? ',' : ';';
   const quote = (v: unknown) => {
     let s = v == null ? '' : String(v);
     // Schutz vor Formeln beim Öffnen in Excel (CSV-Injection)
     if (/^[=+\-@\t\r]/.test(s) && !/^-?\d/.test(s)) s = `'${s}`;
-    return /[;"\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+    return /[;,"\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
   };
-  const lines = [COLUMNS.map((c) => c.label).join(';'), ...rows.map((r) => COLUMNS.map((c) => quote(r[c.key])).join(';'))];
+  const lines = [COLUMNS.map((c) => tr(c.label)).join(separator), ...rows.map((r) => COLUMNS.map((c) => quote(r[c.key])).join(separator))];
   return `﻿${lines.join('\r\n')}\r\n`;
 }
 
@@ -106,7 +108,7 @@ const norm = (s: string) => s.trim().toLowerCase().replace(/\s+/g, ' ');
 
 function columnFor(header: string): ColumnKey | null {
   const h = norm(header);
-  const col = COLUMNS.find((c) => norm(c.key) === h || norm(c.label) === h || (c.aliases as readonly string[]).includes(h));
+  const col = COLUMNS.find((c) => norm(c.key) === h || norm(c.label) === h || norm(tr(c.label, undefined, 'en')) === h || (c.aliases as readonly string[]).includes(h));
   return col?.key ?? null;
 }
 
@@ -117,10 +119,10 @@ export async function readImportFile(fileName: string, buf: Buffer): Promise<{ r
     try {
       parsed = JSON.parse(buf.toString('utf8').replace(/^﻿/, ''));
     } catch {
-      throw new HttpError(400, 'Die JSON-Datei ist ungültig');
+      throw new HttpError(400, tr('Die JSON-Datei ist ungültig'));
     }
     const list = Array.isArray(parsed) ? parsed : (parsed as { articles?: unknown })?.articles;
-    if (!Array.isArray(list)) throw new HttpError(400, 'Die JSON-Datei enthält keine Artikel (erwartet: Liste oder { "articles": [...] })');
+    if (!Array.isArray(list)) throw new HttpError(400, tr('Die JSON-Datei enthält keine Artikel (erwartet: Liste oder { "articles": [...] })'));
     const columns = new Set<ColumnKey>();
     const ignored = new Set<string>();
     const rows = list.map((item, i) => {
@@ -142,10 +144,10 @@ export async function readImportFile(fileName: string, buf: Buffer): Promise<{ r
   }
   const table = await readTable(fileName, buf);
   const headerIndex = table.findIndex((r) => r.some((c) => c != null && String(c).trim()));
-  if (headerIndex < 0) throw new HttpError(400, 'Die Datei ist leer');
+  if (headerIndex < 0) throw new HttpError(400, tr('Die Datei ist leer'));
   const header = table[headerIndex].map((c) => String(c ?? ''));
   const keys = header.map(columnFor);
-  if (!keys.includes('name')) throw new HttpError(400, 'Spalte „Name“ fehlt. Tipp: zuerst exportieren und die Datei als Vorlage verwenden.');
+  if (!keys.includes('name')) throw new HttpError(400, tr('Spalte „Name“ fehlt. Tipp: zuerst exportieren und die Datei als Vorlage verwenden.'));
   const rows = table
     .slice(headerIndex + 1)
     .map((r, i) => {
@@ -202,7 +204,7 @@ export function parseStatus(c: Cell | undefined): string | null | 'invalid' {
   const s = text(c, 50);
   if (!s) return null;
   const v = norm(s);
-  for (const [key, label] of Object.entries(STATUS_LABELS)) if (v === key || v === norm(label)) return key;
+  for (const [key, label] of Object.entries(STATUS_LABELS)) if (v === key || v === norm(label) || v === norm(tr(label, undefined, 'en'))) return key;
   if (['defekt', 'kaputt'].includes(v)) return 'defect';
   if (['reparatur'].includes(v)) return 'repair';
   return 'invalid';
@@ -215,7 +217,7 @@ export function rowToArticle(data: Row, columns: ColumnKey[]) {
   const has = (k: ColumnKey) => columns.includes(k);
   if (has('name')) {
     const name = text(data.name, 255);
-    if (!name) errors.push('Name fehlt');
+    if (!name) errors.push(tr('Name fehlt'));
     else out.name = name;
   }
   for (const [key, max] of [
@@ -232,29 +234,29 @@ export function rowToArticle(data: Row, columns: ColumnKey[]) {
     if (!has(key)) continue;
     const url = text(data[key], 2000);
     // Nur Web-Adressen (keine javascript:- oder internen Links)
-    if (url && !/^https?:\/\/[^\s]+$/i.test(url)) errors.push(`${key === 'imageUrl' ? 'Bild' : 'Link'} ist keine http(s)-Adresse`);
+    if (url && !/^https?:\/\/[^\s]+$/i.test(url)) errors.push(tr('{text} ist keine http(s)-Adresse', { text: key === 'imageUrl' ? tr('Bild') : tr('Link') }));
     else out[key] = url;
   }
   if (has('quantity')) {
     const raw = data.quantity == null || data.quantity === '' ? 1 : Number(String(data.quantity).trim());
-    if (!Number.isInteger(raw) || raw < 0 || raw > 100_000) errors.push('Anzahl ist keine ganze Zahl');
+    if (!Number.isInteger(raw) || raw < 0 || raw > 100_000) errors.push(tr('Anzahl ist keine ganze Zahl'));
     else out.quantity = raw;
   }
   if (has('status')) {
     const status = parseStatus(data.status);
-    if (status === 'invalid') errors.push(`Status „${text(data.status, 50)}“ unbekannt (In Ordnung, Defekt, In Reparatur, Ausgemustert)`);
+    if (status === 'invalid') errors.push(tr('Status „{status}“ unbekannt (In Ordnung, Defekt, In Reparatur, Ausgemustert)', { status: text(data.status, 50) }));
     else out.status = status ?? 'ok';
   }
   if (has('rentalPrice')) {
     const rentalPrice = parsePrice(data.rentalPrice);
-    if (rentalPrice === 'invalid') errors.push('Mietpreis ist keine Zahl');
+    if (rentalPrice === 'invalid') errors.push(tr('Mietpreis ist keine Zahl'));
     else out.rentalPrice = rentalPrice;
   }
   // Kauf: nur wenn die Zeile Kaufangaben enthält
   const date = has('purchaseDate') ? parseDay(data.purchaseDate) : null;
-  if (date === 'invalid') errors.push('Kaufdatum ist kein Datum (z.B. 31.12.2025)');
+  if (date === 'invalid') errors.push(tr('Kaufdatum ist kein Datum (z.B. 31.12.2025)'));
   const price = has('purchasePrice') ? parsePrice(data.purchasePrice) : null;
-  if (price === 'invalid') errors.push('Kaufpreis ist keine Zahl');
+  if (price === 'invalid') errors.push(tr('Kaufpreis ist keine Zahl'));
   const purchase: PurchaseInput | null =
     PURCHASE_KEYS.some((k) => has(k) && text(data[k], 500) != null) && date !== 'invalid' && price !== 'invalid'
       ? { date, price, quantity: out.quantity ?? 1, currency: (text(data.currency, 8) ?? 'CHF').toUpperCase() }
@@ -293,8 +295,8 @@ interface ArticlePlan {
 
 export async function analyzeImport(tenantId: string, fileName: string, buf: Buffer) {
   const file = await readImportFile(fileName, buf);
-  if (!file.rows.length) throw new HttpError(400, 'Die Datei enthält keine Artikel');
-  if (file.rows.length > MAX_ROWS) throw new HttpError(400, `Höchstens ${MAX_ROWS} Zeilen pro Import`);
+  if (!file.rows.length) throw new HttpError(400, tr('Die Datei enthält keine Artikel'));
+  if (file.rows.length > MAX_ROWS) throw new HttpError(400, tr('Höchstens {MAX_ROWS} Zeilen pro Import', { MAX_ROWS }));
   const [existing, groups] = await Promise.all([
     prisma.article.findMany({ where: { tenantId }, select: { id: true, name: true, brand: true, model: true, inventoryNumber: true, _count: { select: { purchases: true } } } }),
     prisma.articleGroup.findMany({ where: { tenantId }, select: { id: true, name: true } }),
@@ -324,7 +326,7 @@ export async function analyzeImport(tenantId: string, fileName: string, buf: Buf
       (idText && byId.has(idText) ? idText : null) ??
       (inv ? (byInventory.get(norm(inv)) ?? null) : null) ??
       (parsed.data.name ? (byIdentity.get(identity(parsed.data)) ?? null) : null);
-    if (!targetId && !parsed.data.name && !parsed.errors.includes('Name fehlt')) parsed.errors.push('Name fehlt');
+    if (!targetId && !parsed.data.name && !parsed.errors.includes(tr('Name fehlt'))) parsed.errors.push(tr('Name fehlt'));
     const group = file.columns.includes('group') ? text(data.group, 255) : undefined;
     const result: ImportRowResult = { line, name: String(name), action: 'error', group: group ?? null, sameAs: null, errors: parsed.errors };
     results.push(result);

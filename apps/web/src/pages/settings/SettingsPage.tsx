@@ -1,3 +1,4 @@
+import { tr } from '../../lib/i18n';
 import { Navigate, useNavigate, useParams } from 'react-router-dom';
 import { BookUser, Building2, CalendarDays, HandCoins, Mic, Package, Radio, Users, UsersRound, type LucideIcon } from 'lucide-react';
 import { PageHeader, Tabs } from '../../components/ui';
@@ -29,9 +30,9 @@ const ICONS: Record<TabKey, LucideIcon> = {
   tenant: Building2,
 };
 const NAV: { label: string; keys: TabKey[] }[] = [
-  { label: 'Personen', keys: ['users', 'groups'] },
-  { label: 'Tools', keys: ['livestream', 'podcast', 'visitors', 'material', 'rental'] },
-  { label: 'Gemeinde', keys: ['planning', 'tenant'] },
+  { label: tr('Personen'), keys: ['users', 'groups'] },
+  { label: tr('Tools'), keys: ['livestream', 'podcast', 'visitors', 'material', 'rental'] },
+  { label: tr('Gemeinde'), keys: ['planning', 'tenant'] },
 ];
 
 export function SettingsPage() {
@@ -44,15 +45,15 @@ export function SettingsPage() {
   const wide = useWide(1100);
 
   const tabs: { key: TabKey; label: string; visible: boolean }[] = [
-    { key: 'users', label: 'Benutzer', visible: admin },
-    { key: 'groups', label: 'Gruppen', visible: admin },
-    { key: 'planning', label: 'Planungstool', visible: admin },
-    { key: 'livestream', label: 'Livestream', visible: can('livestream', 'settings') },
-    { key: 'podcast', label: 'Podcast', visible: can('podcast', 'settings') },
-    { key: 'visitors', label: 'Besucherzähler', visible: can('visitors', 'settings') },
-    { key: 'material', label: 'Material', visible: can('material', 'settings') },
-    { key: 'rental', label: 'Vermietung', visible: can('rental', 'settings') },
-    { key: 'tenant', label: 'Gemeinde', visible: admin },
+    { key: 'users', label: tr('Benutzer'), visible: admin },
+    { key: 'groups', label: tr('Gruppen'), visible: admin },
+    { key: 'planning', label: tr('Planungstool'), visible: admin },
+    { key: 'livestream', label: tr('Livestream'), visible: can('livestream', 'settings') },
+    { key: 'podcast', label: tr('Podcast'), visible: can('podcast', 'settings') },
+    { key: 'visitors', label: tr('Besucherzähler'), visible: can('visitors', 'settings') },
+    { key: 'material', label: tr('Material'), visible: can('material', 'settings') },
+    { key: 'rental', label: tr('Vermietung'), visible: can('rental', 'settings') },
+    { key: 'tenant', label: tr('Gemeinde'), visible: admin },
   ];
   const visible = tabs.filter((t) => t.visible);
   if (!visible.length) return <Navigate to="/" replace />;
@@ -61,10 +62,10 @@ export function SettingsPage() {
 
   return (
     <>
-      <PageHeader title="Einstellungen" description="Benutzer, Rechte und die Einstellungen der einzelnen Tools." />
+      <PageHeader title={tr('Einstellungen')} description={tr('Benutzer, Rechte und die Einstellungen der einzelnen Tools.')} />
       <div className={wide ? 'settings-layout' : undefined}>
         {wide ? (
-          <nav className="settings-nav" aria-label="Einstellungen">
+          <nav className="settings-nav" aria-label={tr('Einstellungen')}>
             {NAV.map((group) => {
               const items = group.keys.flatMap((k) => visible.filter((t) => t.key === k));
               if (!items.length) return null;

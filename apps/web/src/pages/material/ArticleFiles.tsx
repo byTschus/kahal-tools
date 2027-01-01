@@ -1,3 +1,4 @@
+import { tr } from '../../lib/i18n';
 import { Download, FileText, Paperclip, Trash2, Unlink, Upload } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { Alert, Button, ConfirmButton, Modal, Spinner } from '../../components/ui';
@@ -16,7 +17,7 @@ export const uploadReceipt = (articleId: string, file: File, purchaseId?: string
 /** Vorhandene Quittung mit dem Artikel (und einem Kauf) verknüpfen */
 export const linkReceipt = (articleId: string, fileId: string, purchaseId?: string | null) => api.post(fileUrl(articleId, { purchase: purchaseId }, fileId));
 
-const amountLabel = (p: Purchase) => (p.price == null ? `${p.quantity} Stück` : `${p.quantity} × ${fmtMoney(p.price, p.currency)}`);
+const amountLabel = (p: Purchase) => (p.price == null ? tr('{quantity} Stück', { quantity: p.quantity }) : `${p.quantity} × ${fmtMoney(p.price, p.currency)}`);
 const purchaseLabel = (p: Purchase) => [p.date && dateOnly(p.date), amountLabel(p)].filter(Boolean).join(' · ');
 
 /** Knöpfe, um eine Quittung hochzuladen oder eine vorhandene zu verknüpfen */
@@ -54,11 +55,11 @@ export function ReceiptButtons({
           if (files.length) onFiles(files);
         }}
       />
-      <Button size="small" icon={Upload} busy={busy} aria-label={`Quittung hochladen ${label}`.trim()} onClick={() => input.current?.click()}>
-        Quittung hochladen
+      <Button size="small" icon={Upload} busy={busy} aria-label={tr('Quittung hochladen {label}', { label }).trim()} onClick={() => input.current?.click()}>
+        {tr('Quittung hochladen')}
       </Button>
-      <Button size="small" icon={Paperclip} disabled={busy} aria-label={`Vorhandene Quittung verknüpfen ${label}`.trim()} onClick={() => setPicking(true)}>
-        Vorhandene verknüpfen
+      <Button size="small" icon={Paperclip} disabled={busy} aria-label={tr('Vorhandene Quittung verknüpfen {label}', { label }).trim()} onClick={() => setPicking(true)}>
+        {tr('Vorhandene verknüpfen')}
       </Button>
       {picking && (
         <FilePicker
@@ -84,7 +85,7 @@ export function PurchaseReceipts({ article, onChanged }: { article: ArticleDetai
       {article.purchases.map((p) => (
         <div key={p.id} className="purchase-card">
           <div className="purchase-facts">
-            <b>{p.date ? dateOnly(p.date) : 'Ohne Datum'}</b>
+            <b>{p.date ? dateOnly(p.date) : tr('Ohne Datum')}</b>
             <span>{amountLabel(p)}</span>
           </div>
           <Receipts article={article} purchase={p} files={article.files.filter((f) => f.purchaseIds.includes(p.id))} onChanged={onChanged} />
@@ -92,7 +93,7 @@ export function PurchaseReceipts({ article, onChanged }: { article: ArticleDetai
       ))}
       {(unassigned.length > 0 || !own.length) && (
         <div className="purchase-card">
-          <b>{own.length ? 'Quittungen ohne Kauf' : 'Quittungen'}</b>
+          <b>{own.length ? tr('Quittungen ohne Kauf') : tr('Quittungen')}</b>
           <Receipts article={article} purchase={null} files={unassigned} onChanged={onChanged} />
         </div>
       )}
@@ -124,12 +125,12 @@ function Receipts({ article, purchase, files, onChanged }: { article: ArticleDet
                 <FileText size={16} />
                 <span>{f.fileName}</span>
               </a>
-              {others.length > 0 && <small className="muted">Auch bei: {others.map((a) => a.name).join(', ')}</small>}
+              {others.length > 0 && <small className="muted">{tr('Auch bei: {value}', { value: others.map((a) => a.name).join(', ') })}</small>}
             </div>
             <div className="row" style={{ gap: 6 }}>
               {!purchase && editable && article.purchases.length > 0 && (
-                <select className="assign-select" aria-label={`${f.fileName} einem Kauf zuordnen`} value="" disabled={action.busy} onChange={(e) => void run(() => linkReceipt(article.id, f.id, e.target.value))}>
-                  <option value="">Kauf zuordnen …</option>
+                <select className="assign-select" aria-label={tr('{fileName} einem Kauf zuordnen', { fileName: f.fileName })} value="" disabled={action.busy} onChange={(e) => void run(() => linkReceipt(article.id, f.id, e.target.value))}>
+                  <option value="">{tr('Kauf zuordnen …')}</option>
                   {article.purchases.map((p) => (
                     <option key={p.id} value={p.id}>
                       {purchaseLabel(p)}
@@ -138,14 +139,14 @@ function Receipts({ article, purchase, files, onChanged }: { article: ArticleDet
                 </select>
               )}
               <small className="muted">{fmtBytes(f.size)}</small>
-              <a className="btn small ghost icon-only" href={`/api/material/files/${f.id}?download=1`} title="Herunterladen" aria-label={`${f.fileName} herunterladen`}>
+              <a className="btn small ghost icon-only" href={`/api/material/files/${f.id}?download=1`} title={tr('Herunterladen')} aria-label={tr('{fileName} herunterladen', { fileName: f.fileName })}>
                 <Download size={15} />
               </a>
               {editable && (
                 <ConfirmButton
-                  title={kept ? 'Hier entfernen' : 'Löschen'}
-                  aria-label={`${f.fileName} ${kept ? 'hier entfernen' : 'löschen'}`}
-                  question={kept ? `„${f.fileName}“ hier entfernen? An den anderen Stellen bleibt die Quittung erhalten.` : `„${f.fileName}“ löschen?`}
+                  title={kept ? tr('Hier entfernen') : tr('Löschen')}
+                  aria-label={`${f.fileName} ${kept ? tr('hier entfernen') : tr('löschen')}`}
+                  question={kept ? tr('„{fileName}“ hier entfernen? An den anderen Stellen bleibt die Quittung erhalten.', { fileName: f.fileName }) : tr('„{fileName}“ löschen?', { fileName: f.fileName })}
                   onConfirm={() => run(() => api.del(fileUrl(article.id, { purchase: purchase?.id }, f.id)))}
                 >
                   {kept ? <Unlink size={15} /> : <Trash2 size={15} />}
@@ -159,7 +160,7 @@ function Receipts({ article, purchase, files, onChanged }: { article: ArticleDet
       {/* Gibt es Käufe, kommen neue Quittungen direkt dorthin */}
       {editable && (purchase || !article.purchases.length) && (
         <ReceiptButtons
-          label={purchase ? `zum Kauf ${purchaseLabel(purchase)}` : ''}
+          label={purchase ? tr('zum Kauf {purchase}', { purchase: purchaseLabel(purchase) }) : ''}
           busy={action.busy}
           exclude={files.map((f) => f.id)}
           articleId={article.id}
@@ -171,7 +172,7 @@ function Receipts({ article, purchase, files, onChanged }: { article: ArticleDet
           onPick={(f) => void run(() => linkReceipt(article.id, f.id, purchase?.id))}
         />
       )}
-      {!editable && !files.length && <small className="muted">Keine Quittung</small>}
+      {!editable && !files.length && <small className="muted">{tr('Keine Quittung')}</small>}
     </>
   );
 }
@@ -186,13 +187,13 @@ function FilePicker({ exclude, articleId, onClose, onPick }: { exclude: string[]
     .filter((f) => !exclude.includes(f.id) && (!q || [f.fileName, ...f.articles.map((a) => a.name)].some((v) => v.toLowerCase().includes(q))))
     .sort((a, b) => Number(isOwn(b)) - Number(isOwn(a)));
   return (
-    <Modal title="Vorhandene Quittung verknüpfen" onClose={onClose}>
-      <input type="search" placeholder="Suchen (Dateiname oder Artikel)" value={query} onChange={(e) => setQuery(e.target.value)} autoFocus />
+    <Modal title={tr('Vorhandene Quittung verknüpfen')} onClose={onClose}>
+      <input type="search" placeholder={tr('Suchen (Dateiname oder Artikel)')} value={query} onChange={(e) => setQuery(e.target.value)} autoFocus />
       <Alert>{error?.message}</Alert>
       {!data ? (
         !error && <Spinner />
       ) : list.length === 0 ? (
-        <p className="muted">{q ? 'Nichts gefunden.' : 'Keine weiteren Quittungen vorhanden.'}</p>
+        <p className="muted">{q ? tr('Nichts gefunden.') : tr('Keine weiteren Quittungen vorhanden.')}</p>
       ) : (
         <div className="stack" style={{ gap: 6, maxHeight: 380, overflow: 'auto' }}>
           {list.map((f) => (
@@ -202,7 +203,7 @@ function FilePicker({ exclude, articleId, onClose, onPick }: { exclude: string[]
                 <b>{f.fileName}</b>
               </span>
               <small className="muted">
-                {dateOnly(f.createdAt)} · {f.articles.map((a) => a.name).join(', ') || 'keinem Artikel zugeordnet'}
+                {dateOnly(f.createdAt)} · {f.articles.map((a) => a.name).join(', ') || tr('keinem Artikel zugeordnet')}
               </small>
             </button>
           ))}

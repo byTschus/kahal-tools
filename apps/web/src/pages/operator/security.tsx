@@ -1,3 +1,4 @@
+import { tr } from '../../lib/i18n';
 import { Badge } from '../../components/ui';
 
 /** Ergebnis der Prüfung von Libraries und Worker (GET /api/operator/libraries), gemeinsam für beide Seiten */
@@ -62,10 +63,10 @@ export interface SecurityState {
 }
 
 const SEVERITY = {
-  critical: { label: 'Kritisch', color: 'red' },
-  high: { label: 'Hoch', color: 'red' },
-  moderate: { label: 'Mittel', color: 'yellow' },
-  low: { label: 'Tief', color: undefined },
+  critical: { label: tr('Kritisch'), color: 'red' },
+  high: { label: tr('Hoch'), color: 'red' },
+  moderate: { label: tr('Mittel'), color: 'yellow' },
+  low: { label: tr('Tief'), color: undefined },
 } as const;
 
 const numbers = (v: string) => v.replace(/^v/, '').split(/[-+]/)[0].split('.').map(Number);
@@ -82,10 +83,10 @@ function distance(installed: string, latest: string | null): 'current' | 'small'
 
 export function VersionBadge({ installed, latest }: { installed: string; latest: string | null }) {
   const d = distance(installed, latest);
-  if (d === 'current') return <Badge color="green">Aktuell</Badge>;
-  if (d === 'small') return <Badge color="blue">Update</Badge>;
-  if (d === 'major') return <Badge color="yellow">Neue Hauptversion</Badge>;
-  return <Badge>Unbekannt</Badge>;
+  if (d === 'current') return <Badge color="green">{tr('Aktuell')}</Badge>;
+  if (d === 'small') return <Badge color="blue">{tr('Update')}</Badge>;
+  if (d === 'major') return <Badge color="yellow">{tr('Neue Hauptversion')}</Badge>;
+  return <Badge>{tr('Unbekannt')}</Badge>;
 }
 
 export function FindingsTable({ findings }: { findings: Finding[] }) {
@@ -94,10 +95,10 @@ export function FindingsTable({ findings }: { findings: Finding[] }) {
       <table>
         <thead>
           <tr>
-            <th>Schwere</th>
-            <th>Betrifft</th>
-            <th>Meldung</th>
-            <th>Betroffen</th>
+            <th>{tr('Schwere')}</th>
+            <th>{tr('Betrifft')}</th>
+            <th>{tr('Meldung')}</th>
+            <th>{tr('Betroffen')}</th>
           </tr>
         </thead>
         <tbody>
@@ -109,7 +110,7 @@ export function FindingsTable({ findings }: { findings: Finding[] }) {
               <td>
                 <span className="cell-title">{f.name}</span> {f.versions.join(', ')}
                 <div className="cell-sub">
-                  {[f.scope === 'worker' ? 'Podcast-Worker' : '', f.via.length ? `kommt mit ${f.via.join(', ')}` : '', f.dev ? 'nur Entwicklung' : ''].filter(Boolean).join(' · ')}
+                  {[f.scope === 'worker' ? tr('Podcast-Worker') : '', f.via.length ? tr('kommt mit {value}', { value: f.via.join(', ') }) : '', f.dev ? tr('nur Entwicklung') : ''].filter(Boolean).join(' · ')}
                 </div>
               </td>
               <td>
@@ -128,7 +129,7 @@ export function FindingsTable({ findings }: { findings: Finding[] }) {
   );
 }
 
-const AREA = { server: 'Server', web: 'Oberfläche', dev: 'Entwicklung' } as const;
+const AREA = { server: tr('Server'), web: tr('Oberfläche'), dev: tr('Entwicklung') } as const;
 
 export function PackagesTable({ rows, area = true, first }: { rows: PackageRow[]; area?: boolean; first?: React.ReactNode }) {
   return (
@@ -136,11 +137,11 @@ export function PackagesTable({ rows, area = true, first }: { rows: PackageRow[]
       <table>
         <thead>
           <tr>
-            <th>Library</th>
-            <th>Installiert</th>
-            <th>Neuste Version</th>
-            <th>Stand</th>
-            {area && <th>Bereich</th>}
+            <th>{tr('Library')}</th>
+            <th>{tr('Installiert')}</th>
+            <th>{tr('Neuste Version')}</th>
+            <th>{tr('Stand')}</th>
+            {area && <th>{tr('Bereich')}</th>}
           </tr>
         </thead>
         <tbody>

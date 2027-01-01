@@ -1,3 +1,4 @@
+import { tr } from '../lib/i18n.js';
 import { Router } from 'express';
 import { z } from 'zod';
 import { requirePerm, requireUser, tid } from '../auth/middleware.js';
@@ -45,7 +46,7 @@ integrationsRouter.get('/api/integrations/streaming/:provider/connect', requireP
   const app = resolveApp(provider.key);
   if (!app) {
     res.redirect(
-      `/settings/livestream?error=${encodeURIComponent(`Für ${provider.label} sind auf dem Server noch keine API-Zugangsdaten hinterlegt. Bitte den Betreiber von kahal.tools kontaktieren.`)}`,
+      `/settings/livestream?error=${encodeURIComponent(tr('Für {label} sind auf dem Server noch keine API-Zugangsdaten hinterlegt. Bitte den Betreiber von kahal.tools kontaktieren.', { label: provider.label }))}`,
     );
     return;
   }
@@ -59,10 +60,10 @@ integrationsRouter.get('/api/integrations/streaming/:provider/callback', require
     if (req.query.error) return back(`error=${encodeURIComponent(String(req.query.error))}`);
     const state = await consumeOAuthState(req, res, req.query.state);
     const provider = getStreamingProvider(String(req.params.provider));
-    if (state.purpose !== 'streaming' || state.tenantId !== tid(req) || state.provider !== provider.key) throw new Error('Ungültiger Status');
+    if (state.purpose !== 'streaming' || state.tenantId !== tid(req) || state.provider !== provider.key) throw new Error(tr('Ungültiger Status'));
 
     const app = resolveApp(provider.key);
-    if (!app) throw new Error('Zugangsdaten fehlen');
+    if (!app) throw new Error(tr('Zugangsdaten fehlen'));
     const secrets = await provider.exchangeCode(String(req.query.code ?? ''), redirectUriFor(provider.key), app);
     const account = await provider.createClient(secrets, app, async () => {}).getAccount();
     const data = {
@@ -78,7 +79,7 @@ integrationsRouter.get('/api/integrations/streaming/:provider/callback', require
     });
     back('connected=1');
   } catch (err) {
-    back(`error=${encodeURIComponent(err instanceof Error ? publicMessage(err) : 'Verbindung fehlgeschlagen')}`);
+    back(`error=${encodeURIComponent(err instanceof Error ? publicMessage(err) : tr('Verbindung fehlgeschlagen'))}`);
   }
 });
 
@@ -109,7 +110,7 @@ async function splitHostConfig(tenantId: string, input: z.infer<typeof hostSchem
     const value = input.config[field.key];
     if (field.secret) secrets[field.key] = value ? value : oldSecrets[field.key];
     else cfg[field.key] = value ?? field.default ?? null;
-    if (field.required && !(field.secret ? secrets[field.key] : cfg[field.key])) throw new HttpError(400, `Feld "${field.label}" ist erforderlich`);
+    if (field.required && !(field.secret ? secrets[field.key] : cfg[field.key])) throw new HttpError(400, tr('Feld "{label}" ist erforderlich', { label: tr(field.label) }));
   }
   // Kein Zugriff aufs interne Netz des Servers (lokal zum Testen erlaubt, z.B. FTP im Docker)
   if (config.isProduction && typeof cfg.host === 'string') await assertPublicHost(cfg.host);

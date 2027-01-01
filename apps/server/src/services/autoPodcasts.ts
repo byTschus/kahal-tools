@@ -1,3 +1,5 @@
+import { tr, withLanguage } from '../lib/i18n.js';
+import { LANGUAGE_FIELDS, tenantLanguage } from './language.js';
 import { prisma } from '../db.js';
 import { HttpError } from '../lib/http.js';
 import type { PlanningEventDetail } from '../providers/planning/types.js';
@@ -36,7 +38,7 @@ function itemRange(event: PlanningEventDetail, b: Broadcast, itemTitle: string, 
 
 export async function runAutoPodcasts(tenantId: string, opts: { dryRun?: boolean; manual?: boolean } = {}): Promise<AutoRunResult> {
   if (opts.dryRun) return runOnce(tenantId, opts);
-  if (running.has(tenantId)) throw new HttpError(409, 'Die Automatik läuft gerade, bitte kurz warten');
+  if (running.has(tenantId)) throw new HttpError(409, tr('Die Automatik läuft gerade, bitte kurz warten'));
   running.add(tenantId);
   try {
     return await runOnce(tenantId, opts);
@@ -52,14 +54,14 @@ async function runOnce(tenantId: string, opts: { dryRun?: boolean; manual?: bool
   const settings = await getSettings(tenantId, 'podcast');
   const auto = settings.auto;
   const result: AutoRunResult = { created: 0, skipped: 0, log: [] };
-  let responsible: { name: string; email: string | null } | null = null;
+  let responsible: { name: string; email: string | null; language: string | null } | null = null;
 
   try {
-    if (!auto.onTrimmed && !auto.playlistId && !auto.triggerText.trim()) throw new Error('Kein Auslöser eingestellt');
+    if (!auto.onTrimmed && !auto.playlistId && !auto.triggerText.trim()) throw new Error(tr('Kein Auslöser eingestellt'));
     const who = await responsibleUser(tenantId, auto.userId, 'podcast');
     if ('error' in who) throw new Error(who.error);
     const user = who.user;
-    responsible = { name: user.name, email: user.email };
+    responsible = { name: user.name, email: user.email, language: user.language };
     const timeZone = user.tenant.timeZone;
     await requirePodcastHost(tenantId);
     const { client, provider } = await requireStreaming(tenantId);
@@ -77,7 +79,7 @@ async function runOnce(tenantId: string, opts: { dryRun?: boolean; manual?: bool
     const wasCreated = new Set(done.map((d) => d.planId));
     const open = recent.filter((b) => !hasPodcast.has(b.id) && !wasCreated.has(b.id));
     for (const b of recent.filter((b) => wasCreated.has(b.id) && !hasPodcast.has(b.id))) {
-      result.log.push({ planId: b.id, title: b.title, startsAt: b.actualStart, url: b.url, action: 'skipped', reason: 'Wurde schon einmal automatisch erstellt (danach gelöscht)' });
+      result.log.push({ planId: b.id, title: b.title, startsAt: b.actualStart, url: b.url, action: 'skipped', reason: tr('Wurde schon einmal automatisch erstellt (danach gelöscht)') });
     }
 
     const stats = await client.getStats(open.map((b) => b.id));
@@ -89,7 +91,7 @@ async function runOnce(tenantId: string, opts: { dryRun?: boolean; manual?: bool
       try {
         const durationSec = stats[b.id]?.durationSec;
         if (!durationSec) {
-          entry.reason = 'Video wird noch verarbeitet';
+          entry.reason = tr('Video wird noch verarbeitet');
           continue;
         }
 
@@ -97,9 +99,9 @@ async function runOnce(tenantId: string, opts: { dryRun?: boolean; manual?: bool
         const trimmed = auto.onTrimmed && isTrimmed(b, durationSec);
         const text = auto.triggerText.trim() ? findTriggerText(b.description, auto.triggerText) : { found: false };
         const inPlaylist = !trimmed && !text.found && auto.playlistId ? await client.isInPlaylist(b.id, auto.playlistId) : false;
-        const trigger = trimmed ? 'auf YouTube geschnitten' : text.found ? `„${auto.triggerText.trim()}“ in der Beschreibung` : inPlaylist ? 'in der Playlist' : null;
+        const trigger = trimmed ? tr('auf YouTube geschnitten') : text.found ? tr('„{value}“ in der Beschreibung', { value: auto.triggerText.trim() }) : inPlaylist ? tr('in der Playlist') : null;
         if (!trigger) {
-          entry.reason = 'Kein Auslöser erfüllt';
+          entry.reason = tr('Kein Auslöser erfüllt');
           continue;
         }
 
@@ -110,13 +112,13 @@ async function runOnce(tenantId: string, opts: { dryRun?: boolean; manual?: bool
           const m = match.matches.get(b.id);
           if (m) plan = { planId: m.planId, planTitle: m.title };
           else {
-            entry.reason = match.error ?? (match.ambiguous.has(b.id) ? 'Mehrere passende Pläne, bitte von Hand erstellen' : 'Kein passender Plan gefunden');
+            entry.reason = match.error ?? (match.ambiguous.has(b.id) ? tr('Mehrere passende Pläne, bitte von Hand erstellen') : tr('Kein passender Plan gefunden'));
             continue;
           }
         }
         const taken = (await linkedEntries('podcast', tenantId, [plan.planId])).get(plan.planId);
         if (taken) {
-          entry.reason = `Der Plan hat schon einen Podcast („${taken.title}“)`;
+          entry.reason = tr('Der Plan hat schon einen Podcast („{title}“)', { title: taken.title });
           continue;
         }
         planning ??= await planningClientFor(user);
@@ -127,30 +129,30 @@ async function runOnce(tenantId: string, opts: { dryRun?: boolean; manual?: bool
         let cutLabel: string;
         if (trimmed) {
           range = [0, durationSec];
-          cutLabel = 'ganzes geschnittenes Video';
+          cutLabel = tr('ganzes geschnittenes Video');
         } else if (text.range) {
           range = [text.range[0], Math.min(durationSec, text.range[1])];
-          cutLabel = 'Zeiten aus der Beschreibung';
+          cutLabel = tr('Zeiten aus der Beschreibung');
         } else if (auto.cut === 'item') {
           const r = itemRange(event, b, auto.itemTitle, durationSec);
           if (!r) {
-            entry.reason = `Item „${auto.itemTitle.trim()}“ nicht im Plan gefunden`;
+            entry.reason = tr('Item „{value}“ nicht im Plan gefunden', { value: auto.itemTitle.trim() });
             continue;
           }
           range = r;
-          cutLabel = `Item „${auto.itemTitle.trim()}“`;
+          cutLabel = tr('Item „{value}“', { value: auto.itemTitle.trim() });
         } else {
           range = [0, durationSec];
-          cutLabel = 'ganzes Video';
+          cutLabel = tr('ganzes Video');
         }
         if (range[1] - range[0] < 10) {
-          entry.reason = `Ausschnitt zu kurz (${fmtTime(range[0])}–${fmtTime(range[1])})`;
+          entry.reason = tr('Ausschnitt zu kurz ({fmtTime}–{fmtTime2})', { fmtTime: fmtTime(range[0]), fmtTime2: fmtTime(range[1]) });
           continue;
         }
 
         const draft = buildPodcastDraft(b, event, settings, timeZone);
         entry.streamTitle = draft.title;
-        entry.reason = `Auslöser: ${trigger} · ${cutLabel} ${fmtTime(range[0])}–${fmtTime(range[1])}`;
+        entry.reason = tr('Auslöser: {trigger} · {cutLabel} {fmtTime}–{fmtTime2}', { trigger, cutLabel, fmtTime: fmtTime(range[0]), fmtTime2: fmtTime(range[1]) });
         if (opts.dryRun) {
           entry.action = 'planned';
           continue;
@@ -209,13 +211,13 @@ const lastCheck = new Map<string, number>();
 
 /** Vom Scheduler aufgerufen: alle Gemeinden mit eingeschalteter Automatik höchstens alle 30 Minuten prüfen */
 export async function dueAutoPodcasts() {
-  const rows = await prisma.toolSetting.findMany({ where: { tool: 'podcast', tenant: LIVE_TENANT }, select: { tenantId: true, data: true } });
+  const rows = await prisma.toolSetting.findMany({ where: { tool: 'podcast', tenant: LIVE_TENANT }, select: { tenantId: true, data: true, tenant: { select: LANGUAGE_FIELDS } } });
   for (const row of rows) {
     const auto = (row.data as { auto?: { enabled?: boolean } } | null)?.auto;
     if (!auto?.enabled || running.has(row.tenantId)) continue;
     if (Date.now() - (lastCheck.get(row.tenantId) ?? 0) < CHECK_INTERVAL_MS) continue;
     lastCheck.set(row.tenantId, Date.now());
-    const r = await runAutoPodcasts(row.tenantId);
+    const r = await withLanguage(tenantLanguage(row.tenant), () => runAutoPodcasts(row.tenantId));
     if (r.created || r.error) console.log(`[auto-podcasts] ${row.tenantId}: ${r.created} erstellt${r.error ? ` – ${r.error}` : ''}`);
   }
 }

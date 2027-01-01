@@ -1,3 +1,4 @@
+import { tr } from '../lib/i18n.js';
 import { Router } from 'express';
 import { prisma } from '../db.js';
 import { notFound } from '../lib/http.js';
@@ -21,12 +22,12 @@ publicWikiRouter.use('/api/public/wiki', (_req, res, next) => {
 const TOKEN = /^[A-Za-z0-9_-]{20,64}$/;
 
 async function sharedPage(token: string) {
-  if (!TOKEN.test(token)) throw notFound('Seite');
+  if (!TOKEN.test(token)) throw notFound(tr('Seite'));
   const page = await prisma.wikiPage.findFirst({
     where: { shareToken: token, tenant: LIVE_TENANT },
     select: { id: true, title: true, content: true, editedAt: true, tenant: { select: { name: true } }, files: { select: { id: true, fileName: true, size: true }, orderBy: { createdAt: 'asc' } } },
   });
-  if (!page) throw notFound('Seite');
+  if (!page) throw notFound(tr('Seite'));
   return page;
 }
 
@@ -39,7 +40,7 @@ publicWikiRouter.get('/api/public/wiki/:token', async (req, res) => {
 publicWikiRouter.get('/api/public/wiki/:token/files/:fileId', async (req, res) => {
   const page = await sharedPage(String(req.params.token));
   const file = await prisma.wikiFile.findFirst({ where: { id: String(req.params.fileId), pageId: page.id } });
-  if (!file) throw notFound('Datei');
+  if (!file) throw notFound(tr('Datei'));
   const inline = WIKI_INLINE_TYPES.includes(file.mimeType) && !req.query.download;
   res.setHeader('Content-Type', WIKI_INLINE_TYPES.includes(file.mimeType) ? file.mimeType : 'application/octet-stream');
   if (file.mimeType === 'application/pdf') res.removeHeader('Content-Security-Policy');

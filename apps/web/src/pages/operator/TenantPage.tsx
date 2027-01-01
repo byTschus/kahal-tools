@@ -1,3 +1,4 @@
+import { tr } from '../../lib/i18n';
 import { ArrowLeft, Ban, RotateCcw, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
@@ -35,29 +36,29 @@ export function TenantPage() {
     <>
       <p style={{ margin: '0 0 12px' }}>
         <Link to="/operator" className="meta">
-          <ArrowLeft size={15} /> Alle Gemeinden
+          <ArrowLeft size={15} />{' '}{tr('Alle Gemeinden')}
         </Link>
       </p>
-      <PageHeader title={t.name} description={`${t.provider} · seit ${day(t.createdAt)} · zuletzt benutzt ${day(t.lastActiveAt)}`}>
+      <PageHeader title={t.name} description={tr('{provider} · seit {createdAt} · zuletzt benutzt {lastActiveAt}', { provider: t.provider, createdAt: day(t.createdAt), lastActiveAt: day(t.lastActiveAt) })}>
         <TenantBadge tenant={t} />
         {!locked && t.deletedAt && (
           <Button icon={RotateCcw} variant="primary" busy={action.busy} onClick={() => post('restore')}>
-            Wiederherstellen
+            {tr('Wiederherstellen')}
           </Button>
         )}
         {!locked &&
           (t.suspendedAt ? (
             <Button busy={action.busy} onClick={() => post('unsuspend')}>
-              Entsperren
+              {tr('Entsperren')}
             </Button>
           ) : (
             <Button icon={Ban} onClick={() => setModal('suspend')}>
-              Sperren
+              {tr('Sperren')}
             </Button>
           ))}
         {!locked && !t.deletedAt && (
           <Button variant="danger" icon={Trash2} onClick={() => setModal('delete')}>
-            Löschen
+            {tr('Löschen')}
           </Button>
         )}
       </PageHeader>
@@ -66,28 +67,27 @@ export function TenantPage() {
       {notice && <Alert kind="warning">{notice}</Alert>}
       {t.deletedAt && (
         <Alert kind="warning">
-          Gelöscht am {day(t.deletedAt)} durch: {t.deletedBy}. Alle Daten werden am {day(t.purgeAt)} endgültig gelöscht.
+          {tr('Gelöscht am {deletedAt} durch: {deletedBy}. Alle Daten werden am {purgeAt} endgültig gelöscht.', { deletedAt: day(t.deletedAt), deletedBy: t.deletedBy, purgeAt: day(t.purgeAt) })}
         </Alert>
       )}
       {t.suspendedAt && (
         <Alert kind="warning">
-          Gesperrt seit {day(t.suspendedAt)}
-          {t.suspendReason ? `: ${t.suspendReason}` : '.'}
+          {tr('Gesperrt seit {suspendedAt}{text}', { suspendedAt: day(t.suspendedAt), text: t.suspendReason ? `: ${t.suspendReason}` : '.' })}
         </Alert>
       )}
       {t.inactivityWarnedAt && (
         <Alert kind="warning">
-          Inaktiv: Die Administratoren wurden am {day(t.inactivityWarnedAt)} gewarnt. Meldet sich niemand an, wird die Gemeinde am {day(t.purgeAt)} endgültig gelöscht.
+          {tr('Inaktiv: Die Administratoren wurden am {inactivityWarnedAt} gewarnt. Meldet sich niemand an, wird die Gemeinde am {purgeAt} endgültig gelöscht.', { inactivityWarnedAt: day(t.inactivityWarnedAt), purgeAt: day(t.purgeAt) })}
         </Alert>
       )}
       {t.inactivityError && (
-        <Alert kind="warning">Inaktiv, aber die Warnung liess sich nicht verschicken: {t.inactivityError}. Ohne Warnung wird nicht gelöscht; der Versand wird täglich erneut versucht.</Alert>
+        <Alert kind="warning">{tr('Inaktiv, aber die Warnung liess sich nicht verschicken: {inactivityError}. Ohne Warnung wird nicht gelöscht; der Versand wird täglich erneut versucht.', { inactivityError: t.inactivityError })}</Alert>
       )}
 
-      <Card title="Benutzer">
+      <Card title={tr('Benutzer')}>
         <UserTable users={t.users} reload={reload} />
       </Card>
-      <Card title="Anzahl Einträge">
+      <Card title={tr('Anzahl Einträge')}>
         <div className="grid grid-4">
           {t.counts.map((c) => (
             <div key={c.label} className="card stat" style={{ marginTop: 0 }}>
@@ -107,7 +107,7 @@ export function TenantPage() {
           onClose={() => setModal(null)}
           onDelete={async (name) => {
             const r = await api.post<{ mailsSent: number; mailError: string | null }>(`${base}/delete`, { name });
-            setNotice(r.mailsSent ? null : `Die Administratoren wurden nicht per E-Mail informiert: ${r.mailError}`);
+            setNotice(r.mailsSent ? null : tr('Die Administratoren wurden nicht per E-Mail informiert: {mailError}', { mailError: r.mailError }));
             setModal(null);
             await reload();
           }}
@@ -133,23 +133,23 @@ function SuspendModal({ name, onClose, onSuspend }: { name: string; onClose: () 
   const action = useAction();
   return (
     <Modal
-      title={`${name} sperren`}
+      title={tr('{name} sperren', { name })}
       onClose={onClose}
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>
-            Abbrechen
+            {tr('Abbrechen')}
           </Button>
           <Button variant="danger" busy={action.busy} onClick={() => void action.run(() => onSuspend(reason))}>
-            Gemeinde sperren
+            {tr('Gemeinde sperren')}
           </Button>
         </>
       }
     >
       <div className="stack">
-        <p style={{ margin: 0 }}>Niemand aus der Gemeinde kann kahal.tools mehr benutzen, und nichts läuft mehr automatisch. Die Daten bleiben erhalten. Entsperren kannst nur du.</p>
-        <Field label="Grund (freiwillig)" hint="Wird den Benutzern der Gemeinde angezeigt.">
-          <input type="text" maxLength={500} value={reason} aria-label="Grund" onChange={(e) => setReason(e.target.value)} />
+        <p style={{ margin: 0 }}>{tr('Niemand aus der Gemeinde kann kahal.tools mehr benutzen, und nichts läuft mehr automatisch. Die Daten bleiben erhalten. Entsperren kannst nur du.')}</p>
+        <Field label={tr('Grund (freiwillig)')} hint={tr('Wird den Benutzern der Gemeinde angezeigt.')}>
+          <input type="text" maxLength={500} value={reason} aria-label={tr('Grund')} onChange={(e) => setReason(e.target.value)} />
         </Field>
         <Alert>{action.error}</Alert>
       </div>

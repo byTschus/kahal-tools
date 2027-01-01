@@ -1,3 +1,4 @@
+import { msg, tr } from '../lib/i18n.js';
 import { Router } from 'express';
 import { z } from 'zod';
 import { requirePerm, tid } from '../auth/middleware.js';
@@ -12,13 +13,14 @@ import { assertPlanFree } from '../services/planLinks.js';
 import { matchPlans } from '../services/planMatch.js';
 import { planningClientFor } from '../services/planning.js';
 import { PODCAST_JOB, syncFeed } from '../services/podcasts.js';
+import { storedText } from '../services/storedTexts.js';
 import { getSettings, saveSettings } from '../settings.js';
 
 export const podcastsRouter = Router();
 
 const findPodcast = async (tenantId: string, id: string) => {
   const podcast = await prisma.podcast.findFirst({ where: { id, tenantId } });
-  if (!podcast) throw notFound('Podcast');
+  if (!podcast) throw notFound(tr('Podcast'));
   return podcast;
 };
 
@@ -34,7 +36,7 @@ podcastsRouter.get('/api/podcasts', requirePerm('podcast', 'view'), async (req, 
     select: { provider: true, externalId: true },
   });
   const locked = new Set(streams.map((s) => `${s.provider}:${s.externalId}`));
-  res.json(podcasts.map((p) => ({ ...p, planLocked: locked.has(`${p.sourceProvider}:${p.sourceVideoId}`) })));
+  res.json(podcasts.map((p) => ({ ...p, error: p.error && storedText(p.error), planLocked: locked.has(`${p.sourceProvider}:${p.sourceVideoId}`) })));
 });
 
 /** Vergangene Livestreams als Quelle für neue Podcasts */
@@ -66,7 +68,7 @@ podcastsRouter.post('/api/podcasts/prepare', requirePerm('podcast', 'create'), a
     prisma.livestream.findFirst({ where: { tenantId, provider: provider.key, externalId: body.videoId } }),
     getSettings(tenantId, 'podcast'),
   ]);
-  if (!broadcast) throw notFound('Video');
+  if (!broadcast) throw notFound(tr('Video'));
   // Hat der Livestream einen Plan, gilt dieser fest für den Podcast
   const planLocked = Boolean(local?.planId);
   const eventId = local?.planId ?? body.eventId ?? null;
@@ -87,9 +89,9 @@ podcastsRouter.post('/api/podcasts/prepare', requirePerm('podcast', 'create'), a
 const createSchema = z
   .object({
     videoId: z.string(),
-    eventId: z.string({ message: 'Bitte einen Plan auswählen' }).min(1, 'Bitte einen Plan auswählen'),
+    eventId: z.string({ message: msg('Bitte einen Plan auswählen') }).min(1, msg('Bitte einen Plan auswählen')),
     eventTitle: z.string().nullable().optional(),
-    title: z.string().trim().min(1, 'Titel fehlt').max(255),
+    title: z.string().trim().min(1, msg('Titel fehlt')).max(255),
     speaker: z.string().max(190).default(''),
     scripture: z.string().max(190).default(''),
     description: z.string().default(''),
@@ -97,7 +99,7 @@ const createSchema = z
     startSec: z.number().int().min(0),
     endSec: z.number().int().positive(),
   })
-  .refine((v) => v.endSec - v.startSec >= 10, { message: 'Der Ausschnitt muss mindestens 10 Sekunden lang sein' });
+  .refine((v) => v.endSec - v.startSec >= 10, { message: msg('Der Ausschnitt muss mindestens 10 Sekunden lang sein') });
 
 podcastsRouter.post('/api/podcasts', requirePerm('podcast', 'create'), async (req, res) => {
   const body = createSchema.parse(req.body);
@@ -125,7 +127,7 @@ podcastsRouter.patch('/api/podcasts/:id', requirePerm('podcast', 'edit'), async 
   const tenantId = tid(req);
   const podcast = await findPodcast(tenantId, String(req.params.id));
   if (eventId !== undefined && eventId !== podcast.planId && (await streamPlan(tenantId, podcast.sourceProvider, podcast.sourceVideoId))) {
-    throw new HttpError(400, 'Der Plan kommt vom Livestream dieser Episode und kann nicht geändert werden');
+    throw new HttpError(400, tr('Der Plan kommt vom Livestream dieser Episode und kann nicht geändert werden'));
   }
   if (eventId) await assertPlanFree('podcast', tenantId, eventId, podcast.id);
   const updated = await prisma.podcast.update({
@@ -145,7 +147,7 @@ podcastsRouter.patch('/api/podcasts/:id', requirePerm('podcast', 'edit'), async 
 podcastsRouter.post('/api/podcasts/:id/retry', requirePerm('podcast', 'create'), async (req, res) => {
   const tenantId = tid(req);
   const podcast = await findPodcast(tenantId, String(req.params.id));
-  if (podcast.status !== 'failed') throw new HttpError(400, 'Nur fehlgeschlagene Podcasts können neu gestartet werden');
+  if (podcast.status !== 'failed') throw new HttpError(400, tr('Nur fehlgeschlagene Podcasts können neu gestartet werden'));
   await prisma.podcast.update({ where: { id: podcast.id }, data: { status: 'queued', error: null, progress: 0 } });
   await enqueueJob(tenantId, PODCAST_JOB, podcast.id);
   res.json({ ok: true });
@@ -159,14 +161,14 @@ async function deleteHostFile(tenantId: string, fileName: string | null) {
     await host?.provider.deleteFile(host.config, host.secrets, fileName);
     return undefined;
   } catch (err) {
-    return `${fileName} konnte auf dem Server nicht gelöscht werden: ${publicMessage(err)}`;
+    return tr('{fileName} konnte auf dem Server nicht gelöscht werden: {err}', { fileName, err: publicMessage(err) });
   }
 }
 
 podcastsRouter.delete('/api/podcasts/:id', requirePerm('podcast', 'delete'), async (req, res) => {
   const tenantId = tid(req);
   const podcast = await findPodcast(tenantId, String(req.params.id));
-  if (podcast.status === 'processing') throw new HttpError(400, 'Der Podcast wird gerade verarbeitet – bitte warten');
+  if (podcast.status === 'processing') throw new HttpError(400, tr('Der Podcast wird gerade verarbeitet – bitte warten'));
   // Importierte Episoden: die Audiodatei liegt beim bisherigen Anbieter und bleibt unangetastet
   const warning = podcast.status === 'published' && !podcast.imported ? await deleteHostFile(tenantId, podcast.fileName) : undefined;
   await prisma.job.deleteMany({ where: { refId: podcast.id, status: { in: ['queued', 'failed'] } } });
@@ -178,7 +180,7 @@ podcastsRouter.delete('/api/podcasts/:id', requirePerm('podcast', 'delete'), asy
 // ----- Import eines bestehenden RSS-Feeds -----
 
 const importSchema = z.object({
-  url: z.string().trim().min(1, 'Adresse fehlt'),
+  url: z.string().trim().min(1, msg('Adresse fehlt')),
   /** false = nur Vorschau */
   commit: z.boolean().default(false),
   /** Leere Feed-Angaben in den Einstellungen mit den Angaben des importierten Feeds füllen */

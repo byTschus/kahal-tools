@@ -1,3 +1,4 @@
+import { locale, tr } from '../../lib/i18n';
 import { matchValues, SuggestInput } from '../../components/SuggestInput';
 import { ChevronRight, Package, type LucideIcon } from 'lucide-react';
 import { Collapse } from '../../components/Collapse';
@@ -103,20 +104,20 @@ export interface ProductMeta {
 }
 
 export const ARTICLE_STATUS: Record<ArticleStatus, { label: string; color?: 'green' | 'red' | 'blue' | 'yellow' }> = {
-  ok: { label: 'In Ordnung', color: 'green' },
-  defect: { label: 'Defekt', color: 'red' },
-  repair: { label: 'In Reparatur', color: 'yellow' },
-  retired: { label: 'Ausgemustert' },
+  ok: { label: tr('In Ordnung'), color: 'green' },
+  defect: { label: tr('Defekt'), color: 'red' },
+  repair: { label: tr('In Reparatur'), color: 'yellow' },
+  retired: { label: tr('Ausgemustert') },
 };
 
 export const REPORT_STATUS: Record<ReportStatus, { label: string; color?: 'green' | 'red' | 'blue' | 'yellow' }> = {
-  open: { label: 'Offen', color: 'red' },
-  in_progress: { label: 'In Bearbeitung', color: 'yellow' },
-  resolved: { label: 'Erledigt', color: 'green' },
+  open: { label: tr('Offen'), color: 'red' },
+  in_progress: { label: tr('In Bearbeitung'), color: 'yellow' },
+  resolved: { label: tr('Erledigt'), color: 'green' },
 };
 
 export const fmtMoney = (v: number | null, currency: string) =>
-  v == null ? '–' : `${currency} ${v.toLocaleString('de-CH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  v == null ? '–' : `${currency} ${v.toLocaleString(locale(), { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 /** Kaufwert pro Währung (Stückpreis × Anzahl aller Käufe) */
 export function totals(list: Article[]) {
   const byCurrency = new Map<string, number>();
@@ -137,7 +138,7 @@ export function categoryTree(items: { category: string | null; subcategory: stri
     if (!map.has(cat)) map.set(cat, new Set());
     if (a.category && a.subcategory) map.get(cat)!.add(a.subcategory);
   }
-  const sort = (x: string, y: string) => x.localeCompare(y, 'de');
+  const sort = (x: string, y: string) => x.localeCompare(y, locale());
   return [...map].sort(([x], [y]) => sort(x, y)).map(([c, subs]) => [c, [...subs].sort(sort)]);
 }
 
@@ -156,7 +157,7 @@ export const imageSrc = (url: string | null | undefined) => (url && /^https?:\/\
 /** Datum ohne Wochentag und Uhrzeit (21.03.2024) */
 export const dateOnly = (iso: string | null | undefined) => (iso ? iso.slice(0, 10).split('-').reverse().join('.') : '–');
 
-export const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name, 'de');
+export const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name, locale());
 
 /** Kategorie und Unterkategorie mit Vorschlägen aus dem bestehenden Material */
 export function CategoryFields({
@@ -183,7 +184,7 @@ export function CategoryFields({
   );
   return (
     <>
-      <Field label="Kategorie">
+      <Field label={tr('Kategorie')}>
         <SuggestInput
           value={category}
           onChange={(v) => onChange(v, subcategory)}
@@ -191,10 +192,10 @@ export function CategoryFields({
           onPick={(c) => onChange(c, c === category ? subcategory : '')}
           openOnFocus
           disabled={disabled}
-          aria-label="Kategorie"
+          aria-label={tr('Kategorie')}
         />
       </Field>
-      <Field label="Unterkategorie">
+      <Field label={tr('Unterkategorie')}>
         <SuggestInput
           value={subcategory}
           onChange={(v) => onChange(category, v)}
@@ -202,8 +203,8 @@ export function CategoryFields({
           onPick={(c) => onChange(category, c)}
           openOnFocus
           disabled={disabled || !category.trim()}
-          placeholder={category.trim() ? 'z.B. Mikrofone' : 'Zuerst eine Kategorie wählen'}
-          aria-label="Unterkategorie"
+          placeholder={category.trim() ? 'z.B. Mikrofone' : tr('Zuerst eine Kategorie wählen')}
+          aria-label={tr('Unterkategorie')}
         />
       </Field>
     </>
@@ -228,7 +229,7 @@ export function StatusLabel({ status, openReports = 0 }: { status: ArticleStatus
       {status === 'ok' ? <span className="status-ok">{label}</span> : <Badge color={color}>{label}</Badge>}
       {openReports > 0 && (
         <small className="danger-text">
-          {openReports} offene Meldung{openReports > 1 ? 'en' : ''}
+          {tr('{n} offene {n|Meldung|Meldungen}', { n: openReports })}
         </small>
       )}
     </span>

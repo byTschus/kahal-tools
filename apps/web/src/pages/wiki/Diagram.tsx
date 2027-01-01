@@ -1,3 +1,4 @@
+import { tr } from '../../lib/i18n';
 import { NodeViewContent, NodeViewWrapper, ReactNodeViewRenderer, type NodeViewProps } from '@tiptap/react';
 import { useEffect, useState } from 'react';
 import { Modal } from '../../components/ui';
@@ -56,19 +57,19 @@ export function Diagram({ code, zoomable }: { code: string; zoomable: boolean })
   return (
     <div className="diagram" contentEditable={false}>
       {svg && zoomable ? (
-        <button type="button" className="diagram-image" title="Vergrössern" aria-label="Diagramm vergrössern" onClick={() => setZoom(true)} dangerouslySetInnerHTML={{ __html: svg }} />
+        <button type="button" className="diagram-image" title={tr('Vergrössern')} aria-label={tr('Diagramm vergrössern')} onClick={() => setZoom(true)} dangerouslySetInnerHTML={{ __html: svg }} />
       ) : (
         svg && <div className={`diagram-image ${error ? 'stale' : ''}`} dangerouslySetInnerHTML={{ __html: svg }} />
       )}
       {error && (
         <div className="diagram-error">
-          <b>Das Diagramm hat einen Fehler</b>
+          <b>{tr('Das Diagramm hat einen Fehler')}</b>
           <pre>{error}</pre>
         </div>
       )}
-      {!svg && !error && code.trim() && <small className="muted">Diagramm wird gezeichnet …</small>}
+      {!svg && !error && code.trim() && <small className="muted">{tr('Diagramm wird gezeichnet …')}</small>}
       {zoom && (
-        <Modal title="Diagramm" onClose={() => setZoom(false)} full>
+        <Modal title={tr('Diagramm')} onClose={() => setZoom(false)} full>
           {/* Eigene IDs, damit sich Pfeilspitzen und Stile der beiden Kopien nicht vermischen */}
           <div className="diagram-zoom" dangerouslySetInnerHTML={{ __html: svg.replace(/diagram-([0-9a-f-]{36})/g, 'zoom-$1') }} />
         </Modal>
@@ -93,9 +94,9 @@ function CodeBlockView({ node, editor, getPos }: NodeViewProps) {
     <NodeViewWrapper className={isDiagram ? `diagram-block ${editor.isEditable ? 'editing' : ''}` : undefined}>
       {isDiagram && editor.isEditable && (
         <div className="diagram-bar" contentEditable={false}>
-          <b>Diagramm</b>
-          <select aria-label="Vorlage einsetzen" value="" onChange={(e) => useTemplate(DIAGRAM_TEMPLATES[Number(e.target.value)]!.code)}>
-            <option value="">Vorlage einsetzen …</option>
+          <b>{tr('Diagramm')}</b>
+          <select aria-label={tr('Vorlage einsetzen')} value="" onChange={(e) => useTemplate(DIAGRAM_TEMPLATES[Number(e.target.value)]!.code)}>
+            <option value="">{tr('Vorlage einsetzen …')}</option>
             {DIAGRAM_TEMPLATES.map((t, i) => (
               <option key={t.name} value={i}>
                 {t.name}
@@ -103,7 +104,7 @@ function CodeBlockView({ node, editor, getPos }: NodeViewProps) {
             ))}
           </select>
           <a href="https://mermaid.js.org/syntax/flowchart.html" target="_blank" rel="noreferrer">
-            Anleitung (englisch)
+            {tr('Anleitung (englisch)')}
           </a>
         </div>
       )}

@@ -1,3 +1,4 @@
+import { rich, tr } from '../lib/i18n';
 import { ArrowLeft, CalendarDays, ExternalLink, Pencil, Plus, Radio, RefreshCw, Trash2 } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
@@ -14,12 +15,12 @@ import type { Broadcast, PlanningEvent } from '../lib/types';
 import { confirmLeave } from '../lib/unsaved';
 
 const STATUS_BADGE: Record<Broadcast['status'], ReactNode> = {
-  upcoming: <Badge color="blue">Geplant</Badge>,
-  live: <Badge color="live">Live</Badge>,
-  completed: <Badge>Beendet</Badge>,
+  upcoming: <Badge color="blue">{tr('Geplant')}</Badge>,
+  live: <Badge color="live">{tr('Live')}</Badge>,
+  completed: <Badge>{tr('Beendet')}</Badge>,
 };
 
-const PRIVACY: Record<Broadcast['privacy'], string> = { public: 'Öffentlich', unlisted: 'Nicht gelistet', private: 'Privat' };
+const PRIVACY: Record<Broadcast['privacy'], string> = { public: tr('Öffentlich'), unlisted: tr('Nicht gelistet'), private: tr('Privat') };
 
 type Open = { kind: 'edit'; broadcast: Broadcast } | { kind: 'new'; plan: PlanningEvent | null };
 
@@ -41,7 +42,7 @@ export function LivestreamPage() {
   const show = (next: Open) => confirmLeave() && setOpen(next);
   const remove = async (b: Broadcast) => {
     await api.del(`/api/livestreams/${b.id}`);
-    setMessage({ kind: 'success', text: `„${b.title}“ wurde gelöscht.` });
+    setMessage({ kind: 'success', text: tr('„{title}“ wurde gelöscht.', { title: b.title }) });
     setOpen(null);
     reload();
   };
@@ -55,13 +56,13 @@ export function LivestreamPage() {
   const rowActions = (b: Broadcast) => (
     <div className="actions">
       {b.editUrl && (
-        <a className="btn small icon-only" href={b.editUrl} target="_blank" rel="noreferrer" title="In YouTube Studio bearbeiten" aria-label="In YouTube Studio bearbeiten">
+        <a className="btn small icon-only" href={b.editUrl} target="_blank" rel="noreferrer" title={tr('In YouTube Studio bearbeiten')} aria-label={tr('In YouTube Studio bearbeiten')}>
           <ExternalLink size={15} />
         </a>
       )}
-      {can('livestream', 'edit') && <Button size="small" icon={CalendarDays} title="Plan verknüpfen" aria-label="Plan verknüpfen" onClick={() => setLinking(b)} />}
+      {can('livestream', 'edit') && <Button size="small" icon={CalendarDays} title={tr('Plan verknüpfen')} aria-label={tr('Plan verknüpfen')} onClick={() => setLinking(b)} />}
       {can('livestream', 'delete') && (
-        <ConfirmButton icon={Trash2} title="Löschen" aria-label="Löschen" question={`Livestream „${b.title}“ auf YouTube löschen?`} onConfirm={() => remove(b)}>
+        <ConfirmButton icon={Trash2} title={tr('Löschen')} aria-label={tr('Löschen')} question={tr('Livestream „{title}“ auf YouTube löschen?', { title: b.title })} onConfirm={() => remove(b)}>
           {null}
         </ConfirmButton>
       )}
@@ -70,31 +71,31 @@ export function LivestreamPage() {
 
   return (
     <>
-      <PageHeader title="Livestream" description="Streams für die kommenden Gottesdienste planen und verwalten.">
+      <PageHeader title={tr('Livestream')} description={tr('Streams für die kommenden Gottesdienste planen und verwalten.')}>
         {mayCreate && (
           <Button variant="primary" icon={Plus} onClick={() => show({ kind: 'new', plan: null })}>
-            Neuer Livestream
+            {tr('Neuer Livestream')}
           </Button>
         )}
       </PageHeader>
       {message && <Alert kind={message.kind}>{message.text}</Alert>}
       {error?.code === 'no-streaming' ? (
         <Card>
-          <Empty icon={Radio} title="Noch kein YouTube-Kanal verbunden">
-            <Link to="/settings/livestream">In den Einstellungen verbinden</Link>
+          <Empty icon={Radio} title={tr('Noch kein YouTube-Kanal verbunden')}>
+            <Link to="/settings/livestream">{tr('In den Einstellungen verbinden')}</Link>
           </Empty>
         </Card>
       ) : (
         <Workspace>
           <div className="split halves">
             <div className="split-col">
-              <Card title="Als Nächstes">
+              <Card title={tr('Als Nächstes')}>
                 {upcoming.error || live.error ? (
                   <Alert>{(upcoming.error ?? live.error)!.message}</Alert>
                 ) : !upcoming.data || !live.data ? (
                   <Spinner />
                 ) : !next.length ? (
-                  <p className="muted">Es ist kein Livestream geplant.</p>
+                  <p className="muted">{tr('Es ist kein Livestream geplant.')}</p>
                 ) : (
                   <div className="stack" style={{ gap: 10 }}>
                     {next.map((b) => (
@@ -102,19 +103,19 @@ export function LivestreamPage() {
                         {b.thumbnailUrl ? <img src={b.thumbnailUrl} alt="" /> : <span className="stream-noimage"><Radio size={22} /></span>}
                         <div className="stream-info">
                           <div className="row between" style={{ flexWrap: 'nowrap', alignItems: 'flex-start' }}>
-                            <a className="cell-title title-link" href={b.url} target="_blank" rel="noreferrer" title="Video auf YouTube ansehen">
+                            <a className="cell-title title-link" href={b.url} target="_blank" rel="noreferrer" title={tr('Video auf YouTube ansehen')}>
                               {b.title}
                             </a>
                             {STATUS_BADGE[b.status]}
                           </div>
                           <div>{fmtDate(b.actualStart ?? b.scheduledStart)}</div>
                           <div className="cell-sub">
-                            {PRIVACY[b.privacy]} · {b.planTitle ? `Plan: ${b.planTitle}` : 'Kein Plan verknüpft'}
+                            {PRIVACY[b.privacy]} · {b.planTitle ? tr('Plan: {planTitle}', { planTitle: b.planTitle }) : tr('Kein Plan verknüpft')}
                           </div>
                           <div className="row between stream-actions">
                             {can('livestream', 'edit') ? (
                               <Button size="small" icon={Pencil} onClick={() => show({ kind: 'edit', broadcast: b })}>
-                                Bearbeiten
+                                {tr('Bearbeiten')}
                               </Button>
                             ) : (
                               <span />
@@ -128,7 +129,7 @@ export function LivestreamPage() {
                 )}
               </Card>
               {mayCreate && (missing.length > 0 || plans.error) && (
-                <Card title="Noch ohne Livestream">
+                <Card title={tr('Noch ohne Livestream')}>
                   <Alert>{plans.error?.message}</Alert>
                   <div className="stack" style={{ gap: 6 }}>
                     {missing.map((p) => (
@@ -142,7 +143,7 @@ export function LivestreamPage() {
                           </small>
                         </span>
                         <Button size="small" icon={Plus} onClick={() => show({ kind: 'new', plan: p })}>
-                          Livestream erstellen
+                          {tr('Livestream erstellen')}
                         </Button>
                       </div>
                     ))}
@@ -150,22 +151,22 @@ export function LivestreamPage() {
                 </Card>
               )}
             </div>
-            <Card title="Vergangen">
+            <Card title={tr('Vergangen')}>
               {past.error ? (
                 <Alert>{past.error.message}</Alert>
               ) : !past.data ? (
                 <Spinner />
               ) : !past.data.items.length ? (
-                <p className="muted">Noch keine vergangenen Livestreams.</p>
+                <p className="muted">{tr('Noch keine vergangenen Livestreams.')}</p>
               ) : (
                 <div className="table-wrap">
                   <table>
                     <thead>
                       <tr>
                         <th></th>
-                        <th>Titel</th>
-                        <th className="num" title="Höchstzahl gleichzeitiger Zuschauer">Gleichzeitig</th>
-                        <th className="num">Aufrufe</th>
+                        <th>{tr('Titel')}</th>
+                        <th className="num" title={tr('Höchstzahl gleichzeitiger Zuschauer')}>{tr('Gleichzeitig')}</th>
+                        <th className="num">{tr('Aufrufe')}</th>
                         <th></th>
                       </tr>
                     </thead>
@@ -174,7 +175,7 @@ export function LivestreamPage() {
                         <tr key={b.id}>
                           <td style={{ width: 92 }}>{b.thumbnailUrl && <img className="thumb" style={{ width: 80 }} src={b.thumbnailUrl} alt="" loading="lazy" />}</td>
                           <td>
-                            <a className="cell-title title-link" href={b.url} target="_blank" rel="noreferrer" title="Video auf YouTube ansehen">
+                            <a className="cell-title title-link" href={b.url} target="_blank" rel="noreferrer" title={tr('Video auf YouTube ansehen')}>
                               {b.title}
                             </a>
                             <div className="cell-sub">
@@ -217,7 +218,7 @@ export function LivestreamPage() {
           onClose={() => setLinking(null)}
           onSaved={() => {
             setLinking(null);
-            setMessage({ kind: 'success', text: 'Plan-Verknüpfung wurde gespeichert.' });
+            setMessage({ kind: 'success', text: tr('Plan-Verknüpfung wurde gespeichert.') });
             reload();
           }}
         />
@@ -307,16 +308,16 @@ function LivestreamPanel({
         const image = await toThumbnail(thumbnail.kind === 'file' ? thumbnail.file : thumbnail.url);
         await api.upload(`/api/livestreams/${saved.id}/thumbnail`, image, 'image/jpeg');
       } catch (err) {
-        warnings.push(`Thumbnail konnte nicht gesetzt werden: ${(err as Error).message}`);
+        warnings.push(tr('Thumbnail konnte nicht gesetzt werden: {error}', { error: (err as Error).message }));
       }
     }
-    const done = broadcast ? 'Livestream wurde aktualisiert.' : 'Livestream wurde auf YouTube erstellt.';
+    const done = broadcast ? tr('Livestream wurde aktualisiert.') : tr('Livestream wurde auf YouTube erstellt.');
     onSaved(warnings.length ? { kind: 'warning', text: `${done} ${warnings.join(' ')}` } : { kind: 'success', text: done });
   };
 
   return (
     <Panel
-      title={broadcast ? 'Livestream bearbeiten' : 'Neuer Livestream'}
+      title={broadcast ? tr('Livestream bearbeiten') : tr('Neuer Livestream')}
       dirty={dirty && !save.busy}
       onClose={onClose}
       wide={step === 'event'}
@@ -325,16 +326,16 @@ function LivestreamPanel({
           <>
             {!broadcast && (
               <Button variant="ghost" icon={ArrowLeft} onClick={() => setStep('event')}>
-                Anderer Plan
+                {tr('Anderer Plan')}
               </Button>
             )}
             {broadcast && (
-              <Button icon={RefreshCw} onClick={() => setStep('event')} title="Titel und Beschreibung aus einem Plan neu generieren">
-                Aus Plan neu generieren
+              <Button icon={RefreshCw} onClick={() => setStep('event')} title={tr('Titel und Beschreibung aus einem Plan neu generieren')}>
+                {tr('Aus Plan neu generieren')}
               </Button>
             )}
             <Button variant="primary" busy={save.busy} onClick={submit} disabled={!title || !start}>
-              {broadcast ? 'Speichern' : 'Livestream erstellen'}
+              {broadcast ? tr('Speichern') : tr('Livestream erstellen')}
             </Button>
           </>
         ) : null
@@ -342,9 +343,9 @@ function LivestreamPanel({
     >
       {step === 'event' ? (
         <>
-          <p className="muted">Wähle den Plan aus, für den der Livestream erstellt werden soll.</p>
+          <p className="muted">{tr('Wähle den Plan aus, für den der Livestream erstellt werden soll.')}</p>
           <Alert>{prep.error}</Alert>
-          {prep.busy && <Spinner label="Plan wird ausgewertet …" />}
+          {prep.busy && <Spinner label={tr('Plan wird ausgewertet …')} />}
           <EventPicker
             tool="livestream"
             ownPlanId={broadcast?.planId}
@@ -360,41 +361,41 @@ function LivestreamPanel({
           <Alert>{save.error ?? prep.error}</Alert>
           {event && (
             <Alert kind="info">
-              Plan: <b>{event.title}</b> ({fmtDate(event.startsAt)})
+              {rich('Plan: {b} ({startsAt})', { b: <b>{event.title}</b>, startsAt: fmtDate(event.startsAt) })}
             </Alert>
           )}
-          <Field label="Titel" hint={`${title.length}/100 Zeichen`}>
+          <Field label={tr('Titel')} hint={tr('{n}/100 Zeichen', { n: title.length })}>
             <input type="text" value={title} maxLength={100} onChange={(e) => setTitle(e.target.value)} />
           </Field>
-          <Field label="Beschreibung">
+          <Field label={tr('Beschreibung')}>
             <textarea className="prose" rows={7} value={description} onChange={(e) => setDescription(e.target.value)} />
           </Field>
           {event && (
-            <Field label="Freitext" hint="Wird im Template als {{freitext}} eingesetzt">
+            <Field label={tr('Freitext')} hint={tr('Wird im Template als {{freitext}} eingesetzt')}>
               <div className="row" style={{ flexWrap: 'nowrap' }}>
                 <input type="text" value={freitext} onChange={(e) => setFreitext(e.target.value)} />
                 <Button busy={prep.busy} onClick={() => prepare(event, freitext)}>
-                  Übernehmen
+                  {tr('Übernehmen')}
                 </Button>
               </div>
             </Field>
           )}
           <div className="grid grid-2">
-            <Field label="Start" hint={startSource ? `Aus Plan: ${startSource}` : undefined}>
+            <Field label={tr('Start')} hint={startSource ? tr('Aus Plan: {startSource}', { startSource }) : undefined}>
               <input type="datetime-local" value={start} onChange={(e) => setStart(e.target.value)} />
             </Field>
-            <Field label="Sichtbarkeit">
+            <Field label={tr('Sichtbarkeit')}>
               <select value={privacy} onChange={(e) => setPrivacy(e.target.value as Broadcast['privacy'])}>
-                <option value="public">Öffentlich</option>
-                <option value="unlisted">Nicht gelistet</option>
-                <option value="private">Privat</option>
+                <option value="public">{tr('Öffentlich')}</option>
+                <option value="unlisted">{tr('Nicht gelistet')}</option>
+                <option value="private">{tr('Privat')}</option>
               </select>
             </Field>
           </div>
-          <Field label={broadcast ? 'Zu Playlist hinzufügen' : 'Playlist'}>
-            <PlaylistSelect value={playlistId} onChange={setPlaylistId} emptyLabel={broadcast ? 'Keine weitere Playlist' : 'Keine Playlist'} />
+          <Field label={broadcast ? tr('Zu Playlist hinzufügen') : tr('Playlist')}>
+            <PlaylistSelect value={playlistId} onChange={setPlaylistId} emptyLabel={broadcast ? tr('Keine weitere Playlist') : tr('Keine Playlist')} />
           </Field>
-          <Field label="Thumbnail">
+          <Field label={tr('Thumbnail')}>
             <ThumbnailPicker planImageUrl={planImage} value={thumbnail} onChange={setThumbnail} currentUrl={broadcast?.thumbnailUrl} />
           </Field>
         </>
@@ -406,9 +407,9 @@ function LivestreamPanel({
 function LinkPlanModal({ broadcast, onClose, onSaved }: { broadcast: Broadcast; onClose: () => void; onSaved: () => void }) {
   const save = useAction();
   return (
-    <Modal title="Plan verknüpfen" onClose={onClose}>
+    <Modal title={tr('Plan verknüpfen')} onClose={onClose}>
       <p className="muted">
-        Livestream „{broadcast.title}“. Jeder Plan kann nur einem Livestream zugeordnet werden. Der Stream auf YouTube bleibt unverändert.
+        {tr('Livestream „{title}“. Jeder Plan kann nur einem Livestream zugeordnet werden. Der Stream auf YouTube bleibt unverändert.', { title: broadcast.title })}
       </p>
       <Alert>{save.error}</Alert>
       <PlanLink

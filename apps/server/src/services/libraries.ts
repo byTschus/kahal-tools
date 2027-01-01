@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import semver from 'semver';
 import { config } from '../config.js';
+import { withLanguage } from '../lib/i18n.js';
 import { analyzeInstalled, readInstalled, type DirectPackage, type Installed } from '../lib/installedPackages.js';
 import { ingressRules, type IngressRule } from '../providers/cloud/openstack.js';
 import { sendMail } from './mail.js';
@@ -310,7 +311,7 @@ async function notifyOperators(findings: Finding[]) {
   let sent = false;
   for (const to of config.operatorEmails) {
     try {
-      await sendMail({ to, ...(await composeMail('libraryAlert', { anzahl: String(findings.length), details }, `${config.appUrl}/operator/libraries`)) });
+      await sendMail({ to, ...(await withLanguage('de', () => composeMail('libraryAlert', { anzahl: String(findings.length), details }, `${config.appUrl}/operator/libraries`))) });
       sent = true;
     } catch (err) {
       console.warn('[libraries] E-Mail fehlgeschlagen:', messageOf(err));

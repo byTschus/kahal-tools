@@ -1,3 +1,4 @@
+import { msg, tr } from './i18n.js';
 import type { NextFunction, Request, Response } from 'express';
 import { HttpError } from './http.js';
 
@@ -34,7 +35,7 @@ export function rateLimit(opts: { max: number; windowMs: number; key?: (req: Req
     const key = opts.key?.(req) ?? req.ip ?? 'unknown';
     if (hit(key)) {
       res.setHeader('Retry-After', String(Math.ceil(opts.windowMs / 1000)));
-      throw new HttpError(429, opts.message ?? 'Zu viele Anfragen. Bitte kurz warten und erneut versuchen.');
+      throw new HttpError(429, tr(opts.message ?? msg('Zu viele Anfragen. Bitte kurz warten und erneut versuchen.')));
     }
     next();
   };

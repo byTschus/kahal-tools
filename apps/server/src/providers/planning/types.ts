@@ -24,7 +24,7 @@ export interface OAuthAppCreds {
 
 export interface PlanningIdentity {
   /** name fehlt, wenn das Konto die Organisation nicht lesen darf (dann nur die ID bekannt) */
-  org: { externalId: string; name?: string; timeZone?: string; avatarUrl?: string };
+  org: { externalId: string; name?: string; timeZone?: string; country?: string; avatarUrl?: string };
   person: { externalId: string; name: string; email?: string; avatarUrl?: string };
 }
 

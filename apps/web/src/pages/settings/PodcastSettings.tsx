@@ -1,3 +1,4 @@
+import { rich, tr } from '../../lib/i18n';
 import { useEffect, useState } from 'react';
 import { SamplePlanSelect, TemplateField, useSamplePlan } from '../../components/TemplateField';
 import { Alert, Button, Card, Checkbox, ConfirmButton, Field, Saved, Spinner, Tabs } from '../../components/ui';
@@ -47,45 +48,44 @@ export function PodcastSettings() {
           <Spinner />
         ) : (
           <>
-            <Card title="Vorlagen für neue Podcasts">
+            <Card title={tr('Vorlagen für neue Podcasts')}>
               <div className="stack">
                 <p className="muted">
-                  Zusätzlich zu den Plan-Variablen stehen <code>video.title</code>, <code>video.description</code> und <code>video.date</code> des YouTube-Videos zur
-                  Verfügung.
+                  {rich('Zusätzlich zu den Plan-Variablen stehen {code}, {code2} und {code3} des YouTube-Videos zur Verfügung.', { code: <code>video.title</code>, code2: <code>video.description</code>, code3: <code>video.date</code> })}
                 </p>
                 {sample.events.length > 0 && <SamplePlanSelect sample={sample} />}
-                <TemplateField label="Titel" value={s.form.titleTemplate} onChange={(v) => s.set('titleTemplate', v)} sample={sample} />
-                <TemplateField label="Sprecher" value={s.form.speakerTemplate} onChange={(v) => s.set('speakerTemplate', v)} sample={sample} />
-                <TemplateField label="Beschreibung" multiline value={s.form.descriptionTemplate} onChange={(v) => s.set('descriptionTemplate', v)} sample={sample} />
+                <TemplateField label={tr('Titel')} value={s.form.titleTemplate} onChange={(v) => s.set('titleTemplate', v)} sample={sample} />
+                <TemplateField label={tr('Sprecher')} value={s.form.speakerTemplate} onChange={(v) => s.set('speakerTemplate', v)} sample={sample} />
+                <TemplateField label={tr('Beschreibung')} multiline value={s.form.descriptionTemplate} onChange={(v) => s.set('descriptionTemplate', v)} sample={sample} />
                 <TemplateField
-                  label="Podcast-Bild (URL)"
+                  label={tr('Podcast-Bild (URL)')}
                   value={s.form.imageTemplate}
                   onChange={(v) => s.set('imageTemplate', v)}
                   sample={sample}
-                  hint="z.B. {{series.artwork}} für das Serienbild (nur mit Planning Center). Leer = Feed-Bild."
+                  hint={tr('z.B. {{series.artwork}} für das Serienbild (nur mit Planning Center). Leer = Feed-Bild.')}
                 />
-                <Field label="Vorausgewähltes Bild beim Erstellen" hint="Beim Erstellen lässt sich das Bild jederzeit umstellen. Fehlt das gewählte Bild, wird das andere genommen.">
+                <Field label={tr('Vorausgewähltes Bild beim Erstellen')} hint={tr('Beim Erstellen lässt sich das Bild jederzeit umstellen. Fehlt das gewählte Bild, wird das andere genommen.')}>
                   <Tabs
                     tabs={[
-                      { key: 'plan', label: 'Bild aus Plan' },
-                      { key: 'channel', label: 'Kanalbild' },
+                      { key: 'plan', label: tr('Bild aus Plan') },
+                      { key: 'channel', label: tr('Kanalbild') },
                     ]}
                     value={s.form.defaultImage}
                     onChange={(v) => s.set('defaultImage', v)}
                   />
                 </Field>
                 <TemplateField
-                  label="Bibelstelle"
+                  label={tr('Bibelstelle')}
                   value={s.form.scriptureTemplate}
                   onChange={(v) => s.set('scriptureTemplate', v)}
                   sample={sample}
-                  hint="Optional, wird im eingebetteten Player angezeigt. Die MP3-Datei heisst immer nach dem Erstellungszeitpunkt (Sekunden seit 1970, z.B. 1787908529.mp3)."
+                  hint={tr('Optional, wird im eingebetteten Player angezeigt. Die MP3-Datei heisst immer nach dem Erstellungszeitpunkt (Sekunden seit 1970, z.B. 1787908529.mp3).')}
                 />
               </div>
             </Card>
-            <Card title="Audio">
+            <Card title={tr('Audio')}>
               <div className="grid grid-3">
-                <Field label="Bitrate" hint="Für Sprache genügen 64–96 kbit/s (kleine Dateien, schneller Upload)">
+                <Field label={tr('Bitrate')} hint={tr('Für Sprache genügen 64–96 kbit/s (kleine Dateien, schneller Upload)')}>
                   <select value={s.form.bitrate} onChange={(e) => s.set('bitrate', e.target.value as PodcastSettingsData['bitrate'])}>
                     <option value="64k">64 kbit/s</option>
                     <option value="96k">96 kbit/s</option>
@@ -94,47 +94,47 @@ export function PodcastSettings() {
                   </select>
                 </Field>
                 <div className="stack" style={{ justifyContent: 'center' }}>
-                  <Checkbox checked={s.form.mono} onChange={(v) => s.set('mono', v)} label="Mono (empfohlen für Predigten)" />
-                  <Checkbox checked={s.form.normalize} onChange={(v) => s.set('normalize', v)} label="Lautstärke normalisieren (-16 LUFS)" />
+                  <Checkbox checked={s.form.mono} onChange={(v) => s.set('mono', v)} label={tr('Mono (empfohlen für Predigten)')} />
+                  <Checkbox checked={s.form.normalize} onChange={(v) => s.set('normalize', v)} label={tr('Lautstärke normalisieren (-16 LUFS)')} />
                 </div>
               </div>
             </Card>
-            <Card title="Podcast-Feed">
+            <Card title={tr('Podcast-Feed')}>
               <div className="grid grid-2">
-                <Field label="Titel des Podcasts">
+                <Field label={tr('Titel des Podcasts')}>
                   <input type="text" value={s.form.feed.title} onChange={(e) => setFeed('title', e.target.value)} />
                 </Field>
-                <Field label="Autor / Herausgeber">
+                <Field label={tr('Autor / Herausgeber')}>
                   <input type="text" value={s.form.feed.author} onChange={(e) => setFeed('author', e.target.value)} />
                 </Field>
-                <Field label="Kontakt-E-Mail" hint="Wird von Apple Podcasts zur Verifizierung verwendet">
+                <Field label={tr('Kontakt-E-Mail')} hint={tr('Wird von Apple Podcasts zur Verifizierung verwendet')}>
                   <input type="email" value={s.form.feed.email} onChange={(e) => setFeed('email', e.target.value)} />
                 </Field>
-                <Field label="Webseite">
+                <Field label={tr('Webseite')}>
                   <input type="text" value={s.form.feed.websiteUrl} onChange={(e) => setFeed('websiteUrl', e.target.value)} />
                 </Field>
-                <Field label="Cover-Bild (URL)" hint="Quadratisch, 1400–3000 px">
+                <Field label={tr('Cover-Bild (URL)')} hint={tr('Quadratisch, 1400–3000 px')}>
                   <input type="text" value={s.form.feed.imageUrl} onChange={(e) => setFeed('imageUrl', e.target.value)} />
                 </Field>
-                <Field label="Kategorie">
+                <Field label={tr('Kategorie')}>
                   <input type="text" value={s.form.feed.category} onChange={(e) => setFeed('category', e.target.value)} />
                 </Field>
-                <Field label="Sprache">
+                <Field label={tr('Sprache')}>
                   <input type="text" value={s.form.feed.language} onChange={(e) => setFeed('language', e.target.value)} />
                 </Field>
               </div>
               <div className="stack" style={{ marginTop: 12 }}>
-                <Field label="Beschreibung">
+                <Field label={tr('Beschreibung')}>
                   <textarea className="prose" rows={3} value={s.form.feed.description} onChange={(e) => setFeed('description', e.target.value)} />
                 </Field>
-                <Checkbox checked={s.form.uploadFeed} onChange={(v) => s.set('uploadFeed', v)} label="Feed zusätzlich als feed.xml auf den FTP-Server hochladen (aktualisiert der Worker beim nächsten Podcast)" />
+                <Checkbox checked={s.form.uploadFeed} onChange={(v) => s.set('uploadFeed', v)} label={tr('Feed zusätzlich als feed.xml auf den FTP-Server hochladen (aktualisiert der Worker beim nächsten Podcast)')} />
               </div>
             </Card>
             <Card className="save-bar">
               <Alert>{s.error}</Alert>
               <div className="row">
                 <Button variant="primary" busy={s.busy} onClick={s.save}>
-                  Speichern
+                  {tr('Speichern')}
                 </Button>
                 <Saved show={s.saved} />
               </div>
@@ -194,7 +194,7 @@ function HostCard() {
       <input
         type={f.type === 'password' ? 'password' : f.type === 'number' ? 'number' : 'text'}
         value={v ?? ''}
-        placeholder={f.secret && secretsSet[f.key] ? '•••••••• (unverändert)' : f.placeholder}
+        placeholder={f.secret && secretsSet[f.key] ? tr('•••••••• (unverändert)') : f.placeholder}
         autoComplete={f.secret ? 'new-password' : 'off'}
         onChange={(e) => onChange(f.type === 'number' ? Number(e.target.value) : e.target.value)}
       />
@@ -203,24 +203,24 @@ function HostCard() {
 
   return (
     <Card
-      title="Podcast-Hosting"
+      title={tr('Podcast-Hosting')}
       actions={
         integrations.podcastHost && (
           <ConfirmButton
-            question="Podcast-Hosting entfernen? Bereits veröffentlichte Dateien bleiben auf dem Server."
+            question={tr('Podcast-Hosting entfernen? Bereits veröffentlichte Dateien bleiben auf dem Server.')}
             onConfirm={async () => {
               await api.del('/api/integrations/podcastHost');
               void reload();
             }}
           >
-            Entfernen
+            {tr('Entfernen')}
           </ConfirmButton>
         )
       }
     >
-      <p className="muted">Hierhin werden die fertigen MP3-Dateien hochgeladen. Die Dateien müssen über die angegebene URL öffentlich erreichbar sein.</p>
+      <p className="muted">{tr('Hierhin werden die fertigen MP3-Dateien hochgeladen. Die Dateien müssen über die angegebene URL öffentlich erreichbar sein.')}</p>
       {integrations.available.podcastHost.length > 1 && (
-        <Field label="Anbieter">
+        <Field label={tr('Anbieter')}>
           <select value={provider} onChange={(e) => setProvider(e.target.value)}>
             {integrations.available.podcastHost.map((h) => (
               <option key={h.key} value={h.key}>
@@ -254,12 +254,12 @@ function HostCard() {
               setResult(null);
               const ok = await save.run(() => api.put('/api/integrations/podcastHost', { provider, config: values }));
               if (ok) {
-                setResult({ ok: true, message: 'Gespeichert.' });
+                setResult({ ok: true, message: tr('Gespeichert.') });
                 void reload();
               }
             }}
           >
-            Speichern
+            {tr('Speichern')}
           </Button>
           <Button
             busy={test.busy}
@@ -269,7 +269,7 @@ function HostCard() {
               if (res) setResult(res);
             }}
           >
-            Verbindung testen
+            {tr('Verbindung testen')}
           </Button>
         </div>
       </div>

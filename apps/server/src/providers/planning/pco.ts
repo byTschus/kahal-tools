@@ -1,3 +1,4 @@
+import { msg, tr } from '../../lib/i18n.js';
 import { fetchJson, HttpError } from '../../lib/http.js';
 import type {
   OAuthAppCreds,
@@ -42,14 +43,14 @@ function tokenResponse(body: any, app: OAuthAppCreds): PlanningTokens {
 }
 
 function requireApp(app: OAuthAppCreds | null): OAuthAppCreds {
-  if (!app) throw new HttpError(400, 'Für Planning Center sind keine OAuth-Zugangsdaten hinterlegt', 'no-app');
+  if (!app) throw new HttpError(400, tr('Für Planning Center sind keine OAuth-Zugangsdaten hinterlegt'), 'no-app');
   return app;
 }
 
 export const pcoProvider: PlanningProvider = {
   key: 'pco',
   label: 'Planning Center',
-  sourceLabel: 'Service Types',
+  sourceLabel: msg('Service Types'),
   requiresApp: true,
 
   getAuthorizeUrl(state, redirectUri, app) {
@@ -84,8 +85,8 @@ export const pcoProvider: PlanningProvider = {
 
   async refresh(tokens, maybeApp) {
     const app = maybeApp;
-    if (!app) throw new HttpError(401, 'Planning Center: Zugangsdaten wurden geändert, bitte neu anmelden', 'reauth');
-    if (!tokens.refreshToken) throw new HttpError(401, 'Planning Center: Sitzung abgelaufen, bitte neu anmelden', 'reauth');
+    if (!app) throw new HttpError(401, tr('Planning Center: Zugangsdaten wurden geändert, bitte neu anmelden'), 'reauth');
+    if (!tokens.refreshToken) throw new HttpError(401, tr('Planning Center: Sitzung abgelaufen, bitte neu anmelden'), 'reauth');
     const body = await fetchJson(`${API}/oauth/token`, {
       service: 'Planning Center',
       method: 'POST',
@@ -111,7 +112,7 @@ class PcoClient implements PlanningClient {
   private async get(pathOrUrl: string, retry = true): Promise<JsonApiDoc> {
     const url = pathOrUrl.startsWith('http') ? pathOrUrl : `${API}${pathOrUrl}`;
     // Das Zugangs-Token nur an Planning Center schicken (z.B. bei "next"-Links aus Antworten)
-    if (!url.startsWith(`${API}/`)) throw new Error(`Unerwartete Adresse für Planning Center: ${url}`);
+    if (!url.startsWith(`${API}/`)) throw new Error(tr('Unerwartete Adresse für Planning Center: {url}', { url }));
     const res = await fetch(url, { headers: { Authorization: `Bearer ${this.accessToken}` } });
     if (res.status === 429 && retry) {
       const wait = Number(res.headers.get('Retry-After') ?? '2');
@@ -121,7 +122,7 @@ class PcoClient implements PlanningClient {
     if (!res.ok) {
       const body = await res.json().catch(() => ({}));
       const detail = body?.errors?.[0]?.detail ?? body?.errors?.[0]?.title ?? res.statusText;
-      throw new HttpError(res.status === 401 ? 401 : 502, `Planning Center: ${detail}`, res.status === 401 ? 'reauth' : 'upstream');
+      throw new HttpError(res.status === 401 ? 401 : 502, tr('Planning Center: {detail}', { detail }), res.status === 401 ? 'reauth' : 'upstream');
     }
     return (await res.json()) as JsonApiDoc;
   }
@@ -158,7 +159,7 @@ class PcoClient implements PlanningClient {
     const me = await this.get('/people/v2/me');
     const parent = (me as { meta?: { parent?: { id?: string; type?: string } } }).meta?.parent;
     if (parent?.type === 'Organization' && parent.id) return { id: parent.id, type: 'Organization', attributes: {} } as JsonApiResource;
-    throw new HttpError(403, 'Planning Center: Die Gemeinde dieses Kontos konnte nicht ermittelt werden. Bitte in Planning Center Zugriff auf People oder Services geben.');
+    throw new HttpError(403, tr('Planning Center: Die Gemeinde dieses Kontos konnte nicht ermittelt werden. Bitte in Planning Center Zugriff auf People oder Services geben.'));
   }
 
   async getIdentity(): Promise<PlanningIdentity> {
@@ -171,6 +172,7 @@ class PcoClient implements PlanningClient {
         externalId: orgData.id,
         name: orgData.attributes.name,
         timeZone: orgData.attributes.time_zone,
+        country: orgData.attributes.country_code ?? undefined,
         avatarUrl: orgData.attributes.avatar_url,
       },
       person: {
@@ -225,7 +227,7 @@ class PcoClient implements PlanningClient {
 
   async getEvent(id: string): Promise<PlanningEventDetail> {
     const [serviceTypeId, planId] = id.split(':');
-    if (!serviceTypeId || !planId) throw new HttpError(400, 'Ungültige Plan-ID');
+    if (!serviceTypeId || !planId) throw new HttpError(400, tr('Ungültige Plan-ID'));
     const base = `/services/v2/service_types/${serviceTypeId}/plans/${planId}`;
 
     const [serviceType, plan, items, team, notes] = await Promise.all([
@@ -287,7 +289,7 @@ class PcoClient implements PlanningClient {
     for (const m of team.data) {
       if (m.attributes.status === 'D') continue;
       const name = m.attributes.name as string;
-      const position = (m.attributes.team_position_name as string) || 'Ohne Position';
+      const position = (m.attributes.team_position_name as string) || tr('Ohne Position');
       (people[position] ??= []).includes(name) || people[position].push(name);
       const teamRef = m.relationships?.team?.data;
       const teamName = teamRef && !Array.isArray(teamRef) ? teams.get(teamRef.id) : undefined;
@@ -361,7 +363,7 @@ class PcoClient implements PlanningClient {
   }
 
   async getPersonContact(id: string): Promise<PlanningContact> {
-    if (!/^\d+$/.test(id)) throw new HttpError(400, 'Ungültige Person');
+    if (!/^\d+$/.test(id)) throw new HttpError(400, tr('Ungültige Person'));
     const doc = await this.get(`/people/v2/people/${id}?include=addresses,emails,phone_numbers`);
     const person = doc.data as JsonApiResource;
     /** Haupteintrag, sonst der erste */

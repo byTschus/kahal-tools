@@ -1,3 +1,4 @@
+import { tr } from '../lib/i18n';
 import { ArrowUpDown, Boxes, HandCoins, Plus } from 'lucide-react';
 import { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
@@ -71,24 +72,24 @@ export function MaterialPage() {
 
   return (
     <>
-      <PageHeader title="Material" description="Geräte, Quittungen und Defekte der Technik.">
+      <PageHeader title={tr('Material')} description={tr('Geräte, Quittungen und Defekte der Technik.')}>
         {tab === 'articles' && material && (
           <Button icon={ArrowUpDown} onClick={() => setTransfer(true)}>
-            Import / Export
+            {tr('Import / Export')}
           </Button>
         )}
         {(tab === 'rentals' || tab === 'calendar') && can('rental', 'create') && openRental !== 'new' && (
           <Button variant="primary" icon={HandCoins} onClick={() => confirmLeave() && showRental('new')}>
-            Neue Vermietung
+            {tr('Neue Vermietung')}
           </Button>
         )}
         {(tab === 'articles' || tab === 'reports') && can('material', 'create') && (
           <>
             <Button icon={Boxes} onClick={() => open('group:new')}>
-              Neue Baugruppe
+              {tr('Neue Baugruppe')}
             </Button>
             <Button variant="primary" icon={Plus} onClick={() => open('new')}>
-              Neuer Artikel
+              {tr('Neuer Artikel')}
             </Button>
           </>
         )}
@@ -96,10 +97,10 @@ export function MaterialPage() {
       <Tabs
         variant="underline"
         tabs={[
-          { key: 'articles', label: `Material${articleCount != null ? ` (${articleCount})` : ''}` },
-          { key: 'reports', label: openCount ? `Meldungen (${openCount} offen)` : 'Meldungen' },
-          { key: 'rentals', label: 'Vermietungen' },
-          { key: 'calendar', label: 'Kalender' },
+          { key: 'articles', label: `${tr('Material')}${articleCount != null ? ` (${articleCount})` : ''}` },
+          { key: 'reports', label: openCount ? tr('Meldungen ({openCount} offen)', { openCount }) : tr('Meldungen') },
+          { key: 'rentals', label: tr('Vermietungen') },
+          { key: 'calendar', label: tr('Kalender') },
         ].filter((t) => allowed.includes(t.key as Tab))}
         value={tab}
         onChange={(t) => confirmLeave() && (close(), setTab(t))}

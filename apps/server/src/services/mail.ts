@@ -1,3 +1,4 @@
+import { tr } from '../lib/i18n.js';
 import nodemailer, { type Transporter } from 'nodemailer';
 import { config } from '../config.js';
 
@@ -27,6 +28,6 @@ export async function sendMail(mail: {
   replyTo?: string;
   attachments?: { filename: string; content: Buffer; contentType: string }[];
 }) {
-  if (!mailEnabled()) throw new Error('E-Mail-Versand ist nicht eingerichtet (SMTP_HOST in der .env fehlt)');
+  if (!mailEnabled()) throw new Error(tr('E-Mail-Versand ist nicht eingerichtet (SMTP_HOST in der .env fehlt)'));
   await transport().sendMail({ from: config.smtp.from, ...mail });
 }

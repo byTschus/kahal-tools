@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { writeFileSync } from 'node:fs';
 import { test } from 'node:test';
+import { withLanguage } from '../lib/i18n.js';
 import { settingsSchemas } from '../settings.js';
 import { pdfText, renderRentalPdf, type RentalPdfInput } from './rentalPdf.js';
 
@@ -42,6 +43,16 @@ test('Offerte und Rechnung mit wenigen und vielen Positionen', async () => {
     assert.equal(pdf.subarray(0, 5).toString(), '%PDF-');
     if (!process.env.PDF_OUT) assert.equal(pages(pdf), expected, name);
     else console.log(name, pages(pdf));
+  }
+});
+
+test('auf Englisch', async () => {
+  for (const kind of ['offer', 'invoice'] as const) {
+    const { offerTerms, invoiceIntro } = withLanguage('en', () => settingsSchemas.rental.parse({}), 'en');
+    assert.match(offerTerms, /Kind regards/);
+    const pdf = await withLanguage('en', () => renderRentalPdf(input(kind, 3, { intro: invoiceIntro, terms: offerTerms })), 'en');
+    if (process.env.PDF_OUT) writeFileSync(`${process.env.PDF_OUT}/${kind}-en.pdf`, pdf);
+    assert.equal(pages(pdf), kind === 'offer' ? 1 : 2);
   }
 });
 

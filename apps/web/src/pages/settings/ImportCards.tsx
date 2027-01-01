@@ -1,3 +1,4 @@
+import { tr } from '../../lib/i18n';
 import { CalendarCheck, Download, FileUp, Search } from 'lucide-react';
 import { useState } from 'react';
 import { FeedImportModal, VisitorImportModal } from '../../components/ImportModals';
@@ -11,12 +12,12 @@ export function VisitorImportCard() {
   const [open, setOpen] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   return (
-    <Card title="Besucherzahlen importieren">
-      <p className="muted">Bisherige Zahlen aus einer CSV- oder Excel-Datei übernehmen. Neue Einträge können dabei automatisch einem Plan zugeordnet werden.</p>
+    <Card title={tr('Besucherzahlen importieren')}>
+      <p className="muted">{tr('Bisherige Zahlen aus einer CSV- oder Excel-Datei übernehmen. Neue Einträge können dabei automatisch einem Plan zugeordnet werden.')}</p>
       <Alert kind="success">{message}</Alert>
       <div>
         <Button icon={FileUp} onClick={() => setOpen(true)}>
-          Datei importieren
+          {tr('Datei importieren')}
         </Button>
       </div>
       {open && (
@@ -37,15 +38,14 @@ export function FeedImportCard() {
   const [open, setOpen] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   return (
-    <Card title="Bestehenden Podcast importieren">
+    <Card title={tr('Bestehenden Podcast importieren')}>
       <p className="muted">
-        Episoden eines bisherigen RSS-Feeds übernehmen. Die Audiodateien bleiben beim bisherigen Anbieter. Neue Episoden können dabei automatisch einem Plan
-        zugeordnet werden.
+        {tr('Episoden eines bisherigen RSS-Feeds übernehmen. Die Audiodateien bleiben beim bisherigen Anbieter. Neue Episoden können dabei automatisch einem Plan zugeordnet werden.')}
       </p>
       <Alert kind="success">{message}</Alert>
       <div>
         <Button icon={Download} onClick={() => setOpen(true)}>
-          Feed importieren
+          {tr('Feed importieren')}
         </Button>
       </div>
       {open && (
@@ -87,31 +87,30 @@ export function LivestreamPlanMatchCard() {
     const res = await run.run(() => api.post<{ linked: number; matchError?: string }>('/api/livestreams/match-plans', { commit: true }));
     if (!res) return;
     setPreview(null);
-    setMessage(res.matchError ?? `${res.linked} Livestreams wurden einem Plan zugeordnet.`);
+    setMessage(res.matchError ?? tr('{linked} Livestreams wurden einem Plan zugeordnet.', { linked: res.linked }));
   };
 
   return (
-    <Card title="Livestreams Plänen zuordnen">
+    <Card title={tr('Livestreams Plänen zuordnen')}>
       <p className="muted">
-        Sucht vergangene Livestreams ohne Plan (z.B. direkt auf YouTube erstellte) und ordnet sie anhand der Startzeit dem passenden Plan zu; der Titel hilft bei
-        Abweichungen. Nicht eindeutige Fälle bleiben frei, sie lassen sich in der Livestream-Liste von Hand verknüpfen.
+        {tr('Sucht vergangene Livestreams ohne Plan (z.B. direkt auf YouTube erstellte) und ordnet sie anhand der Startzeit dem passenden Plan zu; der Titel hilft bei Abweichungen. Nicht eindeutige Fälle bleiben frei, sie lassen sich in der Livestream-Liste von Hand verknüpfen.')}
       </p>
       <Alert kind="success">{message}</Alert>
       <Alert>{load.error ?? run.error}</Alert>
       <div className="row">
         <Button icon={Search} busy={load.busy} onClick={check}>
-          {preview ? 'Erneut prüfen' : 'Livestreams prüfen'}
+          {preview ? tr('Erneut prüfen') : tr('Livestreams prüfen')}
         </Button>
         {preview && preview.matching.linked > 0 && (
           <Button variant="primary" icon={CalendarCheck} busy={run.busy} onClick={commit}>
-            {preview.matching.linked} Livestreams zuordnen
+            {tr('{linked} Livestreams zuordnen', { linked: preview.matching.linked })}
           </Button>
         )}
       </div>
       {preview && (
         <div className="stack">
           <div>
-            {preview.total} vergangene Livestreams, davon {preview.withPlan} bereits mit Plan.
+            {tr('{total} vergangene Livestreams, davon {withPlan} bereits mit Plan.', { total: preview.total, withPlan: preview.withPlan })}
           </div>
           {preview.open > 0 && <MatchingInfo matching={preview.matching} total={preview.open} />}
           {preview.open > 0 && !preview.matching.error && (
@@ -119,9 +118,9 @@ export function LivestreamPlanMatchCard() {
               <table>
                 <thead>
                   <tr>
-                    <th>Start</th>
-                    <th>Livestream</th>
-                    <th>Plan</th>
+                    <th>{tr('Start')}</th>
+                    <th>{tr('Livestream')}</th>
+                    <th>{tr('Plan')}</th>
                   </tr>
                 </thead>
                 <tbody>

@@ -1,3 +1,4 @@
+import { tr } from '../../lib/i18n';
 import { useMe } from '../../lib/auth';
 import type { ActionKey, PermissionMap, ToolKey } from '../../lib/types';
 
@@ -38,11 +39,11 @@ export function PermissionMatrix({
       <table className="perm-table">
         <thead>
           <tr>
-            <th>Tool</th>
+            <th>{tr('Tool')}</th>
             {me.actions.map((a) => (
               <th key={a.key}>{a.label}</th>
             ))}
-            <th>Alle</th>
+            <th>{tr('Alle')}</th>
           </tr>
         </thead>
         <tbody>
@@ -53,7 +54,7 @@ export function PermissionMatrix({
                 if (!t.actions.includes(a.key)) return <td key={a.key} />;
                 const viaGroup = has(inherited, t.key, a.key) && !has(value, t.key, a.key);
                 return (
-                  <td key={a.key} title={viaGroup ? 'Über Gruppe vergeben' : undefined}>
+                  <td key={a.key} title={viaGroup ? tr('Über Gruppe vergeben') : undefined}>
                     <input
                       type="checkbox"
                       disabled={disabled}

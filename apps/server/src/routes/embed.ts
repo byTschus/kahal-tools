@@ -2,6 +2,8 @@ import { Router } from 'express';
 import { createHash } from 'node:crypto';
 import { prisma } from '../db.js';
 import { notFound } from '../lib/http.js';
+import { currentLanguage, isLanguage, tr } from '../lib/i18n.js';
+import { usePageLanguage } from '../services/language.js';
 import { durationOf, matchingStreamUrl } from '../services/podcasts.js';
 import { LIVE_TENANT } from '../services/tenantState.js';
 import { getSettings } from '../settings.js';
@@ -9,7 +11,7 @@ import { getSettings } from '../settings.js';
 /**
  * Öffentliches Podcast-Widget zum Einbetten per iframe: /embed/<gemeinde>/podcast
  * Zeigt die neueste Episode mit Player und Link zum passenden YouTube-Stream (nur wenn vorhanden); mit Pfeilen durch ältere Episoden blättern.
- * Optionen: ?theme=light|dark|auto, ?accent=1f6f5c (beliebige Farbe als Hex ohne #), ?nr=0 (0 = neueste)
+ * Optionen: ?theme=light|dark|auto, ?accent=1f6f5c (beliebige Farbe als Hex ohne #), ?nr=0 (0 = neueste), ?lang=de|en (sonst die Sprache der Gemeinde)
  */
 export const embedRouter = Router();
 
@@ -25,12 +27,13 @@ const esc = (s: string | null | undefined) =>
 const safeUrl = (url: string | null | undefined) => (url && /^https?:\/\//i.test(url.trim()) ? url.trim() : '');
 
 const MONTHS = ['Jan', 'Feb', 'Mär', 'Apr', 'Mai', 'Jun', 'Jul', 'Aug', 'Sep', 'Okt', 'Nov', 'Dez'];
+const MONTHS_EN = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 function dateParts(date: Date, timeZone: string) {
   const p = Object.fromEntries(
     new Intl.DateTimeFormat('de-CH', { timeZone, day: '2-digit', month: 'numeric', year: 'numeric' }).formatToParts(date).map((x) => [x.type, x.value]),
   );
-  return { day: p.day, month: MONTHS[Number(p.month) - 1], year: p.year };
+  return { day: p.day, month: (currentLanguage() === 'en' ? MONTHS_EN : MONTHS)[Number(p.month) - 1], year: p.year };
 }
 
 /** Schrift auf der Akzentfarbe: weiss oder dunkel, je nach Helligkeit der Farbe */
@@ -96,8 +99,8 @@ const SCRIPT = `
   function fmt(s){s=Math.max(0,Math.floor(s||0));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')}
   function draw(){var d=a.duration&&isFinite(a.duration)?a.duration:total;fill.style.width=(d?a.currentTime/d*100:0)+'%';t.textContent=fmt(a.currentTime)+' / '+fmt(d);bar.setAttribute('aria-valuenow',Math.round(d?a.currentTime/d*100:0))}
   b.addEventListener('click',function(){a.paused?a.play():a.pause()});
-  a.addEventListener('play',function(){b.innerHTML=b.dataset.pause;b.setAttribute('aria-label','Pause')});
-  a.addEventListener('pause',function(){b.innerHTML=b.dataset.play;b.setAttribute('aria-label','Abspielen')});
+  a.addEventListener('play',function(){b.innerHTML=b.dataset.pause;b.setAttribute('aria-label',b.dataset.labelPause)});
+  a.addEventListener('pause',function(){b.innerHTML=b.dataset.play;b.setAttribute('aria-label',b.dataset.labelPlay)});
   a.addEventListener('timeupdate',draw);a.addEventListener('loadedmetadata',draw);
   function seek(x){var r=bar.getBoundingClientRect(),d=a.duration&&isFinite(a.duration)?a.duration:total;if(!d)return;a.currentTime=Math.min(1,Math.max(0,(x-r.left)/r.width))*d;draw()}
   bar.addEventListener('click',function(e){seek(e.clientX)});
@@ -109,7 +112,9 @@ const SCRIPT_HASH = `sha256-${createHash('sha256').update(SCRIPT).digest('base64
 
 embedRouter.get('/embed/:slug/podcast', async (req, res) => {
   const tenant = await prisma.tenant.findUnique({ where: { slug: String(req.params.slug), ...LIVE_TENANT } });
-  if (!tenant) throw notFound('Gemeinde');
+  if (!tenant) throw notFound(tr('Gemeinde'));
+  const lang = isLanguage(req.query.lang) ? req.query.lang : null;
+  usePageLanguage(tenant, lang);
 
   const theme = ['light', 'dark', 'auto'].includes(String(req.query.theme)) ? String(req.query.theme) : 'auto';
   const accent = /^[0-9a-f]{6}$/i.test(String(req.query.accent ?? '')) ? `#${req.query.accent}` : null;
@@ -122,13 +127,13 @@ embedRouter.get('/embed/:slug/podcast', async (req, res) => {
   ]);
 
   const link = (n: number) => {
-    const q = new URLSearchParams({ ...(n ? { nr: String(n) } : {}), ...(theme !== 'auto' ? { theme } : {}), ...(accent ? { accent: accent.slice(1) } : {}) });
+    const q = new URLSearchParams({ ...(n ? { nr: String(n) } : {}), ...(theme !== 'auto' ? { theme } : {}), ...(accent ? { accent: accent.slice(1) } : {}), ...(lang ? { lang } : {}) });
     return `?${q.toString()}`;
   };
 
   let body: string;
   if (!episode) {
-    body = `<div class="card"><div class="empty">Noch keine Predigten veröffentlicht.</div></div>`;
+    body = `<div class="card"><div class="empty">${tr('Noch keine Predigten veröffentlicht.')}</div></div>`;
   } else {
     const d = dateParts(episode.publishedAt ?? episode.createdAt, tenant.timeZone);
     const meta = [episode.scripture, episode.speaker].filter(Boolean).map(esc).join(' · ');
@@ -144,17 +149,17 @@ embedRouter.get('/embed/:slug/podcast', async (req, res) => {
     </div>
   </div>
   <div class="player">
-    <button class="play" id="play" type="button" aria-label="Abspielen" data-play='${ICONS.play}' data-pause='${ICONS.pause}'>${ICONS.play}</button>
+    <button class="play" id="play" type="button" aria-label="${tr('Abspielen')}" data-label-play="${tr('Abspielen')}" data-label-pause="${tr('Pause')}" data-play='${ICONS.play}' data-pause='${ICONS.pause}'>${ICONS.play}</button>
     <div class="bar" id="bar" role="slider" tabindex="0" aria-label="Position" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span></span></div>
     <div class="time" id="time">0:00 / ${fmtTime(duration)}</div>
     <audio id="audio" preload="none" src="${esc(audioUrl)}" data-duration="${duration}"></audio>
   </div>
   <div class="foot">
-    ${video ? `<a class="btn" href="${esc(video)}" target="_blank" rel="noopener" title="Video ansehen" aria-label="Video ansehen">${ICONS.video}</a>` : ''}
-    <a class="btn" href="${esc(audioUrl)}" target="_blank" rel="noopener" download title="MP3 herunterladen" aria-label="MP3 herunterladen">${ICONS.headphones}</a>
-    <nav class="nav" aria-label="Weitere Predigten">
-      ${nr + 1 < total ? `<a href="${link(nr + 1)}" aria-label="Ältere Predigt">${ICONS.prev}</a>` : `<span>${ICONS.prev}</span>`}
-      ${nr > 0 ? `<a href="${link(nr - 1)}" aria-label="Neuere Predigt">${ICONS.next}</a>` : `<span>${ICONS.next}</span>`}
+    ${video ? `<a class="btn" href="${esc(video)}" target="_blank" rel="noopener" title="${tr('Video ansehen')}" aria-label="${tr('Video ansehen')}">${ICONS.video}</a>` : ''}
+    <a class="btn" href="${esc(audioUrl)}" target="_blank" rel="noopener" download title="${tr('MP3 herunterladen')}" aria-label="${tr('MP3 herunterladen')}">${ICONS.headphones}</a>
+    <nav class="nav" aria-label="${tr('Weitere Predigten')}">
+      ${nr + 1 < total ? `<a href="${link(nr + 1)}" aria-label="${tr('Ältere Predigt')}">${ICONS.prev}</a>` : `<span>${ICONS.prev}</span>`}
+      ${nr > 0 ? `<a href="${link(nr - 1)}" aria-label="${tr('Neuere Predigt')}">${ICONS.next}</a>` : `<span>${ICONS.next}</span>`}
     </nav>
   </div>
 </article>
@@ -170,7 +175,7 @@ embedRouter.get('/embed/:slug/podcast', async (req, res) => {
   );
   res.setHeader('Cache-Control', 'public, max-age=120');
   res.type('html').send(`<!doctype html>
-<html lang="de" data-theme="${theme}">
+<html lang="${currentLanguage()}" data-theme="${theme}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">

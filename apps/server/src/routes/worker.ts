@@ -1,3 +1,4 @@
+import { tr } from '../lib/i18n.js';
 import { Router, type NextFunction, type Request, type Response } from 'express';
 import { timingSafeEqual } from 'node:crypto';
 import { z } from 'zod';
@@ -14,7 +15,7 @@ function requireWorker(req: Request, _res: Response, next: NextFunction) {
   const token = (req.headers.authorization ?? '').replace(/^Bearer\s+/i, '');
   const expected = config.workerToken;
   const ok = expected.length >= 16 && token.length === expected.length && timingSafeEqual(Buffer.from(token), Buffer.from(expected));
-  if (!ok) throw new HttpError(401, 'Ungültiges Worker-Token');
+  if (!ok) throw new HttpError(401, tr('Ungültiges Worker-Token'));
   next();
 }
 

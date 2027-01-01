@@ -1,3 +1,4 @@
+import { tr } from '../../lib/i18n';
 import { AlertTriangle, FileText, Link2, Package } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { CopyField } from '../../components/CopyField';
@@ -24,29 +25,29 @@ export function ReportsSection({ article, onChanged }: { article: ArticleDetail;
   return (
     <div className="section">
       <div className="row between">
-        <h3>Defektmeldungen</h3>
+        <h3>{tr('Defektmeldungen')}</h3>
         {!adding && (
           <Button size="small" icon={AlertTriangle} onClick={() => setAdding(true)}>
-            Defekt erfassen
+            {tr('Defekt erfassen')}
           </Button>
         )}
       </div>
       {adding && (
         <div className="stack">
-          <textarea className="prose" rows={3} placeholder="Was ist defekt?" value={text} onChange={(e) => setText(e.target.value)} autoFocus />
+          <textarea className="prose" rows={3} placeholder={tr('Was ist defekt?')} value={text} onChange={(e) => setText(e.target.value)} autoFocus />
           <Alert>{add.error}</Alert>
           <div className="row">
             <Button variant="primary" size="small" busy={add.busy} onClick={submit}>
-              Melden
+              {tr('Melden')}
             </Button>
             <Button size="small" onClick={() => setAdding(false)}>
-              Abbrechen
+              {tr('Abbrechen')}
             </Button>
           </div>
         </div>
       )}
       {article.reports.length === 0 ? (
-        <p className="muted">Keine Meldungen.</p>
+        <p className="muted">{tr('Keine Meldungen.')}</p>
       ) : (
         <div className="stack" style={{ gap: 8 }}>
           {article.reports.map((r) => (
@@ -60,13 +61,13 @@ export function ReportsSection({ article, onChanged }: { article: ArticleDetail;
               <div style={{ whiteSpace: 'pre-wrap' }}>{r.description}</div>
               <ReportContact report={r} />
               <ReportPhotos report={r} />
-              {r.note && <small className="muted">Notiz: {r.note}</small>}
+              {r.note && <small className="muted">{tr('Notiz: {note}', { note: r.note })}</small>}
             </div>
           ))}
         </div>
       )}
-      <Disclosure title="Melde-Link für diesen Artikel" summary="z.B. als QR-Code auf das Gerät kleben">
-        <p className="muted">Jede Person mit dem Link kann einen Defekt melden, ohne sich anzumelden.</p>
+      <Disclosure title={tr('Melde-Link für diesen Artikel')} summary={tr('z.B. als QR-Code auf das Gerät kleben')}>
+        <p className="muted">{tr('Jede Person mit dem Link kann einen Defekt melden, ohne sich anzumelden.')}</p>
         <CopyField value={article.reportUrl} />
       </Disclosure>
     </div>
@@ -96,8 +97,8 @@ export function ReportList({
       <div className="row between" style={{ marginBottom: 12 }}>
         <Tabs
           tabs={[
-            { key: 'open', label: 'Offen' },
-            { key: 'all', label: 'Alle' },
+            { key: 'open', label: tr('Offen') },
+            { key: 'all', label: tr('Alle') },
           ]}
           value={filter}
           onChange={setFilter}
@@ -105,7 +106,7 @@ export function ReportList({
         <ReportLinkHint />
       </div>
       {list.length === 0 ? (
-        <Empty icon={AlertTriangle} title={filter === 'open' ? 'Keine offenen Meldungen' : 'Noch keine Meldungen'} />
+        <Empty icon={AlertTriangle} title={filter === 'open' ? tr('Keine offenen Meldungen') : tr('Noch keine Meldungen')} />
       ) : (
         <div className="card-list">
           {list.map((r) => (
@@ -171,14 +172,14 @@ function ReportCard({
               </button>
             ) : (
               <div className="row" style={{ gap: 8 }}>
-                <span className="cell-title">{report.itemText || 'Unbekanntes Gerät'}</span>
-                <Badge color="yellow">Ohne Artikel</Badge>
+                <span className="cell-title">{report.itemText || tr('Unbekanntes Gerät')}</span>
+                <Badge color="yellow">{tr('Ohne Artikel')}</Badge>
               </div>
             )}
             <div className="cell-sub">
               {fmtDate(report.createdAt)}
-              {report.article?.group && ` · Baugruppe ${report.article.group.name}`}
-              {report.article && report.itemText && ` · gemeldet als „${report.itemText}“`}
+              {report.article?.group && ` ${tr('· Baugruppe {name}', { name: report.article.group.name })}`}
+              {report.article && report.itemText && ` ${tr('· gemeldet als „{itemText}“', { itemText: report.itemText })}`}
             </div>
           </div>
         </div>
@@ -197,54 +198,54 @@ function ReportCard({
                 if (e.target.value) void patch({ articleId: e.target.value });
               }}
             >
-              <option value="">{report.article ? '– anderen Artikel wählen –' : 'Artikel zuordnen …'}</option>
+              <option value="">{report.article ? tr('– anderen Artikel wählen –') : tr('Artikel zuordnen …')}</option>
               {assignable.map((a) => (
                 <option key={a.id} value={a.id}>
                   {[a.category, a.subcategory].filter(Boolean).join(' › ') ? `${[a.category, a.subcategory].filter(Boolean).join(' › ')}: ` : ''}
                   {a.name}
-                  {a.groupId ? ` (${groups.find((g) => g.id === a.groupId)?.name ?? 'Baugruppe'})` : ''}
+                  {a.groupId ? ` (${groups.find((g) => g.id === a.groupId)?.name ?? tr('Baugruppe')})` : ''}
                 </option>
               ))}
             </select>
           )}
-          <input type="text" placeholder="Interne Notiz (z.B. „zur Reparatur gebracht“)" value={note} onChange={(e) => setNote(e.target.value)} onBlur={() => note !== (report.note ?? '') && void patch({ note })} />
+          <input type="text" placeholder={tr('Interne Notiz (z.B. „zur Reparatur gebracht“)')} value={note} onChange={(e) => setNote(e.target.value)} onBlur={() => note !== (report.note ?? '') && void patch({ note })} />
           <Alert>{update.error}</Alert>
           <div className="row" style={{ flexWrap: 'wrap' }}>
             {report.status === 'open' && (
               <Button size="small" busy={update.busy} onClick={() => void patch({ status: 'in_progress', note })}>
-                In Bearbeitung
+                {tr('In Bearbeitung')}
               </Button>
             )}
             {report.status !== 'resolved' ? (
               <>
                 {report.article && (
                   <Button size="small" variant="primary" busy={update.busy} onClick={() => void patch({ status: 'resolved', note, articleOk: true })}>
-                    Erledigt, Artikel wieder in Ordnung
+                    {tr('Erledigt, Artikel wieder in Ordnung')}
                   </Button>
                 )}
                 <Button size="small" variant={report.article ? undefined : 'primary'} busy={update.busy} onClick={() => void patch({ status: 'resolved', note })}>
-                  Erledigt
+                  {tr('Erledigt')}
                 </Button>
               </>
             ) : (
               <Button size="small" busy={update.busy} onClick={() => void patch({ status: 'open' })}>
-                Wieder öffnen
+                {tr('Wieder öffnen')}
               </Button>
             )}
             {report.article && !assigning && (
               <Button size="small" variant="ghost" onClick={() => setAssigning(true)}>
-                Anderer Artikel
+                {tr('Anderer Artikel')}
               </Button>
             )}
             {can('material', 'delete') && (
-              <ConfirmButton question="Meldung löschen?" onConfirm={async () => (await api.del(`/api/material/reports/${report.id}`), onChanged())}>
-                Löschen
+              <ConfirmButton question={tr('Meldung löschen?')} onConfirm={async () => (await api.del(`/api/material/reports/${report.id}`), onChanged())}>
+                {tr('Löschen')}
               </ConfirmButton>
             )}
           </div>
         </div>
       ) : (
-        report.note && <small className="muted">Notiz: {report.note}</small>
+        report.note && <small className="muted">{tr('Notiz: {note}', { note: report.note })}</small>
       )}
     </div>
   );
@@ -254,7 +255,7 @@ function ReportCard({
 function ReportContact({ report }: { report: DefectReport }) {
   return (
     <small className="muted">
-      Gemeldet von {report.reporterName}
+      {tr('Gemeldet von {reporterName}', { reporterName: report.reporterName })}
       {report.reporterEmail && (
         <>
           {' · '}
@@ -301,15 +302,13 @@ function ReportLinkHint() {
   return (
     <>
       <Button size="small" icon={Link2} onClick={() => setOpen(true)}>
-        Melde-Link
+        {tr('Melde-Link')}
       </Button>
       {open && (
-        <Modal title="Öffentlicher Melde-Link" onClose={() => setOpen(false)}>
+        <Modal title={tr('Öffentlicher Melde-Link')} onClose={() => setOpen(false)}>
           <div className="stack">
             <p className="muted">
-              Über diesen Link kann jede Person ohne Anmeldung einen Defekt melden: betroffenes Gerät, Beschreibung, Fotos und Kontaktangaben. Meldungen über diesen
-              Link ordnest du danach hier einem Artikel zu. Der Link ist geheim und wird nicht von Suchmaschinen gefunden; teile ihn z.B. im Technik-Chat oder als
-              Aushang. Jeder Artikel hat zusätzlich einen eigenen Link (im Artikel unter „Meldungen“), bei dem der Artikel schon feststeht.
+              {tr('Über diesen Link kann jede Person ohne Anmeldung einen Defekt melden: betroffenes Gerät, Beschreibung, Fotos und Kontaktangaben. Meldungen über diesen Link ordnest du danach hier einem Artikel zu. Der Link ist geheim und wird nicht von Suchmaschinen gefunden; teile ihn z.B. im Technik-Chat oder als Aushang. Jeder Artikel hat zusätzlich einen eigenen Link (im Artikel unter „Meldungen“), bei dem der Artikel schon feststeht.')}
             </p>
             {data ? <CopyField value={data.url} /> : <Spinner />}
           </div>

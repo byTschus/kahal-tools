@@ -1,3 +1,4 @@
+import { tr } from '../../lib/i18n';
 import { Globe, RefreshCw } from 'lucide-react';
 import { CopyField } from '../../components/CopyField';
 import { Alert, Button, ConfirmButton, Modal } from '../../components/ui';
@@ -16,40 +17,37 @@ export function ShareModal({ page, onClose, onChanged }: { page: WikiPageDetail;
     });
 
   return (
-    <Modal title="Öffentlicher Link" onClose={onClose}>
+    <Modal title={tr('Öffentlicher Link')} onClose={onClose}>
       <Alert>{action.error}</Alert>
       {page.shareUrl ? (
         <>
           <p className="muted" style={{ margin: 0 }}>
-            Wer diesen Link hat, kann „{page.title}“ ohne Anmeldung lesen, mit Bildern, Diagrammen und Anhängen. Es ist immer die aktuelle Fassung zu sehen.
-            Links auf andere Wiki-Seiten erscheinen dort als normaler Text.
+            {tr('Wer diesen Link hat, kann „{title}“ ohne Anmeldung lesen, mit Bildern, Diagrammen und Anhängen. Es ist immer die aktuelle Fassung zu sehen. Links auf andere Wiki-Seiten erscheinen dort als normaler Text.', { title: page.title })}
           </p>
           <CopyField value={page.shareUrl} />
           {page.sharedAt && (
             <small className="muted">
-              Erstellt am {fmtDate(page.sharedAt, false)}
-              {page.sharedBy ? ` von ${page.sharedBy}` : ''}
+              {tr('Erstellt am {sharedAt}{text}', { sharedAt: fmtDate(page.sharedAt, false), text: page.sharedBy ? ` ${tr('von {name}', { name: page.sharedBy })}` : '' })}
             </small>
           )}
           <div className="row">
-            <ConfirmButton icon={RefreshCw} question="Neuen Link erzeugen? Der bisherige Link funktioniert danach nicht mehr." onConfirm={async () => run('put', '?renew=1')}>
-              Neuer Link
+            <ConfirmButton icon={RefreshCw} question={tr('Neuen Link erzeugen? Der bisherige Link funktioniert danach nicht mehr.')} onConfirm={async () => run('put', '?renew=1')}>
+              {tr('Neuer Link')}
             </ConfirmButton>
-            <ConfirmButton question="Link sperren? Die Seite ist danach nur noch nach der Anmeldung lesbar." onConfirm={async () => run('del')}>
-              Link sperren
+            <ConfirmButton question={tr('Link sperren? Die Seite ist danach nur noch nach der Anmeldung lesbar.')} onConfirm={async () => run('del')}>
+              {tr('Link sperren')}
             </ConfirmButton>
           </div>
         </>
       ) : (
         <>
           <p className="muted" style={{ margin: 0 }}>
-            Mit einem öffentlichen Link kann jede Person diese Anleitung lesen, auch ohne Konto bei kahal.tools, etwa Gastmusiker oder neue Mitarbeitende. Bearbeiten
-            können sie nichts. Der Link enthält einen zufälligen Schlüssel, ist nicht erratbar und erscheint nicht in Suchmaschinen. Du kannst ihn jederzeit sperren.
+            {tr('Mit einem öffentlichen Link kann jede Person diese Anleitung lesen, auch ohne Konto bei kahal.tools, etwa Gastmusiker oder neue Mitarbeitende. Bearbeiten können sie nichts. Der Link enthält einen zufälligen Schlüssel, ist nicht erratbar und erscheint nicht in Suchmaschinen. Du kannst ihn jederzeit sperren.')}
           </p>
-          <Alert kind="warning">Prüfe vorher, dass auf der Seite und in ihren Bildern und Anhängen keine Passwörter oder vertraulichen Angaben stehen.</Alert>
+          <Alert kind="warning">{tr('Prüfe vorher, dass auf der Seite und in ihren Bildern und Anhängen keine Passwörter oder vertraulichen Angaben stehen.')}</Alert>
           <div>
             <Button variant="primary" icon={Globe} busy={action.busy} onClick={() => run('put')}>
-              Link erstellen
+              {tr('Link erstellen')}
             </Button>
           </div>
         </>

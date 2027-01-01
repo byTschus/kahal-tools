@@ -1,3 +1,4 @@
+import { tr } from '../lib/i18n.js';
 import { prisma } from '../db.js';
 import { decryptJson, encryptJson } from '../lib/crypto.js';
 import { HttpError } from '../lib/http.js';
@@ -27,7 +28,7 @@ export async function streamingFor(tenantId: string) {
 
 export async function requireStreaming(tenantId: string) {
   const s = await streamingFor(tenantId);
-  if (!s) throw new HttpError(400, 'Es ist keine Streaming-Plattform verbunden (Einstellungen → Livestream)', 'no-streaming');
+  if (!s) throw new HttpError(400, tr('Es ist keine Streaming-Plattform verbunden (Einstellungen → Livestream)'), 'no-streaming');
   return s;
 }
 
@@ -45,6 +46,6 @@ export async function podcastHostFor(tenantId: string) {
 
 export async function requirePodcastHost(tenantId: string) {
   const h = await podcastHostFor(tenantId);
-  if (!h) throw new HttpError(400, 'Es ist kein Podcast-Hosting eingerichtet (Einstellungen → Podcast)', 'no-host');
+  if (!h) throw new HttpError(400, tr('Es ist kein Podcast-Hosting eingerichtet (Einstellungen → Podcast)'), 'no-host');
   return h;
 }

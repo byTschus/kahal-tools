@@ -1,3 +1,4 @@
+import { locale, tr } from '../../lib/i18n';
 export type RentalStatus = 'draft' | 'offered' | 'confirmed' | 'cancelled';
 export type DocumentKind = 'offer' | 'invoice';
 
@@ -112,13 +113,13 @@ export interface RentalSettingsData {
 
 /** Stand einer Vermietung in einem Wort, inklusive Rechnung */
 export function rentalState(r: Pick<RentalSummary, 'status' | 'invoiceNumber' | 'invoiceDue' | 'paidAt'>, today: string): { label: string; color?: 'green' | 'red' | 'blue' | 'yellow' } {
-  if (r.status === 'cancelled') return { label: 'Abgesagt' };
-  if (r.paidAt) return { label: 'Bezahlt', color: 'green' };
-  if (r.invoiceNumber) return r.invoiceDue && r.invoiceDue < today ? { label: 'Überfällig', color: 'red' } : { label: 'Rechnung offen', color: 'yellow' };
-  if (r.status === 'confirmed') return { label: 'Definitiv', color: 'green' };
-  return r.status === 'offered' ? { label: 'Offerte', color: 'blue' } : { label: 'Entwurf' };
+  if (r.status === 'cancelled') return { label: tr('Abgesagt') };
+  if (r.paidAt) return { label: tr('Bezahlt'), color: 'green' };
+  if (r.invoiceNumber) return r.invoiceDue && r.invoiceDue < today ? { label: tr('Überfällig'), color: 'red' } : { label: tr('Rechnung offen'), color: 'yellow' };
+  if (r.status === 'confirmed') return { label: tr('Definitiv'), color: 'green' };
+  return r.status === 'offered' ? { label: tr('Offerte'), color: 'blue' } : { label: tr('Entwurf') };
 }
 
-export const chf = (v: number) => v.toLocaleString('de-CH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+export const chf = (v: number) => v.toLocaleString(locale(), { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const short = (d: string) => d.slice(0, 10).split('-').reverse().join('.');
 export const period = (from: string, to: string) => (from === to ? short(from) : from.slice(0, 4) === to.slice(0, 4) ? `${short(from).slice(0, 6)} – ${short(to)}` : `${short(from)} – ${short(to)}`);

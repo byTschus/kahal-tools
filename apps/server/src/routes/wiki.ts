@@ -1,3 +1,4 @@
+import { currentLanguage, msg, tr } from '../lib/i18n.js';
 import { randomBytes } from 'node:crypto';
 import express, { Router, type Request } from 'express';
 import { Prisma, type WikiPage, type WikiSpace } from '@prisma/client';
@@ -38,13 +39,13 @@ async function accessibleSpaces(req: Request) {
 
 async function findSpace(req: Request, id: string) {
   const space = await prisma.wikiSpace.findFirst({ where: { id, tenantId: tid(req) } });
-  if (!space || !canAccess(req, space)) throw notFound('Bereich');
+  if (!space || !canAccess(req, space)) throw notFound(tr('Bereich'));
   return space;
 }
 
 async function findPage(req: Request, id: string): Promise<WikiPage> {
   const page = await prisma.wikiPage.findFirst({ where: { id, tenantId: tid(req) }, include: { space: true } });
-  if (!page || !canAccess(req, page.space)) throw notFound('Seite');
+  if (!page || !canAccess(req, page.space)) throw notFound(tr('Seite'));
   const { space: _space, ...rest } = page;
   return rest;
 }
@@ -52,7 +53,7 @@ async function findPage(req: Request, id: string): Promise<WikiPage> {
 /** Übergeordnete Seite muss im selben Bereich liegen */
 async function checkParent(tenantId: string, spaceId: string, parentId: string | null | undefined) {
   if (!parentId) return null;
-  if (!(await prisma.wikiPage.count({ where: { id: parentId, tenantId, spaceId } }))) throw new HttpError(400, 'Übergeordnete Seite nicht gefunden');
+  if (!(await prisma.wikiPage.count({ where: { id: parentId, tenantId, spaceId } }))) throw new HttpError(400, tr('Übergeordnete Seite nicht gefunden'));
   return parentId;
 }
 
@@ -97,7 +98,7 @@ wikiRouter.get('/api/wiki/search', requirePerm('wiki', 'view'), async (req, res)
     const hit = searchPage({ title: p.title, content }, terms);
     return hit ? [{ ...p, ...hit }] : [];
   });
-  hits.sort((a, b) => b.score - a.score || a.title.localeCompare(b.title, 'de'));
+  hits.sort((a, b) => b.score - a.score || a.title.localeCompare(b.title, currentLanguage()));
   res.json(hits.slice(0, 50).map(({ score: _score, ...h }) => h));
 });
 
@@ -115,8 +116,8 @@ wikiRouter.get('/api/wiki/by-article/:id', requirePerm('wiki', 'view'), async (r
 
 // ----- Seiten -----
 
-const title = z.string().trim().min(1, 'Titel fehlt').max(190);
-const content = z.string().max(MAX_CONTENT, 'Die Seite ist zu lang. Bitte auf mehrere Seiten aufteilen.');
+const title = z.string().trim().min(1, msg('Titel fehlt')).max(190);
+const content = z.string().max(MAX_CONTENT, msg('Die Seite ist zu lang. Bitte auf mehrere Seiten aufteilen.'));
 
 const shareUrl = (token: string) => `${config.appUrl}/anleitung/${token}`;
 
@@ -136,7 +137,7 @@ async function presentPage(req: Request, id: string) {
   const share = canShare(req, space)
     ? { canShare: true, shareUrl: shareToken ? shareUrl(shareToken) : null }
     : { canShare: false, shareUrl: null, sharedBy: shareToken ? page.sharedBy : null };
-  return { ...page, ...share, shared: Boolean(shareToken), articles: can(req.perms!, 'material', 'view') ? articles.map((a) => a.article).sort((a, b) => a.name.localeCompare(b.name, 'de')) : [] };
+  return { ...page, ...share, shared: Boolean(shareToken), articles: can(req.perms!, 'material', 'view') ? articles.map((a) => a.article).sort((a, b) => a.name.localeCompare(b.name, currentLanguage())) : [] };
 }
 
 wikiRouter.get('/api/wiki/pages/:id', requirePerm('wiki', 'view'), async (req, res) => {
@@ -178,7 +179,7 @@ async function saveVersion(req: Request, page: WikiPage, baseVersion: number, ne
     });
     if (!count) {
       const current = await tx.wikiPage.findUnique({ where: { id: page.id }, select: { updatedBy: true } });
-      throw new HttpError(409, `${current?.updatedBy ?? 'Jemand'} hat die Seite inzwischen geändert.`, 'conflict');
+      throw new HttpError(409, tr('{updatedBy} hat die Seite inzwischen geändert.', { updatedBy: current?.updatedBy ?? tr('Jemand') }), 'conflict');
     }
     await tx.wikiRevision.create({ data: { pageId: page.id, version: baseVersion + 1, ...next, ...user } });
   });
@@ -200,7 +201,7 @@ wikiRouter.post('/api/wiki/pages/:id/move', requirePerm('wiki', 'edit'), async (
   const parentId = await checkParent(tenantId, space.id, body.parentId);
   const all = await prisma.wikiPage.findMany({ where: { tenantId, spaceId: page.spaceId }, select: { id: true, parentId: true } });
   const moved = subtreeIds(all, page.id);
-  if (parentId && moved.includes(parentId)) throw new HttpError(400, 'Eine Seite kann nicht unter sich selbst oder eine ihrer Unterseiten verschoben werden');
+  if (parentId && moved.includes(parentId)) throw new HttpError(400, tr('Eine Seite kann nicht unter sich selbst oder eine ihrer Unterseiten verschoben werden'));
   const siblings = await prisma.wikiPage.findMany({ where: { tenantId, spaceId: space.id, parentId, id: { not: page.id } }, select: { id: true }, orderBy: [{ position: 'asc' }, { title: 'asc' }] });
   const order = siblings.map((s) => s.id);
   // Ohne "nach Seite …" ganz nach oben
@@ -230,7 +231,7 @@ wikiRouter.get('/api/wiki/pages/:id/revisions', requirePerm('wiki', 'view'), asy
 async function findRevision(req: Request) {
   const page = await findPage(req, String(req.params.id));
   const revision = await prisma.wikiRevision.findFirst({ where: { pageId: page.id, version: Number(req.params.version) || 0 } });
-  if (!revision) throw notFound('Fassung');
+  if (!revision) throw notFound(tr('Fassung'));
   return { page, revision };
 }
 
@@ -251,10 +252,10 @@ wikiRouter.post('/api/wiki/pages/:id/revisions/:version/restore', requirePerm('w
 wikiRouter.put('/api/wiki/pages/:id/files', requirePerm('wiki', 'edit'), express.raw({ type: () => true, limit: '11mb' }), async (req, res) => {
   const page = await findPage(req, String(req.params.id));
   const data = req.body as Buffer;
-  if (!Buffer.isBuffer(data) || !data.length) throw new HttpError(400, 'Die Datei ist leer');
-  if (data.length > MAX_FILE) throw new HttpError(400, 'Die Datei ist grösser als 10 MB');
+  if (!Buffer.isBuffer(data) || !data.length) throw new HttpError(400, tr('Die Datei ist leer'));
+  if (data.length > MAX_FILE) throw new HttpError(400, tr('Die Datei ist grösser als 10 MB'));
   const mimeType = String(req.headers['content-type'] ?? '').split(';')[0].trim().toLowerCase().slice(0, 100) || 'application/octet-stream';
-  const fileName = String(req.query.name ?? 'Datei').replace(/[\\/\r\n"]/g, '_').slice(0, 200) || 'Datei';
+  const fileName = String(req.query.name ?? tr('Datei')).replace(/[\\/\r\n"]/g, '_').slice(0, 200) || tr('Datei');
   const file = await prisma.wikiFile.create({
     data: { tenantId: tid(req), pageId: page.id, fileName, mimeType, size: data.length, data: new Uint8Array(data), createdById: req.user!.id },
     select: { id: true, fileName: true, mimeType: true, size: true, createdAt: true },
@@ -264,7 +265,7 @@ wikiRouter.put('/api/wiki/pages/:id/files', requirePerm('wiki', 'edit'), express
 
 wikiRouter.get('/api/wiki/files/:id', requirePerm('wiki', 'view'), async (req, res) => {
   const file = await prisma.wikiFile.findFirst({ where: { id: String(req.params.id), tenantId: tid(req) }, include: { page: { select: { space: { select: { groupIds: true } } } } } });
-  if (!file || !canAccess(req, file.page.space)) throw notFound('Datei');
+  if (!file || !canAccess(req, file.page.space)) throw notFound(tr('Datei'));
   const inline = INLINE_TYPES.includes(file.mimeType) && !req.query.download;
   // Andere Typen (z.B. HTML, SVG) nie als Seite von uns ausliefern
   res.setHeader('Content-Type', INLINE_TYPES.includes(file.mimeType) ? file.mimeType : 'application/octet-stream');
@@ -277,7 +278,7 @@ wikiRouter.get('/api/wiki/files/:id', requirePerm('wiki', 'view'), async (req, r
 
 wikiRouter.delete('/api/wiki/files/:id', requirePerm('wiki', 'edit'), async (req, res) => {
   const file = await prisma.wikiFile.findFirst({ where: { id: String(req.params.id), tenantId: tid(req) }, select: { id: true, page: { select: { space: { select: { groupIds: true } } } } } });
-  if (!file || !canAccess(req, file.page.space)) throw notFound('Datei');
+  if (!file || !canAccess(req, file.page.space)) throw notFound(tr('Datei'));
   await prisma.wikiFile.delete({ where: { id: file.id } });
   res.json({ ok: true });
 });
@@ -285,7 +286,7 @@ wikiRouter.delete('/api/wiki/files/:id', requirePerm('wiki', 'edit'), async (req
 // ----- Material -----
 
 wikiRouter.put('/api/wiki/pages/:id/articles', requirePerm('wiki', 'edit'), async (req, res) => {
-  if (!can(req.perms!, 'material', 'view')) throw new HttpError(403, 'Dafür fehlt das Recht „Material ansehen“.');
+  if (!can(req.perms!, 'material', 'view')) throw new HttpError(403, tr('Dafür fehlt das Recht „Material ansehen“.'));
   const { articleIds } = z.object({ articleIds: z.array(z.string().max(40)).max(200) }).parse(req.body);
   const page = await findPage(req, String(req.params.id));
   const articles = await prisma.article.findMany({ where: { tenantId: tid(req), id: { in: articleIds } }, select: { id: true } });
@@ -298,18 +299,18 @@ wikiRouter.put('/api/wiki/pages/:id/articles', requirePerm('wiki', 'edit'), asyn
 
 // ----- Bereiche (Recht "Einstellungen") -----
 
-const spaceSchema = z.object({ name: z.string().trim().min(1, 'Name fehlt').max(100), groupIds: z.array(z.string()).max(100) });
+const spaceSchema = z.object({ name: z.string().trim().min(1, msg('Name fehlt')).max(100), groupIds: z.array(z.string()).max(100) });
 
 async function spaceData(req: Request) {
   const body = spaceSchema.parse(req.body);
   const groups = body.groupIds.length ? await prisma.group.findMany({ where: { tenantId: tid(req), id: { in: body.groupIds } }, select: { id: true } }) : [];
   // Sonst wäre ein eingeschränkter Bereich plötzlich für alle offen
-  if (body.groupIds.length && !groups.length) throw new HttpError(400, 'Die gewählten Gruppen gibt es nicht mehr');
+  if (body.groupIds.length && !groups.length) throw new HttpError(400, tr('Die gewählten Gruppen gibt es nicht mehr'));
   return { name: body.name, groupIds: groups.map((g) => g.id) };
 }
 
 const uniqueName = (err: unknown): never => {
-  if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') throw new HttpError(409, 'Einen Bereich mit diesem Namen gibt es schon');
+  if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') throw new HttpError(409, tr('Einen Bereich mit diesem Namen gibt es schon'));
   throw err;
 };
 
@@ -326,7 +327,7 @@ wikiRouter.put('/api/wiki/spaces/:id', requirePerm('wiki', 'settings'), async (r
 
 wikiRouter.delete('/api/wiki/spaces/:id', requirePerm('wiki', 'settings'), async (req, res) => {
   const space = await findSpace(req, String(req.params.id));
-  if (await prisma.wikiPage.count({ where: { spaceId: space.id } })) throw new HttpError(409, 'Der Bereich enthält noch Seiten. Bitte zuerst verschieben oder löschen.');
+  if (await prisma.wikiPage.count({ where: { spaceId: space.id } })) throw new HttpError(409, tr('Der Bereich enthält noch Seiten. Bitte zuerst verschieben oder löschen.'));
   await prisma.wikiSpace.delete({ where: { id: space.id } });
   res.json({ ok: true });
 });
@@ -336,7 +337,7 @@ wikiRouter.delete('/api/wiki/spaces/:id', requirePerm('wiki', 'settings'), async
 async function findShareablePage(req: Request) {
   const page = await findPage(req, String(req.params.id));
   const space = await prisma.wikiSpace.findUniqueOrThrow({ where: { id: page.spaceId } });
-  if (!canShare(req, space)) throw new HttpError(403, groupIdsOf(space).length ? 'Seiten aus Bereichen für bestimmte Gruppen darf nur teilen, wer das Recht „Wiki → Einstellungen“ hat.' : 'Keine Berechtigung für diese Aktion');
+  if (!canShare(req, space)) throw new HttpError(403, groupIdsOf(space).length ? tr('Seiten aus Bereichen für bestimmte Gruppen darf nur teilen, wer das Recht „Wiki → Einstellungen“ hat.') : tr('Keine Berechtigung für diese Aktion'));
   return page;
 }
 

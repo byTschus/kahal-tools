@@ -7,6 +7,8 @@
  *   {{items.Predigt.description | strip_html | truncate:200}}
  */
 
+import { contentLanguage, tr } from './i18n.js';
+
 export type Vars = Record<string, unknown>;
 
 export interface RenderOptions {
@@ -33,7 +35,7 @@ function evaluate(expr: string, vars: Vars, opts: RenderOptions): unknown {
   for (const raw of parts.slice(1)) {
     const { name, args } = parseFilter(raw.trim());
     const fn = filters[name];
-    if (!fn) throw new Error(`Unbekannter Filter: ${name}`);
+    if (!fn) throw new Error(tr('Unbekannter Filter: {name}', { name }));
     value = fn(value, args, opts);
   }
   return value;
@@ -178,6 +180,9 @@ function toDate(v: unknown): Date | null {
 const WEEKDAYS = ['Sonntag', 'Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag'];
 const MONTHS = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
 
+const WEEKDAYS_EN = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const MONTHS_EN = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+
 /** Zerlegt ein Datum in die Bestandteile in der gewünschten Zeitzone. */
 export function dateParts(date: Date, timeZone = 'Europe/Zurich') {
   const fmt = new Intl.DateTimeFormat('en-US', {
@@ -206,20 +211,22 @@ export function dateParts(date: Date, timeZone = 'Europe/Zurich') {
 }
 
 /** Datumsformat ähnlich Unicode/date-fns: yyyy yy MMMM MMM MM M dd d EEEE EEE HH H mm ss 'Text' */
-export function formatDate(date: Date, pattern: string, timeZone?: string): string {
+export function formatDate(date: Date, pattern: string, timeZone?: string, language = contentLanguage()): string {
+  const weekdays = language === 'en' ? WEEKDAYS_EN : WEEKDAYS;
+  const months = language === 'en' ? MONTHS_EN : MONTHS;
   const p = dateParts(date, timeZone);
   const pad = (n: number) => String(n).padStart(2, '0');
   const tokens: Record<string, () => string> = {
     yyyy: () => String(p.year),
     yy: () => String(p.year).slice(-2),
-    MMMM: () => MONTHS[p.month - 1],
-    MMM: () => MONTHS[p.month - 1].slice(0, 3),
+    MMMM: () => months[p.month - 1],
+    MMM: () => months[p.month - 1].slice(0, 3),
     MM: () => pad(p.month),
     M: () => String(p.month),
     dd: () => pad(p.day),
     d: () => String(p.day),
-    EEEE: () => WEEKDAYS[p.weekday],
-    EEE: () => WEEKDAYS[p.weekday].slice(0, 2),
+    EEEE: () => weekdays[p.weekday],
+    EEE: () => weekdays[p.weekday].slice(0, language === 'en' ? 3 : 2),
     HH: () => pad(p.hour),
     H: () => String(p.hour),
     mm: () => pad(p.minute),

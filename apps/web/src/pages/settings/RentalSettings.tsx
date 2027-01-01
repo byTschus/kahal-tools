@@ -1,3 +1,4 @@
+import { rich, tr } from '../../lib/i18n';
 import { Download, Image as ImageIcon, Trash2, Upload } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -50,13 +51,13 @@ export function RentalSettings() {
       // Was das Planungstool nicht kennt, bleibt stehen
       const known = Object.entries(limits).flatMap(([k, max]) => (c[k as keyof typeof limits] ? [[k, c[k as keyof typeof limits]!.slice(0, max)]] : []));
       setSender(Object.fromEntries(known));
-      setFound(c.address ? 'Übernommen. Bitte prüfen und speichern.' : 'Name übernommen. Eine Adresse liefert das Planungstool nicht; bitte von Hand ergänzen und speichern.');
+      setFound(c.address ? tr('Übernommen. Bitte prüfen und speichern.') : tr('Name übernommen. Eine Adresse liefert das Planungstool nicht; bitte von Hand ergänzen und speichern.'));
     });
 
   const saveRow = (
     <div className="row">
       <Button variant="primary" busy={s.busy} onClick={s.save}>
-        Speichern
+        {tr('Speichern')}
       </Button>
       <Saved show={s.saved} />
     </div>
@@ -66,54 +67,54 @@ export function RentalSettings() {
     <div className="split halves">
       <div className="split-col">
         <Card
-          title="Absender"
+          title={tr('Absender')}
           actions={
             <Button size="small" icon={Download} busy={planning.busy} onClick={fromPlanning}>
-              Aus Planungstool
+              {tr('Aus Planungstool')}
             </Button>
           }
         >
           <div className="stack">
-            <p className="muted">Steht auf jeder Offerte und Rechnung. Name und Adresse müssen zum Konto passen, auf das einbezahlt wird.</p>
+            <p className="muted">{tr('Steht auf jeder Offerte und Rechnung. Name und Adresse müssen zum Konto passen, auf das einbezahlt wird.')}</p>
             <Alert kind="warning">{planning.error}</Alert>
             <Alert kind="info">{found}</Alert>
             <LogoField />
-            {sender('name', 'Name', 70)}
-            {sender('address', 'Strasse und Nummer', 70)}
+            {sender('name', tr('Name'), 70)}
+            {sender('address', tr('Strasse und Nummer'), 70)}
             <div className="customer-place">
               {sender('zip', 'PLZ', 16)}
-              {sender('city', 'Ort', 35)}
-              {sender('country', 'Land', 2)}
+              {sender('city', tr('Ortschaft'), 35)}
+              {sender('country', tr('Land'), 2)}
             </div>
             <div className="grid grid-2">
               {sender('email', 'E-Mail')}
-              {sender('phone', 'Telefon', 60)}
+              {sender('phone', tr('Telefon'), 60)}
             </div>
-            {sender('website', 'Website')}
+            {sender('website', tr('Website'))}
             <Alert>{s.error}</Alert>
             {saveRow}
           </div>
         </Card>
-        <Card title="Wer wird benachrichtigt?">
+        <Card title={tr('Wer wird benachrichtigt?')}>
           {!recipients ? (
             <Spinner />
           ) : (
             <div className="stack">
               <p className="muted">
-                Sobald eine Vermietung definitiv ist, geht eine E-Mail mit Zeitraum und Material an alle Personen mit dem Recht <b>Vermietung → Meldungen erhalten</b>. Ebenso, wenn sich bei einer definitiven Vermietung Zeitraum oder Material ändern und wenn sie abgesagt wird.
+                {rich('Sobald eine Vermietung definitiv ist, geht eine E-Mail mit Zeitraum und Material an alle Personen mit dem Recht {b}. Ebenso, wenn sich bei einer definitiven Vermietung Zeitraum oder Material ändern und wenn sie abgesagt wird.', { b: <b>{tr('Vermietung → Meldungen erhalten')}</b> })}
               </p>
-              {!recipients.mailEnabled && <Alert kind="warning">Der Mailversand ist auf diesem Server nicht eingerichtet. Zurzeit wird niemand benachrichtigt.</Alert>}
-              {recipients.fallbackToAdmins && <Alert kind="warning">Noch niemand hat das Recht „Meldungen erhalten“. Zurzeit werden die Administratoren benachrichtigt.</Alert>}
+              {!recipients.mailEnabled && <Alert kind="warning">{tr('Der Mailversand ist auf diesem Server nicht eingerichtet. Zurzeit wird niemand benachrichtigt.')}</Alert>}
+              {recipients.fallbackToAdmins && <Alert kind="warning">{tr('Noch niemand hat das Recht „Meldungen erhalten“. Zurzeit werden die Administratoren benachrichtigt.')}</Alert>}
               <ul style={{ margin: 0, paddingLeft: 20 }}>
                 {recipients.users.map((u) => (
                   <li key={u.id}>
-                    {u.name} {u.email ? <span className="muted">({u.email})</span> : <span className="danger-text">– keine E-Mail-Adresse</span>}
+                    {u.name} {u.email ? <span className="muted">({u.email})</span> : <span className="danger-text">{tr('– keine E-Mail-Adresse')}</span>}
                   </li>
                 ))}
               </ul>
               {me.user.isAdmin && (
                 <div>
-                  Rechte vergeben unter <Link to="/settings/users">Benutzer</Link> oder <Link to="/settings/groups">Gruppen</Link>.
+                  {rich('Rechte vergeben unter {link} oder {link2}.', { link: <Link to="/settings/users">{tr('Benutzer')}</Link>, link2: <Link to="/settings/groups">{tr('Gruppen')}</Link> })}
                 </div>
               )}
             </div>
@@ -121,22 +122,22 @@ export function RentalSettings() {
         </Card>
       </div>
       <div className="split-col">
-        <Card title="Preise">
+        <Card title={tr('Preise')}>
           <div className="stack">
             <div className="grid grid-2">
-              {number('percent', 'Mietpreis in % des Neupreises', 'Gilt für alles Material. Als Neupreis zählt der Stückpreis des neusten Kaufs in CHF.', '0.1')}
-              <Field label="Preise gelten" hint="Lässt sich in jeder Vermietung pro Position ändern.">
+              {number('percent', tr('Mietpreis in % des Neupreises'), tr('Gilt für alles Material. Als Neupreis zählt der Stückpreis des neusten Kaufs in CHF.'), '0.1')}
+              <Field label={tr('Preise gelten')} hint={tr('Lässt sich in jeder Vermietung pro Position ändern.')}>
                 <select value={form.priceMode} onChange={(e) => s.set('priceMode', e.target.value as RentalSettingsData['priceMode'])}>
-                  <option value="day">pro Tag</option>
-                  <option value="rental">einmal pro Vermietung</option>
+                  <option value="day">{tr('pro Tag')}</option>
+                  <option value="rental">{tr('einmal pro Vermietung')}</option>
                 </select>
               </Field>
             </div>
             <p className="muted">
-              Einen eigenen Mietpreis setzt du direkt beim Artikel. Er geht dem Prozentsatz vor. Beispiel: Ein Gerät für CHF 1’000 kostet so {((1000 * (Number(form.percent) || 0)) / 100).toFixed(2)} {form.priceMode === 'day' ? 'pro Tag' : 'pro Vermietung'}.
+              {tr('Einen eigenen Mietpreis setzt du direkt beim Artikel. Er geht dem Prozentsatz vor. Beispiel: Ein Gerät für CHF 1’000 kostet so {value} {text}.', { value: ((1000 * (Number(form.percent) || 0)) / 100).toFixed(2), text: form.priceMode === 'day' ? tr('pro Tag') : tr('pro Vermietung') })}
             </p>
             <div className="grid grid-2">
-              {number('vatRate', 'MWST in %', '0, wenn die Gemeinde nicht mehrwertsteuerpflichtig ist', '0.1')}
+              {number('vatRate', tr('MWST in %'), tr('0, wenn die Gemeinde nicht mehrwertsteuerpflichtig ist'), '0.1')}
               <Field label="MWST-Nummer">
                 <input type="text" value={form.vatNumber} maxLength={40} placeholder="CHE-123.456.789 MWST" onChange={(e) => s.set('vatNumber', e.target.value)} />
               </Field>
@@ -144,30 +145,30 @@ export function RentalSettings() {
             {saveRow}
           </div>
         </Card>
-        <Card title="Rechnung">
+        <Card title={tr('Rechnung')}>
           <div className="stack">
-            <Field label="IBAN" hint="Schweizer oder Liechtensteiner Konto für den QR-Zahlteil">
+            <Field label="IBAN" hint={tr('Schweizer oder Liechtensteiner Konto für den QR-Zahlteil')}>
               <input type="text" value={form.iban} placeholder="CH00 0000 0000 0000 0000 0" onChange={(e) => s.set('iban', e.target.value)} />
             </Field>
             {isQrIban(form.iban) && (
-              <Field label="Anfang der Referenznummer" hint="Nur ausfüllen, wenn die Bank eine Kunden- bzw. Teilnehmernummer vorgibt">
+              <Field label={tr('Anfang der Referenznummer')} hint={tr('Nur ausfüllen, wenn die Bank eine Kunden- bzw. Teilnehmernummer vorgibt')}>
                 <input type="text" inputMode="numeric" value={form.referencePrefix} maxLength={12} onChange={(e) => s.set('referencePrefix', e.target.value)} />
               </Field>
             )}
             <div className="grid grid-2">
-              {number('offerValidDays', 'Offerte gültig (Tage)')}
-              {number('paymentDays', 'Zahlungsfrist (Tage)')}
+              {number('offerValidDays', tr('Offerte gültig (Tage)'))}
+              {number('paymentDays', tr('Zahlungsfrist (Tage)'))}
             </div>
             {saveRow}
           </div>
         </Card>
-        <Card title="Texte">
+        <Card title={tr('Texte')}>
           <div className="stack">
-            <p className="muted">Vorlagen für alle Vermietungen; beim Erstellen lassen sie sich anpassen. Platzhalter: {PLACEHOLDERS.map((p) => `{{${p}}}`).join(', ')}.</p>
-            {text('offerIntro', 'Offerte: Einleitung', 4)}
-            {text('offerTerms', 'Offerte: Bedingungen und Schluss', 8)}
-            {text('invoiceIntro', 'Rechnung: Einleitung', 4)}
-            {text('invoiceTerms', 'Rechnung: Zahlungsbedingungen und Schluss', 5)}
+            <p className="muted">{tr('Vorlagen für alle Vermietungen; beim Erstellen lassen sie sich anpassen. Platzhalter: {value}.', { value: PLACEHOLDERS.map((p) => `{{${p}}}`).join(', ') })}</p>
+            {text('offerIntro', tr('Offerte: Einleitung'), 4)}
+            {text('offerTerms', tr('Offerte: Bedingungen und Schluss'), 8)}
+            {text('invoiceIntro', tr('Rechnung: Einleitung'), 4)}
+            {text('invoiceTerms', tr('Rechnung: Zahlungsbedingungen und Schluss'), 5)}
             {saveRow}
           </div>
         </Card>
@@ -190,9 +191,9 @@ function LogoField() {
     });
   return (
     <div className="stack" style={{ gap: 8 }}>
-      <span className="label">Logo</span>
+      <span className="label">{tr('Logo')}</span>
       <div className="row">
-        {exists ? <img className="rental-logo" src={`/api/rental/logo?v=${version}`} alt="Logo" onError={() => setExists(false)} /> : <span className="rental-logo empty"><ImageIcon size={20} /></span>}
+        {exists ? <img className="rental-logo" src={`/api/rental/logo?v=${version}`} alt={tr('Logo')} onError={() => setExists(false)} /> : <span className="rental-logo empty"><ImageIcon size={20} /></span>}
         <input
           ref={file}
           type="file"
@@ -205,12 +206,12 @@ function LogoField() {
           }}
         />
         <Button size="small" icon={Upload} busy={action.busy} onClick={() => file.current?.click()}>
-          Hochladen
+          {tr('Hochladen')}
         </Button>
         <Button size="small" icon={Download} disabled={action.busy} onClick={() => change(() => api.post('/api/rental/logo/from-planning'))}>
-          Aus Planungstool
+          {tr('Aus Planungstool')}
         </Button>
-        {exists && <ConfirmButton icon={Trash2} question="Logo entfernen?" aria-label="Logo entfernen" onConfirm={async () => (await change(() => api.del('/api/rental/logo')), setExists(false))}>Entfernen</ConfirmButton>}
+        {exists && <ConfirmButton icon={Trash2} question={tr('Logo entfernen?')} aria-label={tr('Logo entfernen')} onConfirm={async () => (await change(() => api.del('/api/rental/logo')), setExists(false))}>{tr('Entfernen')}</ConfirmButton>}
       </div>
       <Alert>{action.error}</Alert>
     </div>
