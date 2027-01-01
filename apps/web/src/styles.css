@@ -110,6 +110,7 @@ svg.lucide { flex-shrink: 0; }
 .nav-section { font-size: 0.72rem; font-weight: 600; color: var(--muted); padding: 14px 10px 6px; letter-spacing: 0.02em; }
 .nav-link { display: flex; align-items: center; gap: 10px; height: 36px; padding: 0 10px; border-radius: var(--radius-sm); color: var(--text-2); font-weight: 520; }
 .nav-link svg { color: var(--muted); }
+.nav-external { flex-shrink: 0; margin-left: auto; }
 .nav-link:hover { background: var(--surface-2); color: var(--text); text-decoration: none; }
 .nav-link.active { background: var(--surface); color: var(--text); box-shadow: var(--shadow-sm); border: 1px solid var(--border); padding: 0 9px; }
 .nav-link.active svg { color: var(--accent); }

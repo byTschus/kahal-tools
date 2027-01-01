@@ -1,5 +1,5 @@
 import { tr } from '../lib/i18n';
-import { BookOpen, HandCoins, KeyRound, LayoutGrid, LogOut, Menu, Mic, Package, PanelLeftClose, PanelLeftOpen, Radio, Settings, Users, X, type LucideIcon } from 'lucide-react';
+import { BookOpen, ExternalLink, HandCoins, KeyRound, LayoutGrid, LogOut, Menu, Mic, Music, Package, PanelLeftClose, PanelLeftOpen, Radio, Settings, Users, X, type LucideIcon } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
 import { logoutFrom, useMe } from '../lib/auth';
@@ -19,6 +19,11 @@ export const TOOL_META: Record<ToolKey, { icon: LucideIcon; path: string; descri
   wiki: { icon: BookOpen, path: '/wiki', description: tr('Anleitungen schreiben und nachschlagen') },
   passwords: { icon: KeyRound, path: '/passwords', description: tr('Zugangsdaten sicher ablegen und teilen') },
 };
+
+/** Eigenständige Tools anderer Anbieter: nur ein Link, mit eigenem Login und ohne Rechte in kahal.tools */
+const EXTERNAL_TOOLS: { name: string; url: string; icon: LucideIcon; description: string }[] = [
+  { name: 'ProSong', url: 'https://prosong.ch/', icon: Music, description: tr('ProSong: Song-Verwaltung für Kirchen (öffnet in neuem Tab)') },
+];
 
 export function NavItem({ to, icon: Icon, children, end, active }: { to: string; icon: LucideIcon; children: ReactNode; end?: boolean; active?: boolean }) {
   return (
@@ -54,11 +59,18 @@ export function Layout({ children }: { children: ReactNode }) {
         <NavItem to="/" end icon={LayoutGrid}>
           {tr('Übersicht')}
         </NavItem>
-        {visibleTools.length > 0 && <div className="nav-section">{tr('Tools')}</div>}
+        <div className="nav-section">{tr('Tools')}</div>
         {visibleTools.map((t) => (
           <NavItem key={t.key} to={TOOL_META[t.key].path} icon={TOOL_META[t.key].icon}>
             {t.label}
           </NavItem>
+        ))}
+        {EXTERNAL_TOOLS.map(({ name, url, icon: Icon, description }) => (
+          <a key={url} className="nav-link" href={url} target="_blank" rel="noopener noreferrer" title={description}>
+            <Icon size={18} strokeWidth={1.8} />
+            <span className="nav-text">{name}</span>
+            <ExternalLink className="nav-text nav-external" size={14} strokeWidth={1.8} aria-hidden="true" />
+          </a>
         ))}
         {canSettings && (
           <>

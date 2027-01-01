@@ -156,6 +156,7 @@ Deutsch und Englisch. Im Code steht der deutsche Text, er ist zugleich der Schl�
 | Neue **Streaming-Plattform** (z.B. Vimeo) | `apps/server/src/providers/streaming/` – `StreamingProvider` implementieren und registrieren. |
 | Neues **Podcast-Hosting** (z.B. Podigee, S3) | Server: `apps/server/src/providers/podcastHost/` (Formularfelder werden automatisch im UI angezeigt). Worker: Upload-Funktion in `apps/worker/src/hosts.ts`. |
 | Neues **Tool** | `TOOLS` in `permissions.ts`, Einstellungs-Schema in `settings.ts`, Route in `src/routes/`, Seite in `apps/web/src/pages/` + Eintrag in `TOOL_META` (`Layout.tsx`). |
+| Link auf ein **externes Tool** (z.B. ProSong) | `EXTERNAL_TOOLS` in `apps/web/src/components/Layout.tsx`. Nur ein Link im Menü, für alle Angemeldeten sichtbar. |
 | Neue **Job-Art** | `registerJobHandler()` im Server, Verarbeitung im Worker (`handle()`). |
 
 ## Template-Variablen

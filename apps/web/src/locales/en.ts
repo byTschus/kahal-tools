@@ -76,6 +76,7 @@ export const en: Record<string, string> = {
   'Sprache': 'Language',
   'Automatisch': 'Automatic',
   // components/Layout.tsx
+  'ProSong: Song-Verwaltung für Kirchen (öffnet in neuem Tab)': 'ProSong: song management for churches (opens in a new tab)',
   'Streams aus dem Plan anlegen und verwalten': 'Create and manage streams from your plans',
   'Predigten aus Streams schneiden und veröffentlichen': 'Cut sermons from streams and publish them',
   'Besucher erfassen und auswerten': 'Record and analyse attendance',
