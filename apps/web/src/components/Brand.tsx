@@ -27,3 +27,14 @@ export function Brand({ subtitle, href = '/' }: { subtitle?: string; href?: stri
     </a>
   );
 }
+
+/** Kreisbögen in der Ecke der grünen Flächen (Anmeldung und Startseite) */
+export function Arcs() {
+  return (
+    <svg className="arcs" viewBox="0 0 200 200" fill="none" stroke="#8fd3bd" strokeWidth="1.2" aria-hidden="true">
+      {Array.from({ length: 9 }, (_, i) => (
+        <circle key={i} cx="200" cy="200" r={30 + i * 20} />
+      ))}
+    </svg>
+  );
+}

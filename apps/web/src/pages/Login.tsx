@@ -2,7 +2,7 @@ import { getLanguage, rich, tr } from '../lib/i18n';
 import { ArrowLeft, ArrowRight, Gift, QrCode, Server } from 'lucide-react';
 import { type FormEvent, type ReactNode, useEffect, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
-import { Brand } from '../components/Brand';
+import { Arcs, Brand } from '../components/Brand';
 import { LanguageSwitch } from '../components/LanguageSwitch';
 import { CopyField } from '../components/CopyField';
 import { Alert, Avatar, Button, Field, Spinner } from '../components/ui';
@@ -52,11 +52,7 @@ function AuthShell({ children, wide }: { children: ReactNode; wide?: boolean }) 
           </Link>
         </div>
         <small style={{ color: 'rgba(232,239,233,0.5)' }}>{tr('Verbunden mit Planning Center und ChurchTools')}</small>
-        <svg className="lines" viewBox="0 0 200 200" fill="none" stroke="#8fd3bd" strokeWidth="1.2" aria-hidden="true">
-          {Array.from({ length: 9 }, (_, i) => (
-            <circle key={i} cx="200" cy="200" r={30 + i * 20} />
-          ))}
-        </svg>
+        <Arcs />
       </aside>
       <main className="auth-main">
         <div className={`auth-card ${wide ? 'wide' : ''}`}>

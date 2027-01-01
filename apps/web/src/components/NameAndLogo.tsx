@@ -1,5 +1,5 @@
 import { rich, tr } from '../lib/i18n';
-import { BrandMark } from './Brand';
+import { Arcs, BrandMark } from './Brand';
 
 /** Ein Teil des Logos allein (gleiche Masse wie BrandMark) */
 function LogoPart({ part }: { part: 'tool' | 'people' }) {
@@ -27,37 +27,44 @@ function LogoPart({ part }: { part: 'tool' | 'people' }) {
 export function NameAndLogo() {
   return (
     <>
-      <section id="name" className="about-word">
-        <h2>{tr('Was bedeutet „Kahal“?')}</h2>
-        <p className="about-hebrew" lang="he" dir="rtl">
-          קָהָל
-        </p>
-        <p>
-          <b>Kahal</b>{' '}{rich('(hebräisch {em}, gesprochen «ka-hal») bedeutet {b} oder {b2}. Im Alten Testament steht das Wort für das Volk Gottes, das zusammenkommt, etwa am Sinai, als Gott zu den Versammelten spricht. Die griechische Übersetzung des Alten Testaments gibt es oft mit {em2} wieder, dem Wort, das im Neuen Testament für die Gemeinde steht.', { em: <i>qahal</i>, b: <b>{tr('Versammlung')}</b>, b2: <b>{tr('versammelte Gemeinde')}</b>, em2: <i>ekklesia</i> })}
-        </p>
-        <p>
-          {tr('Gemeint ist also kein Gebäude, sondern die Menschen, die sich versammeln. Genau ihnen dient die Technik: Sie hilft, dass alle den Gottesdienst gut hören und sehen, im Saal und zu Hause am Livestream.')}
-        </p>
+      <section id="name" className="landing-split">
+        <div className="landing-pane landing-pane-green landing-pane-center">
+          <p className="landing-hebrew" lang="he" dir="rtl">
+            קָהָל
+          </p>
+          <Arcs />
+        </div>
+        <div className="landing-pane">
+          <h2>{tr('Was bedeutet „Kahal“?')}</h2>
+          <p>
+            <b>Kahal</b>{' '}{rich('(hebräisch {em}, gesprochen «ka-hal») bedeutet {b} oder {b2}. Im Alten Testament steht das Wort für das Volk Gottes, das zusammenkommt, etwa am Sinai, als Gott zu den Versammelten spricht. Die griechische Übersetzung des Alten Testaments gibt es oft mit {em2} wieder, dem Wort, das im Neuen Testament für die Gemeinde steht.', { em: <i>qahal</i>, b: <b>{tr('Versammlung')}</b>, b2: <b>{tr('versammelte Gemeinde')}</b>, em2: <i>ekklesia</i> })}
+          </p>
+          <p>
+            {tr('Gemeint ist also kein Gebäude, sondern die Menschen, die sich versammeln. Genau ihnen dient die Technik: Sie hilft, dass alle den Gottesdienst gut hören und sehen, im Saal und zu Hause am Livestream.')}
+          </p>
+        </div>
       </section>
 
-      <section className="about-logo">
-        <div className="about-equation" aria-label={tr('Werkzeug und Menschen ergeben das Logo')}>
-          <figure>
-            <LogoPart part="tool" />
-            <figcaption>{tr('Werkzeug')}</figcaption>
-          </figure>
-          <span aria-hidden="true">+</span>
-          <figure>
-            <LogoPart part="people" />
-            <figcaption>{tr('Menschen')}</figcaption>
-          </figure>
-          <span aria-hidden="true">=</span>
-          <figure>
-            <BrandMark size={96} />
-            <figcaption>kahal.tools</figcaption>
-          </figure>
+      <section className="landing-split landing-split-swap">
+        <div className="landing-pane landing-pane-soft landing-pane-center">
+          <div className="landing-equation" role="img" aria-label={tr('Werkzeug und Menschen ergeben das Logo')}>
+            <figure>
+              <LogoPart part="tool" />
+              <figcaption>{tr('Werkzeug')}</figcaption>
+            </figure>
+            <span aria-hidden="true">+</span>
+            <figure>
+              <LogoPart part="people" />
+              <figcaption>{tr('Menschen')}</figcaption>
+            </figure>
+            <span aria-hidden="true">=</span>
+            <figure>
+              <BrandMark size={96} />
+              <figcaption>kahal.tools</figcaption>
+            </figure>
+          </div>
         </div>
-        <div>
+        <div className="landing-pane">
           <h2>{tr('Das Logo')}</h2>
           <p>{tr('Das Logo ist ein K für kahal.tools und verbindet beide Teile des Namens:')}</p>
           <ul>
