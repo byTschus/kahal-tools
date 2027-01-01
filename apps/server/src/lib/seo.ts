@@ -7,7 +7,7 @@ import { LANGUAGES, msg, tr, type Language } from './i18n.js';
 
 const SITE = 'kahal.tools';
 const DEFAULT_DESCRIPTION = msg(
-  'kahal.tools bündelt die Technik rund um den Gottesdienst: Livestreams aus dem Plan erstellen, Predigten als Podcast veröffentlichen, Besucher zählen, Material verwalten, Anleitungen im Wiki und Passwörter teilen. Verbunden mit Planning Center und ChurchTools.',
+  'kahal.tools erstellt YouTube-Livestreams aus dem Gottesdienstplan und macht aus der Predigt automatisch einen Podcast. Verbunden mit Planning Center und ChurchTools. Gratis für Kirchgemeinden, Server in der Schweiz, kein Tracking.',
 );
 
 interface PageMeta {
@@ -17,7 +17,7 @@ interface PageMeta {
 
 /** Öffentliche Seiten der Web-App; alle anderen Pfade sind nur nach der Anmeldung sinnvoll */
 const PUBLIC_PAGES: Record<string, PageMeta> = {
-  '/': { title: msg('kahal.tools – Technik-Werkzeuge für Kirchgemeinden'), description: DEFAULT_DESCRIPTION },
+  '/': { title: msg('kahal.tools – Livestream und Podcast aus dem Gottesdienstplan'), description: DEFAULT_DESCRIPTION },
   '/login': { title: msg('Anmelden – kahal.tools'), description: DEFAULT_DESCRIPTION },
   '/ueber': {
     title: msg('Über kahal.tools – Werkzeuge für die Gemeinde'),
@@ -62,11 +62,16 @@ export function withPageMeta(html: string, path: string, appUrl: string, languag
       ]
     : // Seiten hinter der Anmeldung und Login-Links einzelner Gemeinden nicht aufnehmen
       ['<meta name="robots" content="noindex, nofollow" />'];
+  // Lesbar auch ohne JavaScript, z.B. für die Prüfung der Startseite durch Google (App beschrieben, Datenschutz verlinkt)
+  const noscript = meta
+    ? `<noscript><h1>${escape(meta.title)}</h1><p>${escape(meta.description)}</p><p><a href="/datenschutz">${tr('Datenschutz', undefined, language)}</a> <a href="/impressum">${tr('Impressum', undefined, language)}</a></p></noscript>`
+    : '';
   return html
     // data-language: Die App muss die Sprache nicht erst erfragen
     .replace(/<html lang="\w+">/, `<html lang="${language}" data-language="${language}">`)
     .replace(/<title>[^<]*<\/title>/, `<title>${escape(meta?.title ?? SITE)}</title>`)
-    .replace('</head>', `    ${tags.join('\n    ')}\n  </head>`);
+    .replace('</head>', `    ${tags.join('\n    ')}\n  </head>`)
+    .replace('</body>', `${noscript}</body>`);
 }
 
 export function robotsTxt(appUrl: string) {
@@ -75,6 +80,9 @@ export function robotsTxt(appUrl: string) {
     'Allow: /$',
     'Allow: /?lang=',
     'Allow: /ueber',
+    // Ohne Skripte und Stile sieht eine Suchmaschine nur eine leere Seite
+    'Allow: /assets/',
+    'Allow: /api/me$',
     'Allow: /login$',
     'Allow: /login?lang=',
     'Allow: /datenschutz',

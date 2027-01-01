@@ -1,4 +1,5 @@
 import { rich, tr } from '../../lib/i18n';
+import { Fragment } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { SamplePlanSelect, TemplateField, useSamplePlan } from '../../components/TemplateField';
 import { Alert, Avatar, Button, Card, Checkbox, ConfirmButton, Field, Spinner , Saved } from '../../components/ui';
@@ -143,9 +144,12 @@ export function LivestreamSettings() {
                 <p className="muted">{tr('Verbinde den YouTube-Kanal der Gemeinde. Du wirst zu Google weitergeleitet und musst den Zugriff erlauben.')}</p>
                 {integrations.available.streaming.map((p) =>
                   p.globalApp ? (
-                    <a key={p.key} className="btn primary" href={`/api/integrations/streaming/${p.key}/connect`} style={{ alignSelf: 'flex-start' }}>
-                      {tr('Mit {label} verbinden', { label: p.label })}
-                    </a>
+                    <Fragment key={p.key}>
+                      {!p.verified && <Alert kind="info">{tr('Google hat kahal.tools noch nicht geprüft und zeigt deshalb vor der Freigabe eine Warnung. Zum Verbinden dort auf „Erweitert“ und dann auf den Link zu kahal.tools klicken.')}</Alert>}
+                      <a className="btn primary" href={`/api/integrations/streaming/${p.key}/connect`} style={{ alignSelf: 'flex-start' }}>
+                        {tr('Mit {label} verbinden', { label: p.label })}
+                      </a>
+                    </Fragment>
                   ) : (
                     <Alert key={p.key} kind="warning">
                       {rich('Für {label} sind auf dem Server noch keine API-Zugangsdaten hinterlegt ({code} / {code2} in der .env). Bitte den Betreiber von kahal.tools kontaktieren.', { label: p.label, code: <code>GOOGLE_CLIENT_ID</code>, code2: <code>GOOGLE_CLIENT_SECRET</code> })}

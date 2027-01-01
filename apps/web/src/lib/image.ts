@@ -7,7 +7,8 @@ const WIDTH = 1280;
 const HEIGHT = 720;
 const MAX_BYTES = 2 * 1024 * 1024;
 
-export const proxiedImageUrl = (url: string) => `/api/livestreams/image?url=${encodeURIComponent(url)}`;
+/** Bilder von hier (z.B. in der Demo) braucht der Server nicht zu holen */
+export const proxiedImageUrl = (url: string) => url.startsWith(`${window.location.origin}/`) ? url : `/api/livestreams/image?url=${encodeURIComponent(url)}`;
 
 function loadImage(src: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {

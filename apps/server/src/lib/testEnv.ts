@@ -8,8 +8,11 @@ import { fileURLToPath } from 'node:url';
  * Läuft immer in einer eigenen Datenbank (Name endet auf _test), nie in der Entwicklungs-Datenbank: Die Tests löschen
  * Gemeinden mit verschobener Uhrzeit. Standard ist der Datenbank-Container aus docker-compose.yml.
  */
-const url = process.env.TEST_DATABASE_URL ?? 'mysql://kahal:kahal@localhost:3306/kahal_test';
-const { hostname, port, pathname } = new URL(url);
+const target = new URL(process.env.TEST_DATABASE_URL ?? 'mysql://kahal:kahal@localhost:3306/kahal_test');
+// Testdateien laufen gleichzeitig: Wer die ganze Datenbank prüft oder leert, braucht eine eigene (z.B. kahal_demo_test)
+if (process.env.TEST_DB_PART) target.pathname = target.pathname.replace(/_test$/, `_${process.env.TEST_DB_PART}_test`);
+const url = target.href;
+const { hostname, port, pathname } = target;
 if (!pathname.endsWith('_test')) throw new Error('TEST_DATABASE_URL: Der Name der Datenbank muss auf _test enden');
 
 Object.assign(process.env, {

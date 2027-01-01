@@ -5,7 +5,7 @@ import { streamingFor } from './integrations.js';
 import { recoverStaleJobs } from './jobs.js';
 import { dueLibraryCheck } from './libraries.js';
 import { processLifecycle } from './tenantLifecycle.js';
-import { LIVE_TENANT } from './tenantState.js';
+import { AUTOMATED_TENANT } from './tenantState.js';
 import { manageWorkerServer } from './workerServer.js';
 
 /**
@@ -45,7 +45,7 @@ export async function pollLivestreams() {
   const now = Date.now();
   const streams = await prisma.livestream.findMany({
     where: {
-      tenant: LIVE_TENANT,
+      tenant: AUTOMATED_TENANT,
       scheduledStart: { gte: new Date(now - 8 * 3600_000), lte: new Date(now + 30 * 60_000) },
       OR: [{ status: null }, { status: { not: 'completed' } }],
     },

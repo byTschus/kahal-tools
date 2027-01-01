@@ -4,6 +4,8 @@ import { requireAdmin, tid } from '../auth/middleware.js';
 import { config } from '../config.js';
 import { prisma } from '../db.js';
 import { currentLanguage, isLanguage, LANGUAGES, type Language } from '../lib/i18n.js';
+import { enterDemo } from '../services/demo.js';
+import { isDemo } from '../services/tenantState.js';
 import { chosenLanguage, detectedTenantLanguage, detectGuestLanguage, LANGUAGE_COOKIE, tenantLanguage } from '../services/language.js';
 
 /** Sprache der Oberfläche: auch ohne Anmeldung (Anmeldeseite, Betreiber) */
@@ -23,14 +25,20 @@ languageRouter.get('/api/language', (req, res) => {
   res.json({
     language: currentLanguage(),
     /** Ausdrücklich gewählt, null = automatisch */
-    choice: user ? (isLanguage(user.language) ? user.language : null) : chosenLanguage(req),
-    automatic: user ? tenantLanguage(user.tenant) : detectGuestLanguage(req.ip, req.headers['accept-language']),
+    choice: user && !isDemo(user.tenant) ? (isLanguage(user.language) ? user.language : null) : chosenLanguage(req),
+    automatic: user && !isDemo(user.tenant) ? tenantLanguage(user.tenant) : detectGuestLanguage(req.ip, req.headers['accept-language']),
   });
 });
 
 /** Angemeldet gilt die Wahl für die Person (auf allen Geräten), sonst für diesen Browser */
 languageRouter.put('/api/language', async (req, res) => {
   const { language } = choice.parse(req.body);
+  // In der Demo gibt es pro Sprache eine eigene Gemeinde mit Beispieldaten
+  if (isDemo(req.user?.tenant)) {
+    setLanguageCookie(res, language);
+    await enterDemo(res, language ?? detectGuestLanguage(req.ip, req.headers['accept-language']));
+    return void res.json({ ok: true });
+  }
   if (req.user) await prisma.user.update({ where: { id: req.user.id }, data: { language } });
   // Auf „automatisch“ zurück: auch eine frühere Wahl ohne Anmeldung vergessen
   if (!req.user || !language) setLanguageCookie(res, language);

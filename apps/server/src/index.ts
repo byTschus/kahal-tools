@@ -36,6 +36,7 @@ import { visitorsRouter } from './routes/visitors.js';
 import { workerRouter } from './routes/worker.js';
 import { workerServerRouter } from './routes/workerServer.js';
 import { useLanguage } from './services/language.js';
+import { demoGuard } from './services/demo.js';
 import { startScheduler } from './services/scheduler.js';
 import './services/podcasts.js';
 
@@ -128,6 +129,7 @@ app.use(defectReportRouter);
 app.use(publicWikiRouter);
 app.use(operatorRouter);
 app.use(loadUser);
+app.use(demoGuard);
 app.use(authRouter);
 app.use(meRouter);
 app.use(languageRouter);

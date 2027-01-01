@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { requirePerm, tid } from '../auth/middleware.js';
 import { prisma } from '../db.js';
+import { isDemo } from '../services/tenantState.js';
 import { workerServerStatus } from '../services/workerServer.js';
 
 /**
@@ -22,8 +23,9 @@ export function phaseOf(server: { status: string; taskState: string | null } | n
 }
 
 workerServerRouter.get('/api/worker-server', requirePerm('podcast', 'settings'), async (req, res) => {
-  const s = await workerServerStatus();
-  if (!s.enabled) {
+  // Die Demo ist öffentlich: nichts über den echten Server zeigen
+  const s = isDemo(req.user!.tenant) ? null : await workerServerStatus();
+  if (!s?.enabled) {
     res.json({ enabled: false });
     return;
   }

@@ -5,7 +5,7 @@ import { HttpError } from '../lib/http.js';
 import type { PlanningEventDetail } from '../providers/planning/types.js';
 import type { Broadcast } from '../providers/streaming/types.js';
 import { getSettings } from '../settings.js';
-import { isTenantLive, LIVE_TENANT } from './tenantState.js';
+import { AUTOMATED_TENANT, isTenantLive } from './tenantState.js';
 import { failedMessage, notifyError, responsibleUser, saveRun, type AutoLogEntry, type AutoRunResult } from './automation.js';
 import { requirePodcastHost, requireStreaming } from './integrations.js';
 import { linkedEntries } from './planLinks.js';
@@ -211,7 +211,7 @@ const lastCheck = new Map<string, number>();
 
 /** Vom Scheduler aufgerufen: alle Gemeinden mit eingeschalteter Automatik höchstens alle 30 Minuten prüfen */
 export async function dueAutoPodcasts() {
-  const rows = await prisma.toolSetting.findMany({ where: { tool: 'podcast', tenant: LIVE_TENANT }, select: { tenantId: true, data: true, tenant: { select: LANGUAGE_FIELDS } } });
+  const rows = await prisma.toolSetting.findMany({ where: { tool: 'podcast', tenant: AUTOMATED_TENANT }, select: { tenantId: true, data: true, tenant: { select: LANGUAGE_FIELDS } } });
   for (const row of rows) {
     const auto = (row.data as { auto?: { enabled?: boolean } } | null)?.auto;
     if (!auto?.enabled || running.has(row.tenantId)) continue;

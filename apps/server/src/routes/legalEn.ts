@@ -25,7 +25,7 @@ export const impressumEn = ({ operator }: LegalContext) => `<header>
 ${operator}
 
 <h2>Service</h2>
-<p>kahal.tools is a web application that helps churches plan livestreams, publish podcasts and record attendance. Each church is responsible for the content it creates and publishes with it (e.g. livestreams, podcast episodes).</p>
+<p>kahal.tools is a free web application that helps churches plan livestreams, publish podcasts and record attendance. Each church is responsible for the content it creates and publishes with it (e.g. livestreams, podcast episodes).</p>
 
 <h2>Liability for links</h2>
 <p>This website contains links to third-party websites (e.g. Planning Center, ChurchTools, YouTube). Their respective providers are solely responsible for the content of those websites.</p>
@@ -137,11 +137,12 @@ ${operator}
 
 <h2 id="cookies">6. Cookies and local storage</h2>
 <ul>
-  <li><code>kt_session</code>: keeps you signed in (30 days, technically necessary).</li>
+  <li><code>kt_session</code>: keeps you signed in (30 days, 1 day in the demo, technically necessary).</li>
   <li><code>kt_operator</code>: keeps the operator signed in to their administration area (12 hours, operator only).</li>
   <li><code>kt_oauth</code>: protects signing in with the planning tool and connecting to YouTube (15 minutes, technically necessary).</li>
   <li><code>kt_lang</code>: remembers the language if you choose one without being signed in (1 year).</li>
 </ul>
+<p>The public demo contains only made-up data. You don’t need an account for it, and nothing you enter there is saved.</p>
 <p>No other data is stored in the browser, and no third-party cookies are set.</p>
 
 <h2 id="empfaenger">7. Service providers and storage location</h2>

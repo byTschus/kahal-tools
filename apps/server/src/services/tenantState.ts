@@ -1,10 +1,16 @@
 import type { Tenant } from '@prisma/client';
 import { prisma } from '../db.js';
+import { DEMO } from '../providers/planning/demo.js';
 
 /** Zustand einer Gemeinde: gesperrt oder zum Löschen vorgemerkt heisst, dass nichts mehr läuft und niemand mehr Daten sieht. */
 
 /** Prisma-Bedingung für Gemeinden in Betrieb. Alles, was ohne Anmeldung läuft (Zeitplan, Worker, öffentliche Seiten), filtert damit. */
 export const LIVE_TENANT = { deletedAt: null, suspendedAt: null, purgeStartedAt: null } as const;
+
+/** Zusätzlich ohne die Demo: für alles, was im Hintergrund von selbst läuft */
+export const AUTOMATED_TENANT = { ...LIVE_TENANT, planningProvider: { not: DEMO } } as const;
+
+export const isDemo = (t: Pick<Tenant, 'planningProvider'> | null | undefined) => t?.planningProvider === DEMO;
 
 type StateFields = Pick<Tenant, 'deletedAt' | 'suspendedAt' | 'purgeStartedAt' | 'inactivityWarnedAt'>;
 

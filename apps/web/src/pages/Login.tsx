@@ -1,5 +1,5 @@
 import { getLanguage, rich, tr } from '../lib/i18n';
-import { ArrowLeft, ArrowRight, BookOpen, Mic, Package, Radio, Users } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Gift, QrCode, Server } from 'lucide-react';
 import { type FormEvent, type ReactNode, useEffect, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { Brand } from '../components/Brand';
@@ -26,40 +26,28 @@ function AuthShell({ children, wide }: { children: ReactNode; wide?: boolean }) 
       <aside className="auth-aside">
         <Brand subtitle={tr('für Gemeinden')} />
         <div>
-          <h2>{tr('Die Technik rund um den Gottesdienst – an einem Ort.')}</h2>
+          <h2>{tr('Dein Livestream entsteht aus dem Gottesdienstplan, und die Predigt wird danach automatisch zum Podcast.')}</h2>
           <ul>
             <li>
-              <Radio size={18} />
+              <QrCode size={18} />
               <span>
-                <b>{tr('Livestream')}</b>{tr('Streams direkt aus dem Plan anlegen, mit Titel, Beschreibung und Startzeit.')}
+                <b>{tr('Defekte per QR-Code melden')}</b>{tr('Dazu Besucherzähler, Material, Wiki und Passwörter.')}
               </span>
             </li>
             <li>
-              <Mic size={18} />
+              <Gift size={18} />
               <span>
-                <b>{tr('Podcast')}</b>{tr('Die Predigt aus dem Stream schneiden und automatisch veröffentlichen.')}
+                <b>{tr('Gratis, für immer')}</b>{tr('Keine Abos, keine bezahlte Version, keine Werbung.')}
               </span>
             </li>
             <li>
-              <Users size={18} />
+              <Server size={18} />
               <span>
-                <b>{tr('Besucherzähler')}</b>{tr('Besucher vor Ort und online erfassen und auswerten.')}
-              </span>
-            </li>
-            <li>
-              <Package size={18} />
-              <span>
-                <b>{tr('Material')}</b>{tr('Geräte und Quittungen verwalten, Defekte melden.')}
-              </span>
-            </li>
-            <li>
-              <BookOpen size={18} />
-              <span>
-                <b>{tr('Wiki')}</b>{tr('Anleitungen und Schemas für das ganze Team.')}
+                <b>{tr('Server in der Schweiz')}</b>{tr('Und kein Tracking.')}
               </span>
             </li>
           </ul>
-          <Link to="/ueber" className="auth-about">
+          <Link to="/" className="auth-about">
             {tr('Mehr über kahal.tools')}{' '}<ArrowRight size={15} />
           </Link>
         </div>
@@ -313,6 +301,9 @@ function GenericLogin() {
           <small>
             {tr('Ist deine Gemeinde noch nicht bei kahal.tools, wird sie bei der ersten Anmeldung eingerichtet und du wirst Administrator. Weitere Personen lädt ein Administrator ein oder schaltet sie nach der Anmeldung frei.')}
           </small>
+          <small>
+            {rich('Zuerst nur schauen? {link}', { link: <Link to="/demo">{tr('Demo ohne Konto ansehen')}</Link> })}
+          </small>
         </div>
       ) : (
         <Alert kind="warning">{tr('Auf dem Server ist noch kein Planungstool eingerichtet. Bitte den Betreiber von kahal.tools kontaktieren.')}</Alert>
@@ -364,7 +355,7 @@ export function BlockedPage({ me, blocked, reload }: { me: Me; blocked: TenantBl
             {tr('Gemeinde wiederherstellen')}
           </Button>
         )}
-        <Button variant="ghost" onClick={() => logoutFrom(me.tenant.slug)}>
+        <Button variant="ghost" onClick={() => logoutFrom(me.tenant)}>
           {tr('Abmelden')}
         </Button>
       </div>
@@ -373,7 +364,7 @@ export function BlockedPage({ me, blocked, reload }: { me: Me; blocked: TenantBl
 }
 
 export function PendingPage({ me }: { me: Me }) {
-  const logout = () => logoutFrom(me.tenant.slug);
+  const logout = () => logoutFrom(me.tenant);
   return (
     <AuthShell>
       <h1>{tr('Hallo {text}', { text: me.user.name.split(' ')[0] })}</h1>

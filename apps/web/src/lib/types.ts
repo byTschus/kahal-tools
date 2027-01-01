@@ -22,6 +22,8 @@ export interface Me {
     providerLabel: string;
     sourceLabel: string;
     timeZone: string;
+    /** Öffentliche Demo: alles ansehen, nichts speichern */
+    demo: boolean;
     /** Gemeinde gelöscht oder vom Betreiber gesperrt */
     blocked: TenantBlocked | null;
   };
@@ -125,7 +127,7 @@ export interface Integrations {
   streaming: { provider: string; label: string; config: { accountName?: string; avatarUrl?: string } } | null;
   podcastHost: { provider: string; config: Record<string, any>; secretsSet: Record<string, boolean> } | null;
   available: {
-    streaming: { key: string; label: string; globalApp: boolean }[];
+    streaming: { key: string; label: string; globalApp: boolean; /** Google hat die App geprüft */ verified: boolean }[];
     podcastHost: { key: string; label: string; fields: HostField[] }[];
   };
   feedUrl: string;

@@ -20,6 +20,8 @@ const SettingsPage = lazy(() => import('./pages/settings/SettingsPage').then((m)
 const VisitorsPage = lazy(() => import('./pages/VisitorsPage').then((m) => ({ default: m.VisitorsPage })));
 const MaterialPage = lazy(() => import('./pages/MaterialPage').then((m) => ({ default: m.MaterialPage })));
 const PasswordsPage = lazy(() => import('./pages/PasswordsPage').then((m) => ({ default: m.PasswordsPage })));
+const LandingPage = lazy(() => import('./pages/LandingPage').then((m) => ({ default: m.LandingPage })));
+const DemoPage = lazy(() => import('./pages/DemoPage').then((m) => ({ default: m.DemoPage })));
 const AboutPage = lazy(() => import('./pages/AboutPage').then((m) => ({ default: m.AboutPage })));
 // Der Editor ist gross: erst laden, wenn das Wiki geöffnet wird
 const WikiPage = lazy(() => import('./pages/WikiPage').then((m) => ({ default: m.WikiPage })));
@@ -28,7 +30,7 @@ const OperatorApp = lazy(() => import('./pages/operator/OperatorApp').then((m) =
 
 export function App() {
   const location = useLocation();
-  const isPublic = location.pathname === '/login' || location.pathname.startsWith('/login/') || location.pathname === '/ueber' || location.pathname.startsWith('/anleitung/');
+  const isPublic = location.pathname === '/login' || location.pathname.startsWith('/login/') || location.pathname === '/ueber' || location.pathname === '/demo' || location.pathname.startsWith('/anleitung/');
   const isOperator = /^\/operator(\/|$)/.test(location.pathname);
   const { data: me, error, loading, reload } = useApi<Me>(isPublic || isOperator ? null : '/api/me');
 
@@ -48,6 +50,7 @@ export function App() {
       <Routes>
         <Route path="/setup" element={<Navigate to="/login" replace />} />
         <Route path="/login/:slug?" element={<LoginPage />} />
+        <Route path="/demo" element={<DemoPage />} />
         <Route path="/ueber" element={<AboutPage />} />
         <Route
           path="/anleitung/:token"
@@ -61,6 +64,13 @@ export function App() {
       </Suspense>
     );
   if (loading && !me) return <Spinner />;
+  // Ohne Anmeldung: auf der Startseite zeigen, was das Tool bringt; Links in die App führen zum Login
+  if ((error?.status === 401 || !me) && location.pathname === '/')
+    return (
+      <Suspense fallback={<Spinner />}>
+        <LandingPage />
+      </Suspense>
+    );
   if (error?.status === 401 || !me) return <Navigate to="/login" replace />;
   if (me.tenant.blocked) return <BlockedPage me={me} blocked={me.tenant.blocked} reload={reload} />;
   if (me.user.status !== 'active') return <PendingPage me={me} />;

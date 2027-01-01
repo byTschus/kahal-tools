@@ -15,9 +15,9 @@ export function useMe() {
 }
 
 /** Abmelden. Die Anmeldeseite danach bietet die bisherige und eine andere Gemeinde an. */
-export async function logoutFrom(slug: string) {
+export async function logoutFrom({ slug, demo }: Pick<Me['tenant'], 'slug' | 'demo'>) {
   await api.post('/auth/logout');
-  window.location.href = `/login/${slug}?logout=1`;
+  window.location.href = demo ? '/' : `/login/${slug}?logout=1`;
 }
 
 /** Prüft ein Recht des angemeldeten Benutzers */

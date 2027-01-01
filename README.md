@@ -13,6 +13,8 @@ Webtool, das technische Aufgaben in der Gemeinde vereinfacht – verknüpft mit 
 **Anmeldung:** mit dem Login von Planning Center oder ChurchTools. Die Gemeinde wird automatisch erkannt; die erste Person einer Gemeinde wird Administrator. Weitere Personen werden eingeladen oder stellen beim ersten Login eine Zugangsanfrage.
 Die Zugangsdaten für Planning Center und Google/YouTube hinterlegt der Betreiber einmal für alle; eine Gemeinde mit ChurchTools trägt ihren eigenen OAuth-Client im Webinterface ein. Jede Gemeinde erhält einen eigenen Login-Link.
 
+**Demo:** unter `/demo` ohne Konto, mit erfundenen Daten und ohne Speichern.
+
 👉 **Einrichtung Schritt für Schritt: [docs/SETUP.md](docs/SETUP.md)**
 👉 Aufbau & Erweiterung: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
 

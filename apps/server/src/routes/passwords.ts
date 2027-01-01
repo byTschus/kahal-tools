@@ -4,6 +4,7 @@ import type { PasswordCategory } from '@prisma/client';
 import { z } from 'zod';
 import { requirePerm, requireUser, tid } from '../auth/middleware.js';
 import { prisma } from '../db.js';
+import { isDemo } from '../services/tenantState.js';
 import { decryptJson, encryptJson } from '../lib/crypto.js';
 import { HttpError, notFound } from '../lib/http.js';
 import { can } from '../permissions.js';
@@ -135,13 +136,16 @@ passwordsRouter.post('/api/passwords', requirePerm('passwords', 'create'), async
 const secretLimit = rateLimit({
   max: 60,
   windowMs: 10 * 60_000,
-  key: (req) => `pw:${req.user!.id}`,
+  // In der Demo teilen sich alle dieselbe Person
+  key: (req) => `pw:${req.user!.id}${isDemo(req.user!.tenant) ? `:${req.ip}` : ''}`,
   message: msg('Zu viele Passwörter in kurzer Zeit abgerufen. Bitte in ein paar Minuten erneut versuchen.'),
 });
 
 passwordsRouter.get('/api/passwords/:id/secret', requirePerm('passwords', 'view'), secretLimit, async (req, res) => {
   const entry = await findEntry(req, String(req.params.id));
   const secret = decryptJson<Secret>(entry.secret) ?? { password: '', notes: '' };
+  // Besuche in der Demo nicht festhalten
+  if (isDemo(req.user!.tenant)) return void res.json(secret);
   // Mehrfaches Anzeigen innert 10 Minuten nur einmal protokollieren
   const recent = await prisma.passwordLog.findFirst({
     where: { entryId: entry.id, userId: req.user!.id, action: 'reveal', createdAt: { gt: new Date(Date.now() - 10 * 60_000) } },

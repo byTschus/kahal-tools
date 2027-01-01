@@ -43,7 +43,7 @@ export function Layout({ children }: { children: ReactNode }) {
   const visibleTools = me.tools.filter((t) => me.permissions[t.key]?.includes('view') && !(t.key === 'rental' && me.permissions.material?.includes('view')));
   const canSettings = me.user.isAdmin || Object.values(me.permissions).some((a) => a?.includes('settings'));
 
-  const logout = () => logoutFrom(me.tenant.slug);
+  const logout = () => logoutFrom(me.tenant);
 
   return (
     <div className={`app ${collapsed ? 'nav-collapsed' : ''}`}>
@@ -95,7 +95,17 @@ export function Layout({ children }: { children: ReactNode }) {
           <Button variant="ghost" size="small" icon={LogOut} onClick={logout} title={tr('Abmelden')} aria-label={tr('Abmelden')} />
         </div>
       </aside>
-      <main className="main">{children}</main>
+      <main className="main">
+        {me.tenant.demo && (
+          <div className="demo-banner">
+            <span>
+              <b>{tr('Demo')}</b>{' '}{tr('Alle Daten sind erfunden, Änderungen werden nicht gespeichert.')}
+            </span>
+            <a href="/login">{tr('Eigene Gemeinde einrichten')}</a>
+          </div>
+        )}
+        {children}
+      </main>
     </div>
   );
 }

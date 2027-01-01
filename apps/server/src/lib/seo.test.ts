@@ -24,6 +24,14 @@ test('Seiten hinter der Anmeldung und Gemeinde-Logins werden nicht aufgenommen',
   }
 });
 
+test('Die Startseite nennt den Zweck und den Datenschutz auch ohne JavaScript', () => {
+  const html = withPageMeta(HTML, '/', APP);
+  assert.match(html, /<noscript><h1>[^<]*Livestream[^<]*<\/h1><p>[^<]*Gratis[^<]*<\/p>.*href="\/datenschutz"/);
+  assert.match(withPageMeta(HTML, '/', APP, 'en'), /<noscript>.*Free for churches/);
+  assert.doesNotMatch(withPageMeta(HTML, '/material', APP), /noscript/);
+  assert.match(robotsTxt(APP), /Allow: \/assets\//);
+});
+
 test('robots.txt und Sitemap nennen nur öffentliche Seiten', () => {
   const robots = robotsTxt(APP);
   assert.match(robots, /Sitemap: https:\/\/tools\.example\.ch\/sitemap\.xml/);

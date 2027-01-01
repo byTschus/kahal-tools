@@ -187,13 +187,63 @@ Die Google-Zugangsdaten werden **einmal vom Betreiber** in der Server-`.env` hin
 
 6. Jede Gemeinde: **Einstellungen → Livestream → Mit YouTube verbinden** (mit dem Google-Konto, das den Kanal verwaltet).
 
-> ⚠️ **Wichtig – App veröffentlichen:** Solange die Google-App im Status „Testing“ ist, laufen die Tokens **nach 7 Tagen ab** und YouTube muss neu verbunden werden. Unter **Zielgruppe → App veröffentlichen** auf „In Produktion“ stellen. Ohne Google-Verifizierung erscheint beim Verbinden ein Warnhinweis („Google hat diese App nicht überprüft“) → **Erweitert → Weiter zu kahal.tools**, und es können sich insgesamt höchstens 100 Google-Konten verbinden. Bei vielen Gemeinden die App von Google prüfen lassen (Datenschutzerklärung auf der eigenen Domain, kurzes Demo-Video).
+> ⚠️ **Wichtig – App veröffentlichen:** Solange die Google-App im Status „Testing“ ist, laufen die Tokens **nach 7 Tagen ab** und YouTube muss neu verbunden werden. Unter **Zielgruppe → App veröffentlichen** auf „In Produktion“ stellen. Ohne Google-Verifizierung erscheint beim Verbinden ein Warnhinweis („Google hat diese App nicht überprüft“) → **Erweitert → Weiter zu kahal.tools**, und es können sich insgesamt höchstens 100 Google-Konten verbinden. Beides fällt erst mit der Prüfung durch Google weg, siehe [4.1](#41-app-von-google-prüfen-lassen).
 
 > **Kontingent:** 10'000 Einheiten pro Tag für alle Gemeinden zusammen (Livestream erstellen ≈ 50–100, Liste abrufen = 1). Reicht es nicht mehr, in der Google Cloud Console eine Erhöhung beantragen.
 
 > **Umstellung:** Gemeinden, die früher eigene Google-Zugangsdaten eingetragen hatten, bleiben vorerst damit verbunden. Mit **Neu verbinden** wechseln sie auf die gemeinsame App.
 
 > Werden Zugangsdaten geändert, müssen sich Benutzer (PCO) einmal neu anmelden bzw. alle Gemeinden YouTube neu verbinden.
+
+### 4.1 App von Google prüfen lassen
+
+Ohne Prüfung sehen neue Gemeinden beim Verbinden eine Warnseite, und insgesamt können sich höchstens 100 Google-Konten verbinden ([Google: Unverified apps](https://support.google.com/cloud/answer/7454865)). `…/auth/youtube` gilt als vertraulicher Bereich („sensitive scope“). Die Prüfung dauert laut Google bis zu 10 Tage. Beantragen kann sie nur, wer im Google-Projekt Inhaber oder Bearbeiter ist.
+
+**Vorbereiten**
+
+1. Die Version mit der öffentlichen Startseite muss online sein. Google verlangt eine Startseite, die die App beschreibt, ohne Anmeldung erreichbar ist und auf die Datenschutzerklärung verlinkt. Eine reine Anmeldeseite genügt nicht.
+2. `LEGAL_NAME`, `LEGAL_ADDRESS` und `LEGAL_EMAIL` in der Server-`.env` müssen gesetzt sein (Kontrolle: `/impressum`).
+3. In der [Google Search Console](https://search.google.com/search-console) die Domain bestätigen (Typ „Domain“, TXT-Eintrag im DNS), mit demselben Google-Konto wie das Google-Projekt.
+
+**Beantragen** in der [Google Auth Platform](https://console.cloud.google.com/auth/branding)
+
+1. **Branding:** App-Name `kahal.tools`, Logo (`apps/web/public/icon-512.png`, vorher auf 120 × 120 Pixel verkleinern), Startseite `https://kahal.tools`, Datenschutzerklärung `https://kahal.tools/datenschutz`, autorisierte Domain `kahal.tools`. Dann **Branding prüfen** und danach **Branding veröffentlichen**. Ein geprüftes Branding muss innert 7 Tagen veröffentlicht werden.
+2. **Zielgruppe:** Extern, Status „In Produktion“.
+3. **Clients:** Nur der Client für kahal.tools bleibt im Projekt. Die Weiterleitungs-URI auf `localhost` gehört in ein eigenes Projekt für die Entwicklung.
+4. **Datenzugriff:** nur `https://www.googleapis.com/auth/youtube`, mit dieser Begründung:
+
+   ```
+   kahal.tools is a free web application for churches. A church administrator connects the church's own YouTube channel, and the app then creates and manages livestreams from the church's service plan (Planning Center or ChurchTools).
+
+   We use https://www.googleapis.com/auth/youtube to:
+   - list, create, update and delete the channel's live broadcasts (liveBroadcasts)
+   - bind a broadcast to the channel's existing stream key (liveStreams, liveBroadcasts.bind)
+   - set the thumbnail of a broadcast (thumbnails.set)
+   - list and create playlists and add a broadcast to a playlist (playlists, playlistItems)
+   - read the channel name and the viewer count of the church's own broadcasts (channels, videos)
+
+   A narrower scope is not sufficient: youtube.readonly cannot create, update or delete broadcasts, and youtube.upload does not cover live broadcasts or playlists. We do not request youtube.force-ssl, because we do not manage comments or captions.
+
+   Google user data is only used to provide these features to the church that connected the channel. It is not sold, not used for advertising and not used to train AI models. Tokens are stored encrypted. The church can disconnect the channel at any time.
+   ```
+
+5. **Demo-Video:** nicht gelistet auf YouTube hochladen und den Link eintragen. Alles auf Englisch zeigen: kahal.tools unten in der Seitenleiste auf „English“ stellen und auf der Google-Seite unten links „English“ wählen. Ablauf (2 bis 3 Minuten, in der echten Anwendung, nicht in der Demo):
+
+   | Was zu sehen ist | Text dazu |
+   | --- | --- |
+   | Startseite `https://kahal.tools`, Link zur Datenschutzerklärung | This is kahal.tools, a free web application for churches. |
+   | Anmeldung, **Settings → Livestream → Connect with YouTube** | An administrator connects the church's YouTube channel. |
+   | Google-Anmeldung und **vollständige Zustimmungsseite** mit App-Name und Bereich; die Adresszeile mit `client_id=…` kurz gross zeigen | The consent screen shows the app name and the requested scope. |
+   | Zurück in kahal.tools: Kanalname, Streamschlüssel, Playlists | The app reads the channel name, stream keys and playlists. |
+   | **Livestream → New livestream**, Plan wählen, Bild und Playlist, speichern | The app creates a live broadcast from the service plan, sets the thumbnail and adds it to a playlist. |
+   | Derselbe Stream in YouTube Studio | The broadcast now exists on the church's channel. |
+   | Stream bearbeiten, danach löschen | The app updates and deletes the broadcast. |
+   | Zuschauerzahl eines vergangenen Streams | The app reads the viewer count of past broadcasts. |
+   | **Settings → Livestream → Disconnect** | The church can disconnect the channel at any time. |
+
+6. Im [Verification Center](https://console.cloud.google.com/auth/verification) den Antrag abschicken. Rückfragen kommen an die Kontakt-E-Mail des Projekts; ohne Antwort bleibt die Prüfung stehen.
+
+**Danach** in der Server-`.env` `GOOGLE_VERIFIED=true` setzen und neu starten. Der Hinweis auf die Warnseite unter **Einstellungen → Livestream** verschwindet dann.
 
 ---
 
@@ -589,7 +639,7 @@ Danach `package-lock.json` committen, pushen und den Server wie oben aktualisier
 
 ### Suchmaschinen
 
-Öffentlich sind nur die Startseite bzw. Anmeldung, **Über kahal.tools** (`/ueber`), Datenschutz und Impressum. Der Server setzt dort Titel und Beschreibung ins HTML und liefert `/robots.txt` und `/sitemap.xml` aus; alle Adressen darin bauen auf `APP_URL` auf, die deshalb die öffentliche Adresse sein muss. Alles andere ist mit `noindex` markiert. Damit Google die neue Beschreibung zeigt: in der [Google Search Console](https://search.google.com/search-console) die Domain bestätigen, die Sitemap `https://tools.deine-domain.ch/sitemap.xml` einreichen und die Startseite neu prüfen lassen. Bis Google die Seite neu einliest, können einige Tage vergehen.
+Öffentlich sind nur die Startseite, die Anmeldung, **Über kahal.tools** (`/ueber`), Datenschutz und Impressum. Der Server setzt dort Titel und Beschreibung ins HTML und liefert `/robots.txt` und `/sitemap.xml` aus; alle Adressen darin bauen auf `APP_URL` auf, die deshalb die öffentliche Adresse sein muss. Alles andere ist mit `noindex` markiert. Damit Google die neue Beschreibung zeigt: in der [Google Search Console](https://search.google.com/search-console) die Domain bestätigen, die Sitemap `https://tools.deine-domain.ch/sitemap.xml` einreichen und die Startseite neu prüfen lassen. Bis Google die Seite neu einliest, können einige Tage vergehen.
 
 ---
 

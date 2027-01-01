@@ -37,6 +37,17 @@ Löschen ist unumkehrbar, deshalb liegt alles an einer Stelle: `services/tenantL
 * Libraries: `lib/installedPackages.ts` liest `node_modules/.package-lock.json` (was wirklich installiert ist, samt Herkunft indirekter Pakete), `services/libraries.ts` vergleicht mit npm (Versionen, Advisories) und nodejs.org. Ergebnis und bereits gemeldete Lücken in `OperatorSetting` `libraries`. Scheitert die Prüfung, bleibt das letzte Ergebnis samt Fehler stehen. Aktualisiert wird nie aus der App heraus.
 * Worker-Server: Der Worker schickt beim Start und alle 6 Stunden einen Bericht (`apps/worker/src/report.ts` → `POST /api/worker/report`, geprüft mit `workerReportSchema` in `services/workerSecurity.ts`, gespeichert in `OperatorSetting` `workerReports`). Er sieht ohne zusätzliche Rechte seine Pakete, das Image und, dank Host-Netzwerk, die offenen Ports (`/proc/net/tcp`); den Stand des Betriebssystems nur über die lesenden Einbindungen unter `/host` in `docker-compose.yml`. Der Server wertet den letzten Bericht bei jeder Prüfung mit aus (Advisories, Node.js, Alpine-Supportende aus `alpinelinux.org/releases.json`, wobei "community" für ffmpeg massgebend ist) und liest die Firewall-Regeln per OpenStack (Neutron: Ports der Instanz → Security Groups). Meldungen des Workers haben `scope: 'worker'` und eigene Schlüssel. Die Instanz wird dafür nie gestartet.
 
+## Startseite und Demo
+
+`/` zeigt ohne Anmeldung die öffentliche Startseite (`LandingPage.tsx`), mit Anmeldung die Übersicht. Links in die App führen ohne Anmeldung weiterhin zum Login.
+
+`/demo` öffnet ohne Konto eine Gemeinde mit erfundenen Daten (`services/demo.ts`):
+
+* **Eine Gemeinde pro Sprache**, Anbieter `demo` mit eigenem Planungstool und YouTube-Ersatz (`providers/planning/demo.ts`, `providers/streaming/demo.ts`), ohne Verbindung nach aussen. Alle Besuchenden teilen sich dieselbe Person; die Sitzung gilt einen Tag.
+* **Nichts wird gespeichert:** `demoGuard()` sperrt jeden schreibenden Aufruf ausser den aufgezählten Vorschlägen. Neue Endpunkte sind damit von selbst gesperrt. Ein lesender Endpunkt, der fremde Adressen lädt oder etwas speichert, muss in `BLOCKED_GET`. `demo.test.ts` prüft alle Routen.
+* **Daten:** beziehen sich auf heute und werden beim ersten Besuch des Tages neu angelegt, mit festen IDs. Nach Änderungen an `seed()` die `VERSION` erhöhen.
+* Automatiken und die Löschung wegen Inaktivität lassen die Demo aus (`AUTOMATED_TENANT`). Der Betreiber sieht sie in seiner Liste (Anbieter „Demo“) und schaltet sie durch Sperren aus.
+
 ## Login & Benutzer
 
 0. OAuth-App-Zugangsdaten (Client ID/Secret) gibt es nur einmal pro Anbieter in der `.env` (`PCO_*`, `GOOGLE_*`, `services/oauthApps.ts`). Login: `/auth/pco/login` erkennt die Gemeinde am Planning-Center-Konto und legt neue Gemeinden an; der Login-Link `/login/<slug>` prüft zusätzlich die Zugehörigkeit. Jedes Token merkt sich die `clientId` der ausstellenden App; früher pro Gemeinde gespeicherte Apps (Tabelle `OAuthApp`) dienen bei Planning Center und Google nur noch zum Erneuern alter Tokens. Ausnahme ChurchTools, siehe unten.
@@ -132,7 +143,7 @@ Deutsch und Englisch. Im Code steht der deutsche Text, er ist zugleich der Schl�
 
 ## Tests
 
-`npm test`. Die Tests zum Lebenszyklus brauchen den Datenbank-Container (`docker compose up -d db`) und legen darin selbst die Datenbank `kahal_test` an; die Entwicklungs-Datenbank bleibt unberührt. Läuft die Datenbank nicht, werden sie übersprungen. Mit `TEST_DATABASE_URL` (Name muss auf `_test` enden) laufen sie gegen eine andere Datenbank und werden nie übersprungen.
+`npm test`. Die Tests zum Lebenszyklus brauchen den Datenbank-Container (`docker compose up -d db`) und legen darin selbst die Datenbanken `kahal_test` und `kahal_demo_test` an (getrennt, weil Testdateien gleichzeitig laufen); die Entwicklungs-Datenbank bleibt unberührt. Läuft die Datenbank nicht, werden sie übersprungen. Mit `TEST_DATABASE_URL` (Name muss auf `_test` enden) laufen sie gegen eine andere Datenbank und werden nie übersprungen.
 
 ## Aufbau der Oberfläche
 

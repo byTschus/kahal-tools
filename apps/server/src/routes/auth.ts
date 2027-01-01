@@ -1,4 +1,5 @@
-import { msg, tr } from '../lib/i18n.js';
+import { currentLanguage, msg, tr } from '../lib/i18n.js';
+import { enterDemo } from '../services/demo.js';
 import { chosenLanguage } from '../services/language.js';
 import { Router } from 'express';
 import { z } from 'zod';
@@ -14,7 +15,7 @@ import { baseUrlOf, CHURCHTOOLS, probeChurchTools } from '../providers/planning/
 import { normalizeHost } from '../providers/planning/churchtoolsMap.js';
 import { MOCK_PEOPLE } from '../providers/planning/mock.js';
 import { planningAppFor, redirectUriFor, saveTenantApp, type OAuthAppCreds } from '../services/oauthApps.js';
-import { isLive } from '../services/tenantState.js';
+import { isDemo, isLive } from '../services/tenantState.js';
 
 export const authRouter = Router();
 
@@ -192,6 +193,13 @@ authRouter.get('/auth/:provider/callback', async (req, res) => {
     console.error('Login fehlgeschlagen', err);
     fail(err instanceof Error ? publicMessage(err) : tr('Login fehlgeschlagen'));
   }
+});
+
+/** Öffentliche Demo ansehen, ohne Konto. Eine bestehende Anmeldung wird nicht stillschweigend ersetzt. */
+authRouter.post('/auth/demo', async (req, res) => {
+  if (req.user && !isDemo(req.user.tenant)) throw new HttpError(409, tr('Du bist bei „{name}“ angemeldet. Melde dich zuerst ab, um die Demo anzusehen.', { name: req.user.tenant.name }), 'signed-in');
+  await enterDemo(res, currentLanguage());
+  res.json({ ok: true });
 });
 
 authRouter.post('/auth/logout', (_req, res) => {

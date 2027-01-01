@@ -23,13 +23,13 @@ export interface SessionData {
   tid: string;
 }
 
-export async function setSession(res: Response, data: SessionData) {
+export async function setSession(res: Response, data: SessionData, days = SESSION_DAYS) {
   const token = await new SignJWT({ ...data })
     .setProtectedHeader({ alg: 'HS256' })
     .setIssuedAt()
-    .setExpirationTime(`${SESSION_DAYS}d`)
+    .setExpirationTime(`${days}d`)
     .sign(secret);
-  res.cookie(SESSION_COOKIE, token, cookieOptions(SESSION_DAYS * 86400_000));
+  res.cookie(SESSION_COOKIE, token, cookieOptions(days * 86400_000));
 }
 
 export async function readSession(req: Request): Promise<SessionData | null> {

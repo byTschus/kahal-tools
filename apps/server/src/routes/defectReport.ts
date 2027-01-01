@@ -5,7 +5,8 @@ import { currentLanguage, msg, tr } from '../lib/i18n.js';
 import { createLimiter } from '../lib/rateLimit.js';
 import { createDefectReport } from '../services/material.js';
 import { chosenLanguage, LANGUAGE_FIELDS, requestedLanguage, usePageLanguage } from '../services/language.js';
-import { LIVE_TENANT } from '../services/tenantState.js';
+import { demoReadOnly } from '../providers/planning/demo.js';
+import { isDemo, LIVE_TENANT } from '../services/tenantState.js';
 
 /**
  * Öffentliche Meldeseite für Defekte: /melden/<token> (Gerät als Text beschreiben) und /melden/<token>/<artikel> (direkt, z.B. per QR-Code).
@@ -34,7 +35,7 @@ async function tenantForToken(req: Request) {
   if (!/^[A-Za-z0-9_-]{10,40}$/.test(token)) return null;
   const row = await prisma.toolSetting.findFirst({
     where: { tool: 'material', data: { path: '$.reportToken', equals: token }, tenant: LIVE_TENANT },
-    include: { tenant: { select: { id: true, name: true, avatarUrl: true, ...LANGUAGE_FIELDS } } },
+    include: { tenant: { select: { id: true, name: true, avatarUrl: true, planningProvider: true, ...LANGUAGE_FIELDS } } },
   });
   const data = row?.data as { reportToken?: string; reportEnabled?: boolean } | undefined;
   if (!row || data?.reportToken !== token || data.reportEnabled === false) return null;
@@ -175,6 +176,10 @@ defectReportRouter.get(['/melden/:token', '/melden/:token/:articleId'], (req, re
 defectReportRouter.post(['/melden/:token', '/melden/:token/:articleId'], async (req, res) => {
   const tenant = await tenantForToken(req);
   if (!tenant) return notFoundPage(res);
+  if (isDemo(tenant)) {
+    req.resume();
+    return renderForm(req, res, {}, demoReadOnly().message, 403);
+  }
   // Vor dem Einlesen der Fotos prüfen, damit niemand massenhaft Uploads schicken kann
   if (rateLimited(req.ip ?? 'unknown')) {
     req.resume();

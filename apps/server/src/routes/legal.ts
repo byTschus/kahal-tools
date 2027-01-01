@@ -89,7 +89,7 @@ function impressum() {
 ${operatorBlock()}
 
 <h2>Angebot</h2>
-<p>kahal.tools ist eine Webanwendung für Kirchgemeinden zur Planung von Livestreams, zur Veröffentlichung von Podcasts und zur Erfassung von Besucherzahlen. Für die Inhalte, die eine Gemeinde damit erstellt und veröffentlicht (z.B. Livestreams, Podcast-Episoden), ist die jeweilige Gemeinde verantwortlich.</p>
+<p>kahal.tools ist eine kostenlose Webanwendung für Kirchgemeinden zur Planung von Livestreams, zur Veröffentlichung von Podcasts und zur Erfassung von Besucherzahlen. Für die Inhalte, die eine Gemeinde damit erstellt und veröffentlicht (z.B. Livestreams, Podcast-Episoden), ist die jeweilige Gemeinde verantwortlich.</p>
 
 <h2>Haftung für Links</h2>
 <p>Diese Website enthält Links zu Websites Dritter (z.B. Planning Center, ChurchTools, YouTube). Für deren Inhalte sind ausschliesslich die jeweiligen Anbieter verantwortlich.</p>
@@ -215,11 +215,12 @@ ${operator}
 
 <h2 id="cookies">6. Cookies und lokale Speicherung</h2>
 <ul>
-  <li><code>kt_session</code>: hält dich angemeldet (30 Tage, technisch notwendig).</li>
+  <li><code>kt_session</code>: hält dich angemeldet (30 Tage, in der Demo 1 Tag, technisch notwendig).</li>
   <li><code>kt_operator</code>: hält den Betreiber in seiner Verwaltung angemeldet (12 Stunden, nur beim Betreiber).</li>
   <li><code>kt_oauth</code>: schützt die Anmeldung beim Planungstool bzw. die Verbindung mit YouTube (15 Minuten, technisch notwendig).</li>
   <li><code>kt_lang</code>: merkt sich die Sprache, wenn du ohne Anmeldung eine wählst (1 Jahr).</li>
 </ul>
+<p>Die öffentliche Demo enthält nur erfundene Daten. Du brauchst dafür kein Konto, und was du dort eingibst, wird nicht gespeichert.</p>
 <p>Weitere Daten werden nicht im Browser gespeichert, und es werden keine Cookies von Drittanbietern gesetzt.</p>
 
 <h2 id="empfaenger">7. Dienstleister und Speicherort</h2>

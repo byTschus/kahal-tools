@@ -8,7 +8,7 @@ import { parkJobs } from './jobs.js';
 import { sendMail } from './mail.js';
 import { composeMail, firstNameOf } from './mailTemplates.js';
 import { getLifecycleSettings } from './operatorSettings.js';
-import { isLive, LIVE_TENANT } from './tenantState.js';
+import { AUTOMATED_TENANT, isLive, LIVE_TENANT } from './tenantState.js';
 import { manageWorkerServer } from './workerServer.js';
 
 /**
@@ -117,7 +117,7 @@ async function warnInactive(now: Date, send: SendMail) {
   const { inactiveMonths, warnDays } = await getLifecycleSettings();
   const tenants = await prisma.tenant.findMany({
     where: {
-      ...LIVE_TENANT,
+      ...AUTOMATED_TENANT,
       inactivityWarnedAt: null,
       lastActiveAt: { lt: monthsBefore(now, inactiveMonths) },
       // Nach einem Fehler täglich erneut versuchen

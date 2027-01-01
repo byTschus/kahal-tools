@@ -17,6 +17,8 @@ export const config = {
   workerToken: process.env.WORKER_TOKEN ?? '',
   runScheduler: process.env.RUN_SCHEDULER !== 'false',
   migrateOnStart: process.env.MIGRATE_ON_START !== 'false',
+  /** Google hat die App geprüft: kein Hinweis auf die Warnseite mehr beim Verbinden mit YouTube */
+  googleVerified: process.env.GOOGLE_VERIFIED === 'true',
   enableMockPlanning: process.env.ENABLE_MOCK_PLANNING === 'true' && !isProduction,
   /** Wer sich unter /operator als Betreiber anmelden darf (mehrere Adressen mit Komma trennen) */
   operatorEmails: (process.env.OPERATOR_EMAIL ?? '')

@@ -40,7 +40,7 @@ export function AboutPage() {
   return (
     <div className="about">
       <header className="about-top">
-        <Brand href="/ueber" />
+        <Brand />
         <Link to="/login" className="btn primary">
           {tr('Anmelden')}{' '}<ArrowRight size={16} />
         </Link>
