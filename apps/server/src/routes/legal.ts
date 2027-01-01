@@ -117,6 +117,9 @@ ${operatorBlock()}
 <h2>Angebot</h2>
 <p>kahal.tools ist eine kostenlose Webanwendung für Kirchgemeinden zur Planung von Livestreams, zur Veröffentlichung von Podcasts und zur Erfassung von Besucherzahlen. Für die Inhalte, die eine Gemeinde damit erstellt und veröffentlicht (z.B. Livestreams, Podcast-Episoden), ist die jeweilige Gemeinde verantwortlich.</p>
 
+<h2>Quellcode</h2>
+<p>Der Quellcode von kahal.tools ist Open Source und steht unter der Lizenz AGPL-3.0 auf <a href="https://github.com/byTschus/kahal-tools">GitHub</a>.</p>
+
 <h2>Haftung für Links</h2>
 <p>Diese Website enthält Links zu Websites Dritter (z.B. Planning Center, ChurchTools, YouTube). Für deren Inhalte sind ausschliesslich die jeweiligen Anbieter verantwortlich.</p>
 

@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { Arcs } from '../components/Brand';
 import { NameAndLogo } from '../components/NameAndLogo';
-import { ClaimPane, PublicFooter, PublicHeader } from '../components/PublicFrame';
+import { ClaimPane, PublicFooter, PublicHeader, REPO_URL } from '../components/PublicFrame';
 import { getLanguage, rich, tr } from '../lib/i18n';
 
 const MORE: { icon: LucideIcon; name: string; text: string }[] = [
@@ -128,12 +128,19 @@ export function LandingPage() {
               <p>{tr('Keine Analysedienste, nur die Cookies, die es für Anmeldung und Sprache braucht.')}</p>
             </details>
             <details>
+              <summary>{tr('Ist kahal.tools Open Source?')}</summary>
+              <p>
+                {rich('Ja, der ganze Code liegt auf {link}, unter der Lizenz AGPL-3.0. Du kannst nachlesen, wie kahal.tools arbeitet, Fehler melden oder es auf einem eigenen Server betreiben.', { link: <a href={REPO_URL} target="_blank" rel="noopener noreferrer">GitHub</a> })}
+              </p>
+            </details>
+            <details>
               <summary>{tr('Was passiert, wenn Josia aufhört?')}</summary>
               <p>{tr('kahal.tools hängt an einer Person, und ich kann nicht garantieren, dass es immer weiterläuft. So ist es heute:')}</p>
               <ul>
                 <li>{tr('Livestreams liegen auf eurem YouTube-Kanal, Podcast-Dateien auf eurem eigenen Speicherplatz. Auch der Feed lässt sich dort ablegen.')}</li>
                 <li>{tr('Materialliste und Besucherzahlen kannst du jederzeit als Excel-Datei herunterladen, das ganze Wiki als Markdown mit Bildern und Anhängen.')}</li>
                 <li>{tr('Administratoren können alle Passwörter als Datei für einen anderen Passwortmanager herunterladen. Bewahre wichtige Zugangsdaten zusätzlich an einem zweiten Ort auf.')}</li>
+                <li>{tr('Der Code ist Open Source. Wer sich mit Servern auskennt, kann kahal.tools selbst weiterbetreiben.')}</li>
               </ul>
             </details>
           </div>

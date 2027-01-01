@@ -2,6 +2,7 @@
   "name": "@kahal/worker",
   "version": "0.1.0",
   "private": true,
+  "license": "AGPL-3.0-only",
   "type": "module",
   "description": "Podcast-Worker: lädt YouTube-Audio, schneidet, kodiert MP3 und lädt es auf das Podcast-Hosting",
   "scripts": {

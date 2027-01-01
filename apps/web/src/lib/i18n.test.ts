@@ -14,7 +14,7 @@ import { setLanguage, tr } from './i18n.js';
 const SRC = fileURLToPath(new URL('..', import.meta.url));
 
 /** Eigennamen und Technisches, das in jeder Sprache gleich bleibt */
-const SAME = /^(kahal\.tools|Kahal:?|Node\.js|Planning Center|ChurchTools|qahal|ekklesia|CSV \(Excel\)|JSON|\d+ kbit\/s)$/;
+const SAME = /^(GitHub|kahal\.tools|Kahal:?|Node\.js|Planning Center|ChurchTools|qahal|ekklesia|CSV \(Excel\)|JSON|\d+ kbit\/s)$/;
 
 const files = (readdirSync(SRC, { recursive: true }) as string[]).filter((f) => /\.tsx?$/.test(f) && !/\.test\.|locales/.test(f) && !/lib[\\/]i18n\.ts$/.test(f));
 const keys = new Map<string, string>();

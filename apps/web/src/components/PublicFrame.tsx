@@ -1,9 +1,12 @@
-import { ArrowRight, EyeOff, Gift, Server, type LucideIcon } from 'lucide-react';
+import { ArrowRight, Code, EyeOff, Gift, Server, type LucideIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { getLanguage, tr } from '../lib/i18n';
 import { Arcs, Brand } from './Brand';
 import { LanguageSwitch } from './LanguageSwitch';
+
+/** Quellcode von kahal.tools, auch in apps/server/src/lib/publicPage.ts */
+export const REPO_URL = 'https://github.com/byTschus/kahal-tools';
 
 /**
  * Gerüst der Seiten ohne Anmeldung: Logo, Fusszeile und grüne Fläche stehen überall gleich.
@@ -25,6 +28,9 @@ export function PublicFooter() {
       <Link to="/login">{tr('Anmelden')}</Link>
       <a href={`/datenschutz?lang=${getLanguage()}`}>{tr('Datenschutz')}</a>
       <a href={`/impressum?lang=${getLanguage()}`}>{tr('Impressum')}</a>
+      <a href={REPO_URL} target="_blank" rel="noopener noreferrer">
+        GitHub
+      </a>
       <LanguageSwitch />
     </footer>
   );
@@ -41,10 +47,11 @@ export function PublicPage({ subtitle, href, children }: { subtitle?: string; hr
   );
 }
 
-const FACTS: { icon: LucideIcon; title: string }[] = [
+const FACTS: { icon: LucideIcon; title: string; href?: string }[] = [
   { icon: Gift, title: tr('Gratis, für immer') },
   { icon: Server, title: tr('Server in der Schweiz') },
   { icon: EyeOff, title: tr('Kein Tracking') },
+  { icon: Code, title: tr('Open Source'), href: REPO_URL },
 ];
 
 /** Grüne Fläche mit der Aussage von kahal.tools (children: weitere Knöpfe), auf der Startseite und neben der Anmeldung */
@@ -63,9 +70,16 @@ export function ClaimPane({ heading: Heading, children }: { heading: 'h1' | 'h2'
         <small>{tr('Die Demo braucht kein Konto.')}</small>
       </div>
       <ul className="landing-facts" aria-label={tr('Kosten und Datenschutz')}>
-        {FACTS.map(({ icon: Icon, title }) => (
+        {FACTS.map(({ icon: Icon, title, href }) => (
           <li key={title}>
-            <Icon size={18} strokeWidth={1.8} /> {title}
+            <Icon size={18} strokeWidth={1.8} />{' '}
+            {href ? (
+              <a href={href} target="_blank" rel="noopener noreferrer">
+                {title}
+              </a>
+            ) : (
+              title
+            )}
           </li>
         ))}
       </ul>

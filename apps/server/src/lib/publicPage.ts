@@ -23,5 +23,5 @@ export const PUBLIC_STYLE = `
 export function publicFooter() {
   const lang = currentLanguage();
   const other = lang === 'en' ? { lang: 'de', name: 'Deutsch' } : { lang: 'en', name: 'English' };
-  return `<footer class="public-foot"><a href="/">${tr('Startseite')}</a><a href="/login">${tr('Anmelden')}</a><a href="/datenschutz?lang=${lang}">${tr('Datenschutz')}</a><a href="/impressum?lang=${lang}">${tr('Impressum')}</a><a href="?lang=${other.lang}" hreflang="${other.lang}" lang="${other.lang}">${other.name}</a></footer>`;
+  return `<footer class="public-foot"><a href="/">${tr('Startseite')}</a><a href="/login">${tr('Anmelden')}</a><a href="/datenschutz?lang=${lang}">${tr('Datenschutz')}</a><a href="/impressum?lang=${lang}">${tr('Impressum')}</a><a href="https://github.com/byTschus/kahal-tools" target="_blank" rel="noopener noreferrer">GitHub</a><a href="?lang=${other.lang}" hreflang="${other.lang}" lang="${other.lang}">${other.name}</a></footer>`;
 }

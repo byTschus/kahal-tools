@@ -930,9 +930,11 @@ button.timeline-bar:hover { filter: brightness(1.12); }
 .landing-hero .landing-claim :is(h1, h2) { font-size: clamp(1.85rem, 3.1vw, 3.1rem); font-weight: 650; letter-spacing: -0.03em; line-height: 1.14; margin: 0 0 20px; text-wrap: balance; }
 .landing-claim p { font-size: 1.14rem; }
 .landing-actions { display: flex; flex-wrap: wrap; gap: 10px; margin: 28px 0 12px; }
-.landing .landing-facts { display: flex; flex-wrap: wrap; gap: 10px 26px; max-width: none; margin: 40px 0 0; padding: 0; list-style: none; }
+.landing .landing-facts { display: grid; grid-template-columns: repeat(2, max-content); gap: 10px 32px; max-width: none; margin: 40px 0 0; padding: 0; list-style: none; }
 .landing-facts li { display: flex; align-items: center; gap: 9px; color: #fff; font-size: 0.98rem; font-weight: 600; }
 .landing-facts svg { color: #8fd3bd; }
+.landing-facts a { position: relative; z-index: 1; color: inherit; text-decoration: underline; text-decoration-color: rgba(232, 239, 233, 0.4); text-underline-offset: 4px; }
+.landing-facts a:hover { text-decoration-color: currentColor; }
 
 .landing .landing-flow { width: 100%; max-width: 30rem; margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 22px; }
 .landing-step { position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 18px; align-items: start; animation: rise 0.5s var(--ease) backwards; }
@@ -1009,6 +1011,7 @@ button.timeline-bar:hover { filter: brightness(1.12); }
 }
 @media (max-width: 560px) {
   .landing-more > div { grid-template-columns: minmax(0, 1fr); gap: 28px; }
+  .landing .landing-facts { display: flex; flex-wrap: wrap; gap: 10px 26px; }
   .public-foot .language-switch { margin-left: 0; }
 }
 /* Auf grossen Bildschirmen wächst alles gleichmässig mit, aber nur auf den öffentlichen Seiten */

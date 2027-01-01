@@ -21,6 +21,9 @@ ${operator}
 <h2>Service</h2>
 <p>kahal.tools is a free web application that helps churches plan livestreams, publish podcasts and record attendance. Each church is responsible for the content it creates and publishes with it (e.g. livestreams, podcast episodes).</p>
 
+<h2>Source code</h2>
+<p>The source code of kahal.tools is open source and available on <a href="https://github.com/byTschus/kahal-tools">GitHub</a> under the AGPL-3.0 licence.</p>
+
 <h2>Liability for links</h2>
 <p>This website contains links to third-party websites (e.g. Planning Center, ChurchTools, YouTube). Their respective providers are solely responsible for the content of those websites.</p>
 

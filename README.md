@@ -51,3 +51,7 @@ docs/       Anleitungen
 | `npm start` | Produktionsserver starten (führt DB-Migrationen automatisch aus) |
 | `npm run db:migrate` | Nach Änderungen an `schema.prisma`: neue Migration erstellen |
 | `npm run typecheck` / `npm test` | Prüfen |
+
+## Lizenz
+
+Copyright © 2026–2027 Josia Langhart. kahal.tools ist Open Source unter der [GNU Affero General Public License v3.0](LICENSE) (AGPL-3.0): Du darfst den Code benutzen, ändern und weitergeben. Wer eine geänderte Version als Webdienst anbietet, muss deren Quellcode ebenfalls unter dieser Lizenz zugänglich machen.
