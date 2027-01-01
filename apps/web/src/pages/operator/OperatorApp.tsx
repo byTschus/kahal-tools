@@ -3,6 +3,7 @@ import { Building2, Clock, LogOut, Mail, Menu, Package, Server, Users, X } from 
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { Brand } from '../../components/Brand';
+import { PublicPage } from '../../components/PublicFrame';
 import { LanguageSwitch } from '../../components/LanguageSwitch';
 import { NavItem } from '../../components/Layout';
 import { Alert, Button, Card, Field, Spinner } from '../../components/ui';
@@ -131,45 +132,46 @@ function OperatorLogin({ session, onLogin }: { session: Session; onLogin: () => 
     });
 
   return (
-    <div className="operator-login">
-      <Brand subtitle={tr('Betreiber')} href="/operator" />
-      <Card title={<h1>{tr('Verwaltung')}</h1>}>
-        <div className="stack">
-          <Alert>{action.error}</Alert>
-          {!session.configured ? (
-            <Alert kind="info">
-              {rich('Dieser Bereich ist ausgeschaltet. Zum Einschalten {code} in der .env auf dem Server setzen und kahal.tools neu starten.', { code: <code>OPERATOR_EMAIL</code> })}
-            </Alert>
-          ) : token ? (
-            <Button variant="primary" size="large" busy={action.busy} onClick={login}>
-              {tr('Als Betreiber anmelden')}
-            </Button>
-          ) : sent ? (
-            <>
-              <p style={{ margin: 0 }}>
-                {rich('Wenn {b} als Betreiber eingetragen ist, bekommst du gleich eine E-Mail mit einem Link. Er gilt {sent} Minuten.', { b: <b>{email}</b>, sent })}
-              </p>
-              <Button variant="ghost" onClick={() => setSent(null)}>
-                {tr('Andere Adresse eingeben')}
+    <PublicPage subtitle={tr('Betreiber')} href="/operator">
+      <main className="operator-login">
+        <Card title={<h1>{tr('Verwaltung')}</h1>}>
+          <div className="stack">
+            <Alert>{action.error}</Alert>
+            {!session.configured ? (
+              <Alert kind="info">
+                {rich('Dieser Bereich ist ausgeschaltet. Zum Einschalten {code} in der .env auf dem Server setzen und kahal.tools neu starten.', { code: <code>OPERATOR_EMAIL</code> })}
+              </Alert>
+            ) : token ? (
+              <Button variant="primary" size="large" busy={action.busy} onClick={login}>
+                {tr('Als Betreiber anmelden')}
               </Button>
-            </>
-          ) : (
-            <form className="stack" onSubmit={request}>
-              {!session.mailEnabled && (
-                <Alert kind="warning">
-                  {rich('Der E-Mail-Versand ist nicht eingerichtet. Den Link erzeugst du auf dem Server mit {code}.', { code: <code>npm run operator:link</code> })}
-                </Alert>
-              )}
-              <Field label={tr('E-Mail-Adresse des Betreibers')} hint={tr('Du bekommst einen Link zum Anmelden.')}>
-                <input type="email" required autoFocus autoComplete="email" value={email} aria-label="E-Mail-Adresse" onChange={(e) => setEmail(e.target.value)} />
-              </Field>
-              <Button variant="primary" type="submit" busy={action.busy}>
-                {tr('Link anfordern')}
-              </Button>
-            </form>
-          )}
-        </div>
-      </Card>
-    </div>
+            ) : sent ? (
+              <>
+                <p style={{ margin: 0 }}>
+                  {rich('Wenn {b} als Betreiber eingetragen ist, bekommst du gleich eine E-Mail mit einem Link. Er gilt {sent} Minuten.', { b: <b>{email}</b>, sent })}
+                </p>
+                <Button variant="ghost" onClick={() => setSent(null)}>
+                  {tr('Andere Adresse eingeben')}
+                </Button>
+              </>
+            ) : (
+              <form className="stack" onSubmit={request}>
+                {!session.mailEnabled && (
+                  <Alert kind="warning">
+                    {rich('Der E-Mail-Versand ist nicht eingerichtet. Den Link erzeugst du auf dem Server mit {code}.', { code: <code>npm run operator:link</code> })}
+                  </Alert>
+                )}
+                <Field label={tr('E-Mail-Adresse des Betreibers')} hint={tr('Du bekommst einen Link zum Anmelden.')}>
+                  <input type="email" required autoFocus autoComplete="email" value={email} aria-label="E-Mail-Adresse" onChange={(e) => setEmail(e.target.value)} />
+                </Field>
+                <Button variant="primary" type="submit" busy={action.busy}>
+                  {tr('Link anfordern')}
+                </Button>
+              </form>
+            )}
+          </div>
+        </Card>
+      </main>
+    </PublicPage>
   );
 }

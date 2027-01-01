@@ -1,7 +1,8 @@
 import { Router } from 'express';
 import { config } from '../config.js';
 import { currentLanguage, tr } from '../lib/i18n.js';
-import { impressumEn, privacyEn } from './legalEn.js';
+import { PUBLIC_STYLE, publicFooter } from '../lib/publicPage.js';
+import { impressumEn, privacyEn, privacyNavEn } from './legalEn.js';
 import { getLifecycleSettings, type LifecycleSettings } from '../services/operatorSettings.js';
 
 /**
@@ -14,7 +15,7 @@ export const legalRouter = Router();
 
 /** Statische Seiten: kein JavaScript, nicht einbettbar */
 legalRouter.use(['/datenschutz', '/privacy', '/impressum', '/imprint'], (_req, res, next) => {
-  res.setHeader('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'");
+  res.setHeader('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; font-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'");
   next();
 });
 
@@ -24,8 +25,11 @@ const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replac
 const UPDATED = '1. Januar 2027';
 const UPDATED_EN = '1 January 2027';
 
-/** Gemeinsame Hülle der rechtlichen Seiten */
-function shell(title: string, description: string, content: string) {
+/** Kreisbögen wie in der Web-App (components/Brand.tsx) */
+const ARCS = `<svg class="arcs" viewBox="0 0 200 200" fill="none" stroke="#8fd3bd" stroke-width="1.2" aria-hidden="true">${Array.from({ length: 9 }, (_, i) => `<circle cx="200" cy="200" r="${30 + i * 20}"/>`).join('')}</svg>`;
+
+/** Gemeinsame Hülle der rechtlichen Seiten; aside steht unter dem Titel auf der grünen Fläche */
+function shell(title: string, description: string, content: string, aside = '') {
   return `<!doctype html>
 <html lang="${currentLanguage()}">
 <head>
@@ -33,34 +37,61 @@ function shell(title: string, description: string, content: string) {
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${title} – kahal.tools</title>
 <meta name="description" content="${description}">
-<style>
-  :root { color-scheme: light dark; --bg: #f6f7f5; --card: #fff; --text: #1d2420; --muted: #5d6a63; --accent: #1f6f5c; --line: #dfe5e1; }
-  @media (prefers-color-scheme: dark) { :root { --bg: #111513; --card: #181d1a; --text: #e8efe9; --muted: #9aa8a0; --accent: #5cb59b; --line: #2a322e; } }
-  * { box-sizing: border-box; }
-  body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.65 system-ui, -apple-system, "Segoe UI", sans-serif; }
-  main { max-width: 760px; margin: 0 auto; padding: 40px 16px 64px; }
-  header { margin-bottom: 28px; }
-  header a { color: var(--accent); text-decoration: none; font-weight: 600; }
-  h1 { font-size: 2rem; line-height: 1.2; margin: 12px 0 4px; }
-  h2 { font-size: 1.2rem; margin: 36px 0 8px; padding-top: 16px; border-top: 1px solid var(--line); }
-  h3 { font-size: 1rem; margin: 20px 0 4px; }
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<style>${PUBLIC_STYLE}
+  /* Aufteilung wie Startseite und Anmeldung: links grün und fest, rechts der Text */
+  .page { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); min-height: 100vh; }
+  .side { position: sticky; top: 0; height: 100vh; overflow: hidden; display: flex; flex-direction: column; padding: 32px var(--pad) 40px; background: #16302a; color: rgba(232, 239, 233, 0.82); }
+  .side > div { position: relative; z-index: 1; margin: auto 0; padding: 24px 0; }
+  .brand { display: flex; align-items: center; gap: 10px; color: #fff; font-weight: 680; font-size: 1.02rem; letter-spacing: -0.02em; line-height: 1.55; }
+  .brand:hover { text-decoration: none; }
+  .brand img { width: 28px; height: 28px; flex: none; }
+  .brand small { display: block; margin-top: -1px; font-weight: 500; font-size: 0.78rem; letter-spacing: 0; color: rgba(232, 239, 233, 0.6); }
+  .side h1 { color: #fff; font-size: clamp(1.85rem, 3.1vw, 3.1rem); font-weight: 650; letter-spacing: -0.03em; line-height: 1.14; margin: 0; overflow-wrap: break-word; hyphens: auto; }
+  .side p { margin: 14px 0 0; }
+  .side nav ol { margin: 24px 0 0; padding-left: 24px; }
+  .side nav li { margin: 3px 0; line-height: 1.55; }
+  .side nav a { color: rgba(232, 239, 233, 0.82); }
+  .side nav a:hover { color: #fff; }
+  .arcs { position: absolute; right: -80px; bottom: -80px; width: clamp(320px, 34vw, 620px); opacity: 0.12; pointer-events: none; }
+  .text { display: flex; flex-direction: column; min-width: 0; padding: 112px var(--pad) 26px; }
+  main { flex: 1; max-width: 42rem; color: var(--text-2); overflow-wrap: break-word; }
+  main > :first-child { margin-top: 0; padding-top: 0; border-top: 0; }
+  h2 { color: var(--text); font-size: 1.45rem; font-weight: 650; letter-spacing: -0.02em; line-height: 1.3; margin: 40px 0 10px; padding-top: 28px; border-top: 1px solid var(--line); }
+  h3 { color: var(--text); font-size: 1.14rem; font-weight: 640; letter-spacing: -0.012em; line-height: 1.35; margin: 24px 0 4px; }
   p, ul { margin: 8px 0; }
-  ul { padding-left: 22px; }
+  ul { padding-left: 20px; }
   li { margin: 4px 0; }
-  a { color: var(--accent); }
-  .muted { color: var(--muted); }
-  footer { margin-top: 48px; padding-top: 16px; border-top: 1px solid var(--line); display: flex; gap: 18px; font-size: 0.9rem; }
-  .todo { padding: 10px 14px; border-radius: 8px; background: #fff3cd; color: #664d03; }
+  main b { color: var(--text); }
+  .todo { padding: 10px 14px; border-radius: 8px; background: #faf0dd; color: #664d03; }
   code { font-size: 0.9em; }
-  nav ol { padding-left: 22px; columns: 2; column-gap: 32px; }
-  @media (max-width: 560px) { nav ol { columns: 1; } h1 { font-size: 1.6rem; } }
+  .public-foot { margin-top: 64px; }
+  @media (max-height: 620px) { .side nav li { margin: 0; line-height: 1.4; } .side nav ol { margin-top: 14px; } }
+  @media (max-width: 900px) {
+    .page { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; }
+    .side { position: relative; height: auto; padding: 22px var(--pad) 32px; }
+    .side > div { margin: 32px 0 0; padding: 0; }
+    .text { padding-top: 48px; }
+  }
 </style>
 </head>
 <body>
+<div class="page">
+<header class="side">
+  <a class="brand" href="/"><img src="/favicon.svg" alt=""><span>kahal.tools<small>${tr('für Gemeinden')}</small></span></a>
+  <div>
+    <h1>${title}</h1>
+    ${aside}
+  </div>
+  ${ARCS}
+</header>
+<div class="text">
 <main>
 ${content}
-<footer><a href="/">kahal.tools</a><a href="/datenschutz?lang=${currentLanguage()}">${tr('Datenschutz')}</a><a href="/impressum?lang=${currentLanguage()}">${tr('Impressum')}</a>${currentLanguage() === 'en' ? '<a href="?lang=de" hreflang="de" lang="de">Deutsch</a>' : '<a href="?lang=en" hreflang="en" lang="en">English</a>'}</footer>
 </main>
+${publicFooter()}
+</div>
+</div>
 </body>
 </html>`;
 }
@@ -80,12 +111,7 @@ function impressum() {
   return shell(
     'Impressum',
     'Impressum von kahal.tools',
-    `<header>
-  <a href="/">kahal.tools</a>
-  <h1>Impressum</h1>
-</header>
-
-<h2>Betreiber und verantwortlich für den Inhalt</h2>
+    `<h2>Betreiber und verantwortlich für den Inhalt</h2>
 ${operatorBlock()}
 
 <h2>Angebot</h2>
@@ -102,29 +128,7 @@ ${operatorBlock()}
   );
 }
 
-/** Fristen kommen aus den Einstellungen des Betreibers, damit die Erklärung immer stimmt */
-function page({ restoreDays, inactiveMonths, warnDays }: LifecycleSettings) {
-  const { email } = config.legal;
-  const operator = operatorBlock();
-  const contact = email ? `<a href="mailto:${esc(email)}">${esc(email)}</a>` : tr('den oben genannten Betreiber');
-  const host = esc(new URL(config.appUrl).host);
-
-  if (currentLanguage() === 'en')
-    return shell(
-      'Privacy policy',
-      'Privacy policy of kahal.tools: which data is processed, for what purpose and where.',
-      privacyEn({ operator, contact, host, updated: UPDATED_EN, restoreDays: days(restoreDays), inactiveMonths, warnDays: days(warnDays) }),
-    );
-
-  return shell('Datenschutzerklärung', 'Datenschutzerklärung von kahal.tools: welche Daten verarbeitet werden, wozu und wo.', `<header>
-  <a href="/">kahal.tools</a>
-  <h1>Datenschutzerklärung</h1>
-  <p class="muted">Stand: ${UPDATED}</p>
-</header>
-
-<p>kahal.tools (${host}) ist eine Webanwendung für Kirchgemeinden. Sie verbindet das Planungstool der Gemeinde (Planning Center oder ChurchTools) mit YouTube-Livestreams, Podcasts und einem Besucherzähler. Diese Erklärung beschreibt, welche Personendaten dabei bearbeitet werden, wozu, wo und wie lange. Sie richtet sich nach dem Schweizer Datenschutzgesetz (DSG) und, soweit anwendbar, nach der EU-Datenschutz-Grundverordnung (DSGVO).</p>
-
-<nav>
+const PRIVACY_NAV = `<nav>
 <ol>
   <li><a href="#verantwortlich">Verantwortlich</a></li>
   <li><a href="#daten">Welche Daten wir bearbeiten</a></li>
@@ -137,7 +141,24 @@ function page({ restoreDays, inactiveMonths, warnDays }: LifecycleSettings) {
   <li><a href="#sicherheit">Sicherheit</a></li>
   <li><a href="#rechte">Deine Rechte</a></li>
 </ol>
-</nav>
+</nav>`;
+
+/** Fristen kommen aus den Einstellungen des Betreibers, damit die Erklärung immer stimmt */
+function page({ restoreDays, inactiveMonths, warnDays }: LifecycleSettings) {
+  const { email } = config.legal;
+  const operator = operatorBlock();
+  const contact = email ? `<a href="mailto:${esc(email)}">${esc(email)}</a>` : tr('den oben genannten Betreiber');
+  const host = esc(new URL(config.appUrl).host);
+
+  if (currentLanguage() === 'en')
+    return shell(
+      'Privacy policy',
+      'Privacy policy of kahal.tools: which data is processed, for what purpose and where.',
+      privacyEn({ operator, contact, host, restoreDays: days(restoreDays), inactiveMonths, warnDays: days(warnDays) }),
+      `<p>Last updated: ${UPDATED_EN}</p>${privacyNavEn}`,
+    );
+
+  return shell('Datenschutzerklärung', 'Datenschutzerklärung von kahal.tools: welche Daten verarbeitet werden, wozu und wo.', `<p>kahal.tools (${host}) ist eine Webanwendung für Kirchgemeinden. Sie verbindet das Planungstool der Gemeinde (Planning Center oder ChurchTools) mit YouTube-Livestreams, Podcasts und einem Besucherzähler. Diese Erklärung beschreibt, welche Personendaten dabei bearbeitet werden, wozu, wo und wie lange. Sie richtet sich nach dem Schweizer Datenschutzgesetz (DSG) und, soweit anwendbar, nach der EU-Datenschutz-Grundverordnung (DSGVO).</p>
 
 <h2 id="verantwortlich">1. Verantwortlich</h2>
 ${operator}
@@ -249,7 +270,7 @@ ${operator}
 
 <h2 id="rechte">10. Deine Rechte</h2>
 <p>Du kannst Auskunft über deine Daten verlangen sowie deren Berichtigung, Löschung, Herausgabe oder die Einschränkung der Bearbeitung. Wende dich dafür an ${contact} oder an einen Administrator deiner Gemeinde. Du hast zudem das Recht, dich beim Eidgenössischen Datenschutz- und Öffentlichkeitsbeauftragten (<a href="https://www.edoeb.admin.ch" rel="noopener">EDÖB</a>) oder, im EU-Raum, bei der zuständigen Aufsichtsbehörde zu beschweren.</p>
-<p>Wird diese Erklärung geändert, gilt die hier veröffentlichte Fassung.</p>`);
+<p>Wird diese Erklärung geändert, gilt die hier veröffentlichte Fassung.</p>`, `<p>Stand: ${UPDATED}</p>${PRIVACY_NAV}`);
 }
 
 legalRouter.get(['/datenschutz', '/privacy'], async (_req, res) => {

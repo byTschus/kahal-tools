@@ -2,8 +2,7 @@ import { tr } from '../lib/i18n';
 import { Download, FileText } from 'lucide-react';
 import { useEffect } from 'react';
 import { useParams } from 'react-router-dom';
-import { Brand } from '../components/Brand';
-import { LanguageSwitch } from '../components/LanguageSwitch';
+import { PublicPage } from '../components/PublicFrame';
 import { Alert, Spinner } from '../components/ui';
 import { useApi } from '../lib/api';
 import { fmtBytes, fmtDate } from '../lib/format';
@@ -37,7 +36,7 @@ export function SharedWikiPage() {
   const fileUrl = (id: string) => `/api/public/wiki/${encodeURIComponent(token)}/files/${id}`;
 
   return (
-    <div className="shared-page">
+    <PublicPage>
       <main className="shared-main">
         {error ? (
           <div className="shared-missing">
@@ -76,10 +75,6 @@ export function SharedWikiPage() {
           </article>
         )}
       </main>
-      <footer className="shared-foot">
-        <Brand subtitle={tr('Werkzeuge für die Gemeinde')} />
-        <LanguageSwitch />
-      </footer>
-    </div>
+    </PublicPage>
   );
 }

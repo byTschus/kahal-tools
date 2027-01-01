@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { Brand } from '../components/Brand';
+import { PublicPage } from '../components/PublicFrame';
 import { Alert, Spinner } from '../components/ui';
 import { api, useAction } from '../lib/api';
 import { tr } from '../lib/i18n';
@@ -18,18 +18,19 @@ export function DemoPage() {
   }, [run]);
 
   return (
-    <main className="demo-entry">
-      <Brand />
-      {error ? (
-        <>
-          <Alert>{error}</Alert>
-          <a className="btn" href="/">
-            {tr('Zur Startseite')}
-          </a>
-        </>
-      ) : (
-        <Spinner label={tr('Demo wird vorbereitet …')} />
-      )}
-    </main>
+    <PublicPage>
+      <main className="demo-entry">
+        {error ? (
+          <>
+            <Alert>{error}</Alert>
+            <a className="btn" href="/">
+              {tr('Zur Startseite')}
+            </a>
+          </>
+        ) : (
+          <Spinner label={tr('Demo wird vorbereitet …')} />
+        )}
+      </main>
+    </PublicPage>
   );
 }

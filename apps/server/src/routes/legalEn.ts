@@ -10,18 +10,12 @@ interface LegalContext {
 interface PrivacyContext extends LegalContext {
   contact: string;
   host: string;
-  updated: string;
   restoreDays: string;
   inactiveMonths: number;
   warnDays: string;
 }
 
-export const impressumEn = ({ operator }: LegalContext) => `<header>
-  <a href="/">kahal.tools</a>
-  <h1>Legal notice</h1>
-</header>
-
-<h2>Operator and responsible for the content</h2>
+export const impressumEn = ({ operator }: LegalContext) => `<h2>Operator and responsible for the content</h2>
 ${operator}
 
 <h2>Service</h2>
@@ -36,16 +30,7 @@ ${operator}
 <h2>Privacy</h2>
 <p>How personal data is processed is described in the <a href="/datenschutz?lang=en">privacy policy</a>.</p>`;
 
-export const privacyEn = ({ operator, contact, host, updated, restoreDays, inactiveMonths, warnDays }: PrivacyContext) => `<header>
-  <a href="/">kahal.tools</a>
-  <h1>Privacy policy</h1>
-  <p class="muted">Last updated: ${updated}</p>
-</header>
-
-<p>kahal.tools (${host}) is a web application for churches. It connects the church’s planning tool (Planning Center or ChurchTools) with YouTube livestreams, podcasts and an attendance counter. This policy describes which personal data is processed, for what purpose, where and for how long. It is based on the Swiss Federal Act on Data Protection (FADP) and, where applicable, the EU General Data Protection Regulation (GDPR).</p>
-<p>This is a translation. If the two versions differ, the <a href="/datenschutz?lang=de" hreflang="de">German version</a> applies.</p>
-
-<nav>
+export const privacyNavEn = `<nav>
 <ol>
   <li><a href="#verantwortlich">Who is responsible</a></li>
   <li><a href="#daten">Which data we process</a></li>
@@ -58,7 +43,10 @@ export const privacyEn = ({ operator, contact, host, updated, restoreDays, inact
   <li><a href="#sicherheit">Security</a></li>
   <li><a href="#rechte">Your rights</a></li>
 </ol>
-</nav>
+</nav>`;
+
+export const privacyEn = ({ operator, contact, host, restoreDays, inactiveMonths, warnDays }: PrivacyContext) => `<p>kahal.tools (${host}) is a web application for churches. It connects the church’s planning tool (Planning Center or ChurchTools) with YouTube livestreams, podcasts and an attendance counter. This policy describes which personal data is processed, for what purpose, where and for how long. It is based on the Swiss Federal Act on Data Protection (FADP) and, where applicable, the EU General Data Protection Regulation (GDPR).</p>
+<p>This is a translation. If the two versions differ, the <a href="/datenschutz?lang=de" hreflang="de">German version</a> applies.</p>
 
 <h2 id="verantwortlich">1. Who is responsible</h2>
 ${operator}

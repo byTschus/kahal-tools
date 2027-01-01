@@ -1,9 +1,8 @@
 import { getLanguage, rich, tr } from '../lib/i18n';
-import { ArrowLeft, ArrowRight, Gift, QrCode, Server } from 'lucide-react';
+import { ArrowLeft, ArrowRight } from 'lucide-react';
 import { type FormEvent, type ReactNode, useEffect, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
-import { Arcs, Brand } from '../components/Brand';
-import { LanguageSwitch } from '../components/LanguageSwitch';
+import { ClaimPane, PublicFooter, PublicHeader } from '../components/PublicFrame';
 import { CopyField } from '../components/CopyField';
 import { Alert, Avatar, Button, Field, Spinner } from '../components/ui';
 import { api, useAction, useApi } from '../lib/api';
@@ -22,52 +21,21 @@ interface Provider {
 
 function AuthShell({ children, wide }: { children: ReactNode; wide?: boolean }) {
   return (
-    <div className="auth-page">
-      <aside className="auth-aside">
-        <Brand subtitle={tr('für Gemeinden')} />
-        <div>
-          <h2>{tr('Dein Livestream entsteht aus dem Gottesdienstplan, und die Predigt wird danach automatisch zum Podcast.')}</h2>
-          <ul>
-            <li>
-              <QrCode size={18} />
-              <span>
-                <b>{tr('Defekte per QR-Code melden')}</b>{tr('Dazu Besucherzähler, Material, Wiki und Passwörter.')}
-              </span>
-            </li>
-            <li>
-              <Gift size={18} />
-              <span>
-                <b>{tr('Gratis, für immer')}</b>{tr('Keine Abos, keine bezahlte Version, keine Werbung.')}
-              </span>
-            </li>
-            <li>
-              <Server size={18} />
-              <span>
-                <b>{tr('Server in der Schweiz')}</b>{tr('Und kein Tracking.')}
-              </span>
-            </li>
-          </ul>
-          <Link to="/" className="auth-about">
-            {tr('Mehr über kahal.tools')}{' '}<ArrowRight size={15} />
+    <div className="public landing auth-page">
+      <PublicHeader />
+      <div className="landing-split landing-hero">
+        <ClaimPane heading="h2">
+          <Link to="/" className="btn large">
+            {tr('Mehr über kahal.tools')}
           </Link>
+        </ClaimPane>
+        <div className="auth-side">
+          <main className="auth-main">
+            <div className={`auth-card ${wide ? 'wide' : ''}`}>{children}</div>
+          </main>
+          <PublicFooter />
         </div>
-        <small style={{ color: 'rgba(232,239,233,0.5)' }}>{tr('Verbunden mit Planning Center und ChurchTools')}</small>
-        <Arcs />
-      </aside>
-      <main className="auth-main">
-        <div className={`auth-card ${wide ? 'wide' : ''}`}>
-          <div className="auth-mobile-brand">
-            <Brand />
-          </div>
-          {children}
-        </div>
-        <nav className="auth-legal" aria-label={tr('Rechtliches')}>
-          <Link to="/">{tr('Über kahal.tools')}</Link>
-          <a href={`/datenschutz?lang=${getLanguage()}`}>{tr('Datenschutz')}</a>
-          <a href={`/impressum?lang=${getLanguage()}`}>{tr('Impressum')}</a>
-          <LanguageSwitch />
-        </nav>
-      </main>
+      </div>
     </div>
   );
 }

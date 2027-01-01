@@ -168,6 +168,8 @@ export const en: Record<string, string> = {
   'ausgemustert': 'retired',
   'Datenschutz': 'Privacy',
   'Impressum': 'Legal notice',
+  'Startseite': 'Home',
+  'für Gemeinden': 'for churches',
   'Nicht gefunden': 'Not found',
   'Seite nicht gefunden': 'Page not found',
   'Der Link ist ungültig oder nicht mehr aktiv.': 'The link is invalid or no longer active.',

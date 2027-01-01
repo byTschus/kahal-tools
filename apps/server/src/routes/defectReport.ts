@@ -2,6 +2,7 @@ import { Router, type Request, type Response } from 'express';
 import { prisma } from '../db.js';
 import { detectImageType, parseMultipart } from '../lib/multipart.js';
 import { currentLanguage, msg, tr } from '../lib/i18n.js';
+import { PUBLIC_STYLE, publicFooter } from '../lib/publicPage.js';
 import { createLimiter } from '../lib/rateLimit.js';
 import { createDefectReport } from '../services/material.js';
 import { chosenLanguage, LANGUAGE_FIELDS, requestedLanguage, usePageLanguage } from '../services/language.js';
@@ -27,7 +28,7 @@ const STATUS_LABEL: Record<string, string> = { ok: '', defect: msg('bereits als 
 const rateLimited = createLimiter({ max: 10, windowMs: 3600_000 });
 
 /** Eigene, strenge Policy: kein JavaScript, Bilder und Formular nur von hier, nicht einbettbar */
-const PAGE_CSP = "default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'";
+const PAGE_CSP = "default-src 'none'; style-src 'unsafe-inline'; font-src 'self'; img-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'";
 
 /** Findet die Gemeinde und stellt die Seite auf ihre Sprache (oder die gewählte) um */
 async function tenantForToken(req: Request) {
@@ -51,24 +52,19 @@ function page(title: string, churchName: string, content: string) {
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
 <title>${esc(title)} – ${esc(churchName)}</title>
-<style>
-  :root { color-scheme: light dark; --bg: #f6f7f5; --card: #fff; --text: #1d2420; --muted: #5d6a63; --accent: #1f6f5c; --line: #dfe5e1; --field: #fff; --danger: #b42318; --ok-bg: #e7f4ee; }
-  @media (prefers-color-scheme: dark) { :root { --bg: #111513; --card: #181d1a; --text: #e8efe9; --muted: #9aa8a0; --accent: #5cb59b; --line: #2a322e; --field: #111513; --danger: #f97066; --ok-bg: #16302a; } }
-  * { box-sizing: border-box; }
-  body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif; }
-  main { max-width: 560px; margin: 0 auto; padding: 32px 16px 56px; }
+<style>${PUBLIC_STYLE}  main { max-width: 560px; margin: 0 auto; padding: 32px 16px 56px; }
   .church { color: var(--muted); font-weight: 600; font-size: 0.9rem; }
   h1 { font-size: 1.6rem; line-height: 1.25; margin: 6px 0 18px; }
   .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 22px; }
   label { display: block; font-weight: 600; font-size: 0.9rem; margin: 16px 0 6px; }
   label:first-child { margin-top: 0; }
-  input, select, textarea { width: 100%; font: inherit; color: var(--text); background: var(--field); border: 1px solid var(--line); border-radius: 9px; padding: 10px 12px; }
+  input, select, textarea { width: 100%; font: inherit; font-size: 16px; color: var(--text); background: var(--field); border: 1px solid var(--line); border-radius: 9px; padding: 10px 12px; }
   textarea { min-height: 130px; resize: vertical; }
   input[type=file] { padding: 8px; }
   input[type=file]::file-selector-button { font: inherit; font-weight: 600; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 7px; padding: 6px 12px; margin-right: 10px; cursor: pointer; }
   input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
   .hint { color: var(--muted); font-size: 0.85rem; margin-top: 4px; }
-  button { margin-top: 20px; width: 100%; font: inherit; font-weight: 600; color: #fff; background: var(--accent); border: 0; border-radius: 9px; padding: 12px; cursor: pointer; }
+  button { margin-top: 20px; width: 100%; font: inherit; font-weight: 600; color: var(--on-accent); background: var(--accent); border: 0; border-radius: 9px; padding: 12px; cursor: pointer; }
   .article { display: flex; gap: 14px; align-items: center; margin-bottom: 18px; }
   .article img { width: 64px; height: 64px; object-fit: contain; border-radius: 9px; background: #fff; border: 1px solid var(--line); }
   .article b { display: block; }
@@ -76,15 +72,14 @@ function page(title: string, churchName: string, content: string) {
   .error { color: var(--danger); font-weight: 600; margin: 0 0 12px; }
   .ok { background: var(--ok-bg); border-radius: 12px; padding: 18px; }
   .hp { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
-  a { color: var(--accent); }
-  footer { margin-top: 28px; color: var(--muted); font-size: 0.85rem; display: flex; gap: 16px; }
+  .public-foot { margin-top: 40px; }
 </style>
 </head>
 <body>
 <main>
 <div class="church">${esc(churchName)}</div>
 ${content}
-<footer><span>kahal.tools</span><a href="/datenschutz?lang=${currentLanguage()}">${tr('Datenschutz')}</a><a href="/impressum?lang=${currentLanguage()}">${tr('Impressum')}</a>${currentLanguage() === 'en' ? '<a href="?lang=de" hreflang="de" lang="de">Deutsch</a>' : '<a href="?lang=en" hreflang="en" lang="en">English</a>'}</footer>
+${publicFooter()}
 </main>
 </body>
 </html>`;

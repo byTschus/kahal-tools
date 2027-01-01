@@ -1,16 +1,10 @@
-import { ArrowRight, BookOpen, CalendarDays, Check, EyeOff, Gift, KeyRound, Mic, Package, QrCode, Radio, Server, Users, type LucideIcon } from 'lucide-react';
+import { ArrowRight, BookOpen, CalendarDays, Check, KeyRound, Mic, Package, QrCode, Radio, Users, type LucideIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { Arcs, Brand } from '../components/Brand';
-import { LanguageSwitch } from '../components/LanguageSwitch';
+import { Arcs } from '../components/Brand';
 import { NameAndLogo } from '../components/NameAndLogo';
+import { ClaimPane, PublicFooter, PublicHeader } from '../components/PublicFrame';
 import { getLanguage, rich, tr } from '../lib/i18n';
-
-const FACTS: { icon: LucideIcon; title: string }[] = [
-  { icon: Gift, title: tr('Gratis, für immer') },
-  { icon: Server, title: tr('Server in der Schweiz') },
-  { icon: EyeOff, title: tr('Kein Tracking') },
-];
 
 const MORE: { icon: LucideIcon; name: string; text: string }[] = [
   { icon: Users, name: tr('Besucherzähler'), text: tr('Besucher vor Ort und im Livestream erfassen und auswerten.') },
@@ -38,60 +32,41 @@ function Step({ icon: Icon, label, title, children }: { icon: LucideIcon; label:
 export function LandingPage() {
   const en = getLanguage() === 'en';
   return (
-    <div className="landing">
-      <header className="landing-top">
-        <Brand subtitle={tr('für Gemeinden')} />
+    <div className="public landing">
+      <PublicHeader>
         <Link to="/login" className="btn">
           {tr('Anmelden')}
         </Link>
-      </header>
+      </PublicHeader>
 
       <main>
         <section className="landing-split landing-hero">
-          <div className="landing-pane landing-pane-green">
-            <div className="landing-claim">
-              <h1>{tr('Dein Livestream entsteht aus dem Gottesdienstplan, und die Predigt wird danach automatisch zum Podcast.')}</h1>
-              <p>{tr('kahal.tools verbindet Planning Center oder ChurchTools mit YouTube und eurem Podcast. Titel, Startzeit, Bild und Bibelstelle stehen schon im Plan, also tippt sie niemand nochmals ab.')}</p>
-              <div className="landing-actions">
-                <Link to="/demo" className="btn primary large">
-                  {tr('Demo ansehen')}{' '}<ArrowRight size={16} />
-                </Link>
-                <Link to="/login" className="btn large">
-                  {tr('Eigene Gemeinde einrichten')}
-                </Link>
-              </div>
-              <small>{tr('Die Demo braucht kein Konto.')}</small>
-            </div>
-            <ul className="landing-facts" aria-label={tr('Kosten und Datenschutz')}>
-              {FACTS.map(({ icon: Icon, title }) => (
-                <li key={title}>
-                  <Icon size={18} strokeWidth={1.8} /> {title}
-                </li>
-              ))}
-            </ul>
-            <Arcs />
-          </div>
+          <ClaimPane heading="h1">
+            <Link to="/login" className="btn large">
+              {tr('Eigene Gemeinde einrichten')}
+            </Link>
+          </ClaimPane>
           <div className="landing-pane landing-pane-center">
-          <ol className="landing-flow" aria-label={tr('Vom Plan zum Podcast')}>
-            <Step icon={CalendarDays} label={tr('Plan')} title={en ? 'When the storm comes' : 'Wenn der Sturm kommt'}>
-              <span>{en ? 'Sunday, 10:00' : 'Sonntag, 10:00 Uhr'}</span>
-              <span>{en ? 'Sermon: Mark 4:35–41' : 'Predigt: Markus 4,35–41'}</span>
-            </Step>
-            <Step icon={Radio} label={tr('Livestream')} title={en ? 'When the storm comes | Anchored' : 'Wenn der Sturm kommt | Fest verankert'}>
-              <span>{tr('Angelegt auf YouTube, mit Bild und Beschreibung')}</span>
-              <span className="landing-ok">
-                <Check size={14} />
-                {tr('Startet um 9:55 Uhr')}
-              </span>
-            </Step>
-            <Step icon={Mic} label={tr('Podcast')} title={en ? 'When the storm comes' : 'Wenn der Sturm kommt'}>
-              <span>{tr('Predigt ausgeschnitten, Ton angeglichen')}</span>
-              <span className="landing-ok">
-                <Check size={14} />
-                {tr('Im Feed für Apple Podcasts und Spotify')}
-              </span>
-            </Step>
-          </ol>
+            <ol className="landing-flow" aria-label={tr('Vom Plan zum Podcast')}>
+              <Step icon={CalendarDays} label={tr('Plan')} title={en ? 'When the storm comes' : 'Wenn der Sturm kommt'}>
+                <span>{en ? 'Sunday, 10:00' : 'Sonntag, 10:00 Uhr'}</span>
+                <span>{en ? 'Sermon: Mark 4:35–41' : 'Predigt: Markus 4,35–41'}</span>
+              </Step>
+              <Step icon={Radio} label={tr('Livestream')} title={en ? 'When the storm comes | Anchored' : 'Wenn der Sturm kommt | Fest verankert'}>
+                <span>{tr('Angelegt auf YouTube, mit Bild und Beschreibung')}</span>
+                <span className="landing-ok">
+                  <Check size={14} />
+                  {tr('Startet um 9:55 Uhr')}
+                </span>
+              </Step>
+              <Step icon={Mic} label={tr('Podcast')} title={en ? 'When the storm comes' : 'Wenn der Sturm kommt'}>
+                <span>{tr('Predigt ausgeschnitten, Ton angeglichen')}</span>
+                <span className="landing-ok">
+                  <Check size={14} />
+                  {tr('Im Feed für Apple Podcasts und Spotify')}
+                </span>
+              </Step>
+            </ol>
           </div>
         </section>
 
@@ -176,13 +151,7 @@ export function LandingPage() {
         </section>
       </main>
 
-      <footer className="landing-foot">
-        <a href="#name">{tr('Name und Logo')}</a>
-        <Link to="/login">{tr('Anmelden')}</Link>
-        <a href="/datenschutz">{tr('Datenschutz')}</a>
-        <a href="/impressum">{tr('Impressum')}</a>
-        <LanguageSwitch />
-      </footer>
+      <PublicFooter />
     </div>
   );
 }
