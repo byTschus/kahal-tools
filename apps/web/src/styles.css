@@ -1014,6 +1014,23 @@ button.timeline-bar:hover { filter: brightness(1.12); }
   .landing .landing-facts { display: flex; flex-wrap: wrap; gap: 10px 26px; }
   .public-foot .language-switch { margin-left: 0; }
 }
+/* Wechsel zwischen Startseite und Anmeldung (lib/sideMorph.ts): links bleibt alles stehen, rechts werden die Karten zum Formular.
+   Der Platz der Bildlaufleiste bleibt frei, damit dabei nichts verrutscht */
+:root:has(.landing) { scrollbar-gutter: stable; }
+::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation-duration: 0.36s; animation-timing-function: var(--ease); }
+@media (min-width: 901px) {
+  .side-morph :is(.landing-flow, .auth-card) { view-transition-name: side; }
+}
+/* Der Rest ist auf beiden Seiten gleich: gar nicht überblenden, sonst schimmert die grüne Fläche */
+.side-morph::view-transition-old(root) { display: none; }
+.side-morph::view-transition-new(root) { animation: none; }
+::view-transition-old(side), ::view-transition-new(side) { height: 100%; object-fit: none; object-position: center; overflow: clip; }
+/* Nacheinander, damit sich die Texte nicht überlagern */
+::view-transition-old(side) { animation: side-out 0.14s ease-in both; }
+::view-transition-new(side) { animation: side-in 0.3s var(--ease) 0.12s both; }
+@keyframes side-out { to { opacity: 0; transform: scale(0.97); } }
+@keyframes side-in { from { opacity: 0; transform: scale(0.97); } }
+
 /* Auf grossen Bildschirmen wächst alles gleichmässig mit, aber nur auf den öffentlichen Seiten */
 @media (min-width: 1600px) {
   :root:has(.public) { font-size: 16.5px; }

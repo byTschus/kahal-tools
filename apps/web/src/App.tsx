@@ -5,6 +5,7 @@ import { Spinner } from './components/ui';
 import { useApi } from './lib/api';
 import { MeProvider } from './lib/auth';
 import { setTimeZone } from './lib/format';
+import { useSideMorph } from './lib/sideMorph';
 import type { Me } from './lib/types';
 
 // Öffentlich geteilte Anleitung: braucht den Wiki-Editor zum Anzeigen
@@ -28,10 +29,13 @@ const WikiPage = lazy(() => import('./pages/WikiPage').then((m) => ({ default: m
 const OperatorApp = lazy(() => import('./pages/operator/OperatorApp').then((m) => ({ default: m.OperatorApp })));
 
 export function App() {
-  const location = useLocation();
-  const isPublic = location.pathname === '/login' || location.pathname.startsWith('/login/') || location.pathname === '/ueber' || location.pathname === '/demo' || location.pathname.startsWith('/anleitung/');
-  const isOperator = /^\/operator(\/|$)/.test(location.pathname);
-  const { data: me, error, loading, reload } = useApi<Me>(isPublic || isOperator ? null : '/api/me');
+  const { pathname } = useLocation();
+  const withoutAccount = pathname === '/ueber' || pathname === '/demo' || pathname.startsWith('/anleitung/');
+  const isOperator = /^\/operator(\/|$)/.test(pathname);
+  // Auch auf der Anmeldeseite: dann steht beim Wechsel zur Startseite schon fest, was dort zu zeigen ist
+  const { data: me, error, loading, reload } = useApi<Me>(withoutAccount || isOperator ? null : '/api/me');
+  const location = useSideMorph(!me);
+  const isPublic = withoutAccount || location.pathname === '/login' || location.pathname.startsWith('/login/');
 
   useEffect(() => {
     if (me) setTimeZone(me.tenant.timeZone);
@@ -46,7 +50,7 @@ export function App() {
   if (isPublic)
     return (
       <Suspense fallback={<Spinner />}>
-      <Routes>
+      <Routes location={location}>
         <Route path="/setup" element={<Navigate to="/login" replace />} />
         <Route path="/login/:slug?" element={<LoginPage />} />
         <Route path="/demo" element={<DemoPage />} />
