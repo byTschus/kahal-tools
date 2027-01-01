@@ -59,8 +59,8 @@ export function ClaimPane({ heading: Heading, children }: { heading: 'h1' | 'h2'
   return (
     <div className="landing-pane landing-pane-green">
       <div className="landing-claim">
-        <Heading>{tr('Dein Livestream entsteht aus dem Gottesdienstplan, und die Predigt wird danach automatisch zum Podcast.')}</Heading>
-        <p>{tr('kahal.tools verbindet Planning Center oder ChurchTools mit YouTube und eurem Podcast. Titel, Startzeit, Bild und Bibelstelle stehen schon im Plan, also tippt sie niemand nochmals ab.')}</p>
+        <Heading>{tr('Vom Plan zum Livestream und Podcast.')}</Heading>
+        <p>{tr('Verbindet Planning Center oder ChurchTools mit YouTube und eurem Podcast. Ohne Abtippen.')}</p>
         <div className="landing-actions">
           <Link to="/demo" className="btn primary large">
             {tr('Demo ansehen')}{' '}<ArrowRight size={16} />

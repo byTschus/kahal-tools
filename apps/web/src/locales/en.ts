@@ -1495,8 +1495,8 @@ export const en: Record<string, string> = {
   'Dateien dieser Seite': 'Files of this page',
   'Weitere Aktionen': 'More actions',
   // Startseite und Demo
-  'Dein Livestream entsteht aus dem Gottesdienstplan, und die Predigt wird danach automatisch zum Podcast.': 'Your livestream is created from the service plan, and the sermon then becomes a podcast automatically.',
-  'kahal.tools verbindet Planning Center oder ChurchTools mit YouTube und eurem Podcast. Titel, Startzeit, Bild und Bibelstelle stehen schon im Plan, also tippt sie niemand nochmals ab.': 'kahal.tools connects Planning Center or ChurchTools with YouTube and your podcast. Title, start time, artwork and Bible passage are already in the plan, so nobody has to type them again.',
+  'Vom Plan zum Livestream und Podcast.': 'From plan to livestream and podcast.',
+  'Verbindet Planning Center oder ChurchTools mit YouTube und eurem Podcast. Ohne Abtippen.': 'Connects Planning Center or ChurchTools with YouTube and your podcast. No retyping.',
   'Demo ansehen': 'View the demo',
   'Eigene Gemeinde einrichten': 'Set up your church',
   'Die Demo braucht kein Konto.': 'The demo needs no account.',
