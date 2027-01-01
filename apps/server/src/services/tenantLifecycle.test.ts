@@ -96,6 +96,21 @@ async function fullTenant() {
   }
   await prisma.defectReport.create({ data: { ...t, articleId: article.id, reporterName: 'Lea', description: 'defekt', files: { create: { ...t, ...file } } } });
 
+  const customer = await prisma.customer.create({ data: { ...t, name: 'Verein' } });
+  await prisma.rental.create({
+    data: {
+      ...t,
+      title: 'Sommerfest',
+      customerId: customer.id,
+      startDate: START,
+      endDate: START,
+      items: { create: { articleId: article.id, position: 0, name: 'Mikrofon' } },
+      documents: { create: { ...t, kind: 'offer', number: 'OF-2027-001', total: 10, data } },
+    },
+  });
+  await prisma.rentalCounter.create({ data: { ...t, kind: 'offer', year: 2027, last: 1 } });
+  await prisma.rentalLogo.create({ data: { ...t, mimeType: 'image/png', data } });
+
   const category = await prisma.passwordCategory.create({ data: { ...t, name: 'Streaming' } });
   const entry = await prisma.passwordEntry.create({ data: { ...t, categoryId: category.id, title: 'YouTube', secret: 'x' } });
   await prisma.passwordLog.create({ data: { ...t, entryId: entry.id, title: 'YouTube', userName: 'Anna', action: 'reveal' } });

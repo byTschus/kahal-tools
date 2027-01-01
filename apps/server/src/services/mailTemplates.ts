@@ -133,6 +133,32 @@ Gemeldet von: {{kontakt}}
       button: 'Meldung öffnen',
     },
   },
+  rental: {
+    label: 'Vermietung von Material',
+    description: 'An die Verantwortlichen, wenn eine Vermietung definitiv wird und wenn eine definitive geändert oder abgesagt wird.',
+    variables: {
+      vorname,
+      gemeinde,
+      was: { label: 'Was passiert ist', sample: 'Material ist vermietet' },
+      titel: { label: 'Titel der Vermietung', sample: 'Sommerfest' },
+      kunde: { label: 'Kundin oder Kunde', sample: 'Verein Beispiel' },
+      zeitraum: { label: 'Zeitraum, in dem das Material fehlt', sample: '12.03.2027 bis 14.03.2027' },
+      material: { label: 'Liste des Materials', sample: '- 2 × Funkmikrofon\n- 1 × Mischpult' },
+    },
+    required: ['zeitraum', 'material'],
+    sampleLink: '/material?tab=rentals',
+    defaults: {
+      subject: '{{was}}: {{titel}} ({{zeitraum}})',
+      heading: '{{was}}: {{titel}}',
+      body: `Hallo {{vorname}}
+
+Zeitraum: {{zeitraum}}
+Kunde: {{kunde}}
+
+{{material}}`,
+      button: 'Vermietung ansehen',
+    },
+  },
   automationError: {
     label: 'Fehler einer Automatik',
     description: 'An die Person, die die Automatik für Livestreams oder Podcasts eingeschaltet hat.',

@@ -1,4 +1,4 @@
-import { ArrowUpDown, Boxes, Plus } from 'lucide-react';
+import { ArrowUpDown, Boxes, HandCoins, Plus } from 'lucide-react';
 import { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Button, PageHeader, Tabs } from '../components/ui';
@@ -13,6 +13,12 @@ import { GroupModal } from './material/GroupModal';
 import { ReportList } from './material/Reports';
 import type { Article, ArticleGroup, DefectReport } from './material/shared';
 import { MaterialTransferModal } from './MaterialTransfer';
+import { RentalCalendar } from './rental/RentalCalendar';
+import { RentalEditor } from './rental/RentalEditor';
+import { RentalList } from './rental/RentalList';
+import type { RentalSummary } from './rental/shared';
+
+type Tab = 'articles' | 'reports' | 'rentals' | 'calendar';
 
 /**
  * Was gerade bearbeitet wird: Artikel-ID, "new" (neuer Artikel), "new:<baugruppe>" (neuer Artikel in einer Baugruppe),
@@ -23,10 +29,20 @@ type Editing = string;
 export function MaterialPage() {
   const can = useCan();
   const [params, setParams] = useSearchParams();
-  const tab = params.get('tab') === 'reports' ? 'reports' : 'articles';
-  const { data: articles, loading, error, reload } = useApi<Article[]>('/api/material/articles');
-  const { data: groups, reload: reloadGroups } = useApi<ArticleGroup[]>('/api/material/groups');
-  const { data: reports, reload: reloadReports } = useApi<DefectReport[]>('/api/material/reports');
+  const material = can('material', 'view');
+  const rental = can('rental', 'view');
+  const allowed: Tab[] = [...(material ? (['articles', 'reports'] as const) : []), ...(rental ? (['rentals'] as const) : []), ...(material || rental ? (['calendar'] as const) : [])];
+  const tab = allowed.find((t) => t === params.get('tab')) ?? allowed[0] ?? 'articles';
+  /** Geöffnete Vermietung: ID oder "new" */
+  const openRental = tab === 'rentals' ? params.get('rental') : null;
+  const { data: articles, loading, error, reload } = useApi<Article[]>(material ? '/api/material/articles' : null);
+  const { data: groups, reload: reloadGroups } = useApi<ArticleGroup[]>(material ? '/api/material/groups' : null);
+  const { data: reports, reload: reloadReports } = useApi<DefectReport[]>(material ? '/api/material/reports' : null);
+  const rentals = useApi<RentalSummary[]>(rental ? '/api/rental/rentals' : null);
+  /** Artikel für eine neue Vermietung; gerade erstellte Vermietung (der Editor bleibt dabei offen) */
+  const [preselect, setPreselect] = useState<string[]>([]);
+  const [created, setCreated] = useState<string | null>(null);
+  const [editorKey, setEditorKey] = useState(0);
   const [editing, setEditing] = useState<Editing | null>(params.get('article'));
   const [transfer, setTransfer] = useState(false);
   const docked = useWide();
@@ -35,10 +51,17 @@ export function MaterialPage() {
   const openCount = reports?.filter((r) => r.status !== 'resolved').length ?? 0;
   const articleCount = articles?.filter((a) => a.status !== 'retired').length;
 
-  const setTab = (t: string) => setParams(t === 'reports' ? { tab: t } : {});
+  const setTab = (t: string) => setParams(t === 'articles' ? {} : { tab: t });
+  const showRental = (id: string, ids: string[] = []) => {
+    setPreselect(ids);
+    setCreated(null);
+    setEditorKey((k) => k + 1);
+    setEditing(null);
+    setParams({ tab: 'rentals', rental: id });
+  };
   const close = () => {
     setEditing(null);
-    if (params.get('article')) setParams(tab === 'reports' ? { tab } : {});
+    if (params.get('article')) setParams(tab === 'articles' ? {} : { tab });
   };
   const refresh = () => {
     void reload();
@@ -49,10 +72,17 @@ export function MaterialPage() {
   return (
     <>
       <PageHeader title="Material" description="Geräte, Quittungen und Defekte der Technik.">
-        <Button icon={ArrowUpDown} onClick={() => setTransfer(true)}>
-          Import / Export
-        </Button>
-        {can('material', 'create') && (
+        {tab === 'articles' && material && (
+          <Button icon={ArrowUpDown} onClick={() => setTransfer(true)}>
+            Import / Export
+          </Button>
+        )}
+        {(tab === 'rentals' || tab === 'calendar') && can('rental', 'create') && openRental !== 'new' && (
+          <Button variant="primary" icon={HandCoins} onClick={() => confirmLeave() && showRental('new')}>
+            Neue Vermietung
+          </Button>
+        )}
+        {(tab === 'articles' || tab === 'reports') && can('material', 'create') && (
           <>
             <Button icon={Boxes} onClick={() => open('group:new')}>
               Neue Baugruppe
@@ -68,15 +98,33 @@ export function MaterialPage() {
         tabs={[
           { key: 'articles', label: `Material${articleCount != null ? ` (${articleCount})` : ''}` },
           { key: 'reports', label: openCount ? `Meldungen (${openCount} offen)` : 'Meldungen' },
-        ]}
+          { key: 'rentals', label: 'Vermietungen' },
+          { key: 'calendar', label: 'Kalender' },
+        ].filter((t) => allowed.includes(t.key as Tab))}
         value={tab}
         onChange={(t) => confirmLeave() && (close(), setTab(t))}
       />
       <Workspace>
         {tab === 'articles' ? (
-          <ArticleList articles={articles} groups={groups} loading={loading} error={error?.message} selected={editing} compact={docked && Boolean(editing)} onOpen={open} onChanged={refresh} />
-        ) : (
+          <ArticleList articles={articles} groups={groups} loading={loading} error={error?.message} selected={editing} compact={docked && Boolean(editing)} onOpen={open} onChanged={refresh} onRent={can('rental', 'create') ? (ids) => confirmLeave() && showRental('new', ids) : undefined} />
+        ) : tab === 'reports' ? (
           <ReportList reports={reports} articles={articles ?? []} groups={groups ?? []} highlight={params.get('report')} onChanged={refresh} onOpenArticle={open} />
+        ) : tab === 'calendar' ? (
+          <RentalCalendar onOpen={rental ? showRental : undefined} />
+        ) : openRental ? (
+          <RentalEditor
+            key={`${editorKey}:${openRental === created ? 'new' : openRental}`}
+            id={openRental === 'new' ? null : openRental}
+            preselect={preselect}
+            onCreated={(id) => {
+              setCreated(id);
+              setParams({ tab: 'rentals', rental: id }, { replace: true });
+            }}
+            onClose={() => setTab('rentals')}
+            onChanged={() => void rentals.reload()}
+          />
+        ) : (
+          <RentalList rentals={rentals.data} loading={rentals.loading} error={rentals.error?.message} onOpen={showRental} />
         )}
         {transfer && <MaterialTransferModal onClose={() => setTransfer(false)} onImported={refresh} />}
         {/* Erst anzeigen, wenn Baugruppen und Artikel geladen sind (Startwerte der Dialoge) */}

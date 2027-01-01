@@ -1,4 +1,4 @@
-import { BookOpen, KeyRound, LayoutGrid, LogOut, Menu, Mic, Package, PanelLeftClose, PanelLeftOpen, Radio, Settings, Users, X, type LucideIcon } from 'lucide-react';
+import { BookOpen, HandCoins, KeyRound, LayoutGrid, LogOut, Menu, Mic, Package, PanelLeftClose, PanelLeftOpen, Radio, Settings, Users, X, type LucideIcon } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
 import { logoutFrom, useMe } from '../lib/auth';
@@ -13,6 +13,7 @@ export const TOOL_META: Record<ToolKey, { icon: LucideIcon; path: string; descri
   podcast: { icon: Mic, path: '/podcast', description: 'Predigten aus Streams schneiden und veröffentlichen' },
   visitors: { icon: Users, path: '/visitors', description: 'Besucher erfassen und auswerten' },
   material: { icon: Package, path: '/material', description: 'Technik-Material erfassen und Defekte melden' },
+  rental: { icon: HandCoins, path: '/material?tab=rentals', description: 'Material vermieten, Offerten und Rechnungen erstellen' },
   wiki: { icon: BookOpen, path: '/wiki', description: 'Anleitungen schreiben und nachschlagen' },
   passwords: { icon: KeyRound, path: '/passwords', description: 'Zugangsdaten sicher ablegen und teilen' },
 };
@@ -31,7 +32,8 @@ export function Layout({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(false);
   const [collapsed, setCollapsed] = usePref('nav.collapsed', false);
   const location = useLocation();
-  const visibleTools = me.tools.filter((t) => me.permissions[t.key]?.includes('view'));
+  // Die Vermietung ist ein Teil des Materials; einen eigenen Eintrag braucht nur, wer das Material selbst nicht sieht
+  const visibleTools = me.tools.filter((t) => me.permissions[t.key]?.includes('view') && !(t.key === 'rental' && me.permissions.material?.includes('view')));
   const canSettings = me.user.isAdmin || Object.values(me.permissions).some((a) => a?.includes('settings'));
 
   const logout = () => logoutFrom(me.tenant.slug);

@@ -4,6 +4,7 @@ import {
   isSupportedVersion,
   MIN_VERSION,
   normalizeHost,
+  toContact,
   toDetail,
   toPerson,
   toSummary,
@@ -294,5 +295,17 @@ class ChurchToolsClient implements PlanningClient {
   async searchPeople(query: string) {
     const params = new URLSearchParams({ [query.includes('@') ? 'email' : 'query']: query, is_archived: 'false', page: '1', limit: '25' });
     return (await this.get<CtPerson[]>(`/persons?${params}`)).filter((p) => p.id > 0).map(toPerson);
+  }
+
+  async getPersonContact(id: string) {
+    if (!/^\d+$/.test(id)) throw new HttpError(400, 'Ungültige Person');
+    return toContact(await this.get<CtPerson>(`/persons/${id}`));
+  }
+
+  /** Die API von ChurchTools liefert keine Adresse der Gemeinde, nur Name, Website und Logo */
+  async getOrgContact() {
+    const host = new URL(this.baseUrl).hostname;
+    const instance = await readInstance(host);
+    return { name: instance.name ?? host, website: instance.siteUrl, logoUrl: instance.avatarUrl };
   }
 }

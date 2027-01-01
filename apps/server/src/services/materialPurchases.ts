@@ -32,7 +32,7 @@ export const presentPurchase = (p: PurchaseWithCount) => ({
 });
 
 /** Artikel für die API (mit Käufen, Preise als Zahl) */
-export const presentArticle = <T extends Article & { purchases: PurchaseWithCount[] }>({ purchases, ...a }: T) => ({ ...a, purchases: purchases.map(presentPurchase) });
+export const presentArticle = <T extends Article & { purchases: PurchaseWithCount[] }>({ purchases, ...a }: T) => ({ ...a, rentalPrice: num(a.rentalPrice), purchases: purchases.map(presentPurchase) });
 
 /**
  * Zu jedem Eintrag den vorhandenen Kauf finden: über die ID, sonst (z.B. beim Import) über Datum und Preis.

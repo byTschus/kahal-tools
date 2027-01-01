@@ -2,6 +2,7 @@ import { fetchJson, HttpError } from '../../lib/http.js';
 import type {
   OAuthAppCreds,
   PlanningClient,
+  PlanningContact,
   PlanningEventDetail,
   PlanningEventSummary,
   PlanningIdentity,
@@ -28,6 +29,8 @@ interface JsonApiDoc {
   included?: JsonApiResource[];
   links?: { next?: string };
 }
+
+const oneLine = (v: unknown) => (typeof v === 'string' ? v.split(/\s*\n\s*/).filter(Boolean).join(', ') || undefined : undefined);
 
 function tokenResponse(body: any, app: OAuthAppCreds): PlanningTokens {
   return {
@@ -355,6 +358,52 @@ class PcoClient implements PlanningClient {
       if ((err as HttpError).status === 401) throw err;
       return this.searchServicesPeople(query);
     }
+  }
+
+  async getPersonContact(id: string): Promise<PlanningContact> {
+    if (!/^\d+$/.test(id)) throw new HttpError(400, 'Ungültige Person');
+    const doc = await this.get(`/people/v2/people/${id}?include=addresses,emails,phone_numbers`);
+    const person = doc.data as JsonApiResource;
+    /** Haupteintrag, sonst der erste */
+    const pick = (type: string) => {
+      const list = (doc.included ?? []).filter((r) => r.type === type).map((r) => r.attributes);
+      return list.find((a) => a.primary) ?? list[0];
+    };
+    const address = pick('Address');
+    return {
+      name: person.attributes.name ?? `${person.attributes.first_name ?? ''} ${person.attributes.last_name ?? ''}`.trim(),
+      email: pick('Email')?.address,
+      phone: pick('PhoneNumber')?.number,
+      // "street" ist das ältere Feld mit allen Zeilen
+      address: [address?.street_line_1, address?.street_line_2].filter(Boolean).join(', ') || oneLine(address?.street),
+      zip: address?.zip ?? undefined,
+      city: address?.city ?? undefined,
+      country: address?.country_code ?? undefined,
+    };
+  }
+
+  /** Planning Center kennt die Adresse der Gemeinde nur über die Standorte (Campuses) */
+  async getOrgContact(): Promise<PlanningContact> {
+    const [org, campuses] = await Promise.all([
+      this.getOrganization(),
+      this.get('/people/v2/campuses?per_page=25').catch((err: HttpError) => {
+        if (err.status === 401) throw err;
+        return null;
+      }),
+    ]);
+    const list = campuses ? (Array.isArray(campuses.data) ? campuses.data : [campuses.data]) : [];
+    const campus = (list.find((c) => c.attributes.street) ?? list[0])?.attributes;
+    return {
+      name: org.attributes.name,
+      logoUrl: org.attributes.avatar_url ?? undefined,
+      website: org.attributes.contact_website ?? campus?.website ?? undefined,
+      email: campus?.contact_email_address ?? undefined,
+      phone: campus?.phone_number ?? undefined,
+      address: oneLine(campus?.street),
+      zip: campus?.zip ?? undefined,
+      city: campus?.city ?? undefined,
+      country: campus?.country ?? org.attributes.country_code ?? undefined,
+    };
   }
 
   private async searchServicesPeople(query: string) {

@@ -1,4 +1,4 @@
-import type { PlanningEventDetail, PlanningEventSummary, PlanningItem, PlanningPerson } from './types.js';
+import type { PlanningContact, PlanningEventDetail, PlanningEventSummary, PlanningItem, PlanningPerson } from './types.js';
 
 /**
  * Umwandlung der ChurchTools-Daten in die gemeinsame Form der Planungstools (ohne Netzwerkzugriff, damit testbar).
@@ -82,6 +82,14 @@ export interface CtPerson {
   lastName?: string | null;
   email?: string | null;
   imageUrl?: string | null;
+  street?: string | null;
+  addressAddition?: string | null;
+  zip?: string | null;
+  city?: string | null;
+  country?: string | null;
+  mobile?: string | null;
+  phonePrivate?: string | null;
+  phoneWork?: string | null;
 }
 
 const text = (v: unknown) => (typeof v === 'string' ? v.trim() : '');
@@ -227,6 +235,19 @@ export function toPerson(p: CtPerson): PlanningPerson {
     name: [text(p.firstName), text(p.lastName)].filter(Boolean).join(' ') || `Person ${p.id}`,
     email: text(p.email) || undefined,
     avatarUrl: httpUrl(p.imageUrl),
+  };
+}
+
+export function toContact(p: CtPerson): PlanningContact {
+  const { name, email } = toPerson(p);
+  return {
+    name,
+    email,
+    phone: text(p.mobile) || text(p.phonePrivate) || text(p.phoneWork) || undefined,
+    address: [text(p.street), text(p.addressAddition)].filter(Boolean).join(', ') || undefined,
+    zip: text(p.zip) || undefined,
+    city: text(p.city) || undefined,
+    country: text(p.country) || undefined,
   };
 }
 

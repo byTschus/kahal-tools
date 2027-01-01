@@ -22,6 +22,7 @@ const EMPTY = {
   quantity: '1',
   status: 'ok' as ArticleStatus,
   notes: '',
+  rentalPrice: '',
   groupId: '',
 };
 type FormState = typeof EMPTY;
@@ -39,6 +40,7 @@ const toForm = (a: Article): FormState => ({
   quantity: String(a.quantity),
   status: a.status,
   notes: a.notes ?? '',
+  rentalPrice: a.rentalPrice?.toString() ?? '',
   groupId: a.groupId ?? '',
 });
 
@@ -248,6 +250,7 @@ export function ArticleForm({
   const submit = async (another = false) => {
     const body = {
       ...form,
+      rentalPrice: form.rentalPrice === '' ? null : Number(form.rentalPrice),
       // Das neue Bild ersetzt das bisherige erst nach dem Hochladen
       imageUrl: image ? (article?.imageUrl ?? '') : form.imageUrl,
       quantity,
@@ -437,6 +440,11 @@ export function ArticleForm({
           </Field>
           <Field label="Notizen (intern)">
             <textarea className="prose" rows={2} value={form.notes} onChange={(e) => set('notes', e.target.value)} />
+          </Field>
+        </Disclosure>
+        <Disclosure title="Vermietung" summary={form.rentalPrice ? `Mietpreis CHF ${form.rentalPrice}` : 'Mietpreis nach Prozentsatz'}>
+          <Field label="Eigener Mietpreis pro Stück (CHF)" hint="Leer lassen, damit der Prozentsatz des Neupreises aus den Einstellungen gilt. 0 = gratis.">
+            <input type="number" min={0} step="0.05" style={{ maxWidth: 160 }} value={form.rentalPrice} onChange={(e) => set('rentalPrice', e.target.value)} />
           </Field>
         </Disclosure>
         <Disclosure title="Link und Bild" summary={form.productUrl || 'leer'}>

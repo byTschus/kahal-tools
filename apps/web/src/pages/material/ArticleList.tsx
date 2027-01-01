@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowUp, Boxes, Check, CheckSquare, ChevronRight, Columns3, FileText, Package, Pencil, Search } from 'lucide-react';
+import { ArrowDown, ArrowUp, Boxes, Check, CheckSquare, ChevronRight, Columns3, FileText, HandCoins, Package, Pencil, Search } from 'lucide-react';
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Alert, Button, Card, Checkbox, Empty, Spinner } from '../../components/ui';
 import { Rail, type RailItem } from '../../components/Workspace';
@@ -103,6 +103,7 @@ export function ArticleList({
   compact,
   onOpen,
   onChanged,
+  onRent,
 }: {
   articles?: Article[];
   groups?: ArticleGroup[];
@@ -113,6 +114,8 @@ export function ArticleList({
   compact: boolean;
   onOpen: (id: string) => void;
   onChanged: () => void;
+  /** Ausgewählte Artikel vermieten (fehlt ohne das Recht dazu) */
+  onRent?: (ids: string[]) => void;
 }) {
   const can = useCan();
   const [query, setQuery] = useState('');
@@ -276,7 +279,7 @@ export function ArticleList({
             ])}
           </select>
           {!compact && <ColumnMenu columns={columnKeys} onColumns={setColumnKeys} sections={sections} onSections={setSections} />}
-          {can('material', 'edit') && (
+          {(can('material', 'edit') || onRent) && (
             <Button icon={CheckSquare} aria-pressed={Boolean(selected)} aria-label={selected ? 'Auswahl beenden' : 'Auswählen'} onClick={() => setSelected(selected ? null : new Set())}>
               <span className="label-wide">{selected ? 'Auswahl beenden' : 'Auswählen'}</span>
             </Button>
@@ -305,9 +308,16 @@ export function ArticleList({
               <Button size="small" onClick={() => select(shownArticles.map((a) => a.id))}>
                 Alle {shownArticles.length} an/ab
               </Button>
-              <Button size="small" variant="primary" icon={Pencil} disabled={!selected.size} onClick={() => setBulk(true)}>
-                Gemeinsam ändern
-              </Button>
+              {onRent && (
+                <Button size="small" icon={HandCoins} disabled={!selected.size} onClick={() => onRent([...selected])}>
+                  Vermieten
+                </Button>
+              )}
+              {can('material', 'edit') && (
+                <Button size="small" variant="primary" icon={Pencil} disabled={!selected.size} onClick={() => setBulk(true)}>
+                  Gemeinsam ändern
+                </Button>
+              )}
             </div>
           </div>
         )}

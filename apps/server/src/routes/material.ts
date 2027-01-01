@@ -149,6 +149,8 @@ const articleSchema = z.object({
   purchases: z.array(purchaseSchema).max(200).optional(),
   status: z.enum(STATUS).default('ok'),
   notes: optText(20_000),
+  /** Eigener Mietpreis pro Stück */
+  rentalPrice: optPrice,
   /** Baugruppe, zu der der Artikel gehört */
   groupId: z.string().max(40).nullish().transform((v) => (v === undefined ? undefined : v || null)),
 });

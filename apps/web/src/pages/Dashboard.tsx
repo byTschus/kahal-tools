@@ -8,6 +8,8 @@ import { useApi, type ApiError } from '../lib/api';
 import { useCan, useMe } from '../lib/auth';
 import { fmtDate, fmtNumber, isoDate } from '../lib/format';
 import type { Broadcast, Podcast, ToolKey, VisitorCount } from '../lib/types';
+import { today } from '../lib/rental';
+import { period, rentalState, type RentalSummary } from './rental/shared';
 import { ARTICLE_STATUS, type Article, type DefectReport } from './material/shared';
 import type { WikiOverview } from './wiki/types';
 
@@ -22,6 +24,7 @@ const WIDGETS: Record<ToolKey, () => ReactNode> = {
   podcast: PodcastWidget,
   visitors: VisitorsWidget,
   material: MaterialWidget,
+  rental: RentalWidget,
   wiki: WikiWidget,
   passwords: PasswordsWidget,
 };
@@ -194,6 +197,24 @@ function MaterialWidget() {
         <WidgetRow key={a.id} to={`/material?article=${a.id}`} title={a.name} aside={<Badge color={ARTICLE_STATUS[a.status].color}>{ARTICLE_STATUS[a.status].label}</Badge>} />
       ))}
       {!open.length && !broken.length && <p className="muted">{articles?.length ? 'Keine Defekte und keine offenen Meldungen.' : 'Noch kein Material erfasst.'}</p>}
+    </Widget>
+  );
+}
+
+function RentalWidget() {
+  const can = useCan();
+  const { data, error } = useApi<RentalSummary[]>('/api/rental/rentals');
+  const now = today();
+  const state = (r: RentalSummary) => rentalState(r, now);
+  const overdue = (data ?? []).filter((r) => state(r).label === 'Überfällig');
+  const next = (data ?? []).filter((r) => r.status !== 'cancelled' && r.endDate >= now && !overdue.includes(r)).sort((a, b) => a.startDate.localeCompare(b.startDate));
+  const shown = [...overdue, ...next].slice(0, 4);
+  return (
+    <Widget tool="rental" error={error} loading={!data} action={can('rental', 'create') ? { to: '/material?tab=rentals&rental=new', label: 'Vermietung' } : undefined}>
+      {shown.map((r) => (
+        <WidgetRow key={r.id} to={`/material?tab=rentals&rental=${r.id}`} title={r.title} sub={[period(r.startDate, r.endDate), r.customer].filter(Boolean).join(' · ')} aside={<Badge color={state(r).color}>{state(r).label}</Badge>} />
+      ))}
+      {!shown.length && <p className="muted">Keine aktuellen Vermietungen.</p>}
     </Widget>
   );
 }

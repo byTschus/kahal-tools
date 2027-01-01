@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { config } from '../config.js';
 import { prisma } from '../db.js';
-import { can, explicitPermissions } from '../permissions.js';
+import { can, explicitPermissions, type ToolKey } from '../permissions.js';
 import { getSettings, saveSettings } from '../settings.js';
 import { mailEnabled, sendMail } from './mail.js';
 import { composeMail } from './mailTemplates.js';
@@ -18,16 +18,16 @@ export async function ensureReportToken(tenantId: string, renew = false) {
 export const reportUrl = (token: string, articleId?: string) => `${config.appUrl}/melden/${token}${articleId ? `/${articleId}` : ''}`;
 
 /**
- * Wer bei Defektmeldungen benachrichtigt wird: aktive Benutzer mit dem Recht "Meldungen erhalten" beim Material
+ * Wer bei Defektmeldungen bzw. Vermietungen benachrichtigt wird: aktive Benutzer mit dem Recht "Meldungen erhalten" beim Tool
  * (ausdrücklich vergeben, direkt oder über eine Gruppe). Hat niemand dieses Recht, werden die Admins benachrichtigt.
  */
-export async function reportRecipients(tenantId: string) {
+export async function reportRecipients(tenantId: string, tool: ToolKey = 'material') {
   const users = await prisma.user.findMany({
     where: { tenantId, status: 'active' },
     include: { groups: { include: { group: true } } },
     orderBy: { name: 'asc' },
   });
-  const explicit = users.filter((u) => can(explicitPermissions(u), 'material', 'notify'));
+  const explicit = users.filter((u) => can(explicitPermissions(u), tool, 'notify'));
   const list = explicit.length ? explicit : users.filter((u) => u.isAdmin);
   return { fallbackToAdmins: !explicit.length, users: list.map((u) => ({ id: u.id, name: u.name, email: u.email })) };
 }

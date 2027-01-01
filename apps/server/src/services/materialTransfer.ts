@@ -28,6 +28,7 @@ export const COLUMNS = [
   { key: 'purchaseDate', label: 'Kaufdatum', aliases: ['gekauft am', 'datum'] },
   { key: 'purchasePrice', label: 'Kaufpreis', aliases: ['preis'] },
   { key: 'currency', label: 'Währung', aliases: ['waehrung'] },
+  { key: 'rentalPrice', label: 'Mietpreis', aliases: [] },
   { key: 'productUrl', label: 'Link', aliases: ['link zum artikel', 'url', 'produktlink'] },
   { key: 'imageUrl', label: 'Bild', aliases: ['bild (url)', 'bild-url', 'image'] },
   { key: 'description', label: 'Beschreibung', aliases: [] },
@@ -64,6 +65,7 @@ export async function exportRows(tenantId: string) {
       group: a.group?.name ?? '',
       inventoryNumber: a.inventoryNumber ?? '',
       status: a.status,
+      rentalPrice: a.rentalPrice == null ? null : Number(a.rentalPrice),
       productUrl: a.productUrl ?? '',
       imageUrl: a.imageUrl && /^https?:\/\//i.test(a.imageUrl) ? a.imageUrl : '',
       description: a.description ?? '',
@@ -242,6 +244,11 @@ export function rowToArticle(data: Row, columns: ColumnKey[]) {
     const status = parseStatus(data.status);
     if (status === 'invalid') errors.push(`Status „${text(data.status, 50)}“ unbekannt (In Ordnung, Defekt, In Reparatur, Ausgemustert)`);
     else out.status = status ?? 'ok';
+  }
+  if (has('rentalPrice')) {
+    const rentalPrice = parsePrice(data.rentalPrice);
+    if (rentalPrice === 'invalid') errors.push('Mietpreis ist keine Zahl');
+    else out.rentalPrice = rentalPrice;
   }
   // Kauf: nur wenn die Zeile Kaufangaben enthält
   const date = has('purchaseDate') ? parseDay(data.purchaseDate) : null;

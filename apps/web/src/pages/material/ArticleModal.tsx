@@ -8,6 +8,8 @@ import { useCan } from '../../lib/auth';
 import { PurchaseReceipts } from './ArticleFiles';
 import { ArticleForm } from './ArticleForm';
 import { ReportsSection } from './Reports';
+import { today } from '../../lib/rental';
+import { chf, period, type CalendarRental } from '../rental/shared';
 import { ARTICLE_STATUS, dateOnly, imageSrc, lastPurchaseOf, totals, type Article, type ArticleDetail, type ArticleGroup } from './shared';
 
 /** Artikel: zuerst die Übersicht, bearbeitet wird erst auf Knopfdruck */
@@ -104,6 +106,8 @@ function ArticleView({
   const editable = can('material', 'edit');
   const open = a.reports.filter((r) => r.status !== 'resolved').length;
   const lastPurchase = lastPurchaseOf(a);
+  const from = today();
+  const { data: rentals } = useApi<CalendarRental[]>(`/api/rental/calendar?article=${a.id}&from=${from}&to=${Number(from.slice(0, 4)) + 1}${from.slice(4).replace('-02-29', '-02-28')}`);
   const count = (n: number) => (n ? ` (${n})` : '');
   /** Nur ausgefüllte Angaben zeigen */
   const facts = [
@@ -111,6 +115,7 @@ function ArticleView({
     ['Kaufwert', totals([a])],
     ['Letzter Kauf', lastPurchase && dateOnly(lastPurchase)],
     ['Inventar-Nr.', a.inventoryNumber],
+    ['Mietpreis', a.rentalPrice != null && `CHF ${chf(a.rentalPrice)}`],
     ['Kategorie', [a.category, a.subcategory].filter(Boolean).join(' › ')],
   ].filter((f): f is [string, string] => Boolean(f[1]));
 
@@ -187,6 +192,16 @@ function ArticleView({
         </div>
       </div>
       <Alert>{status.error}</Alert>
+      {rentals && rentals.length > 0 && (
+        <Alert kind="info">
+          {rentals.slice(0, 4).map((r) => (
+            <div key={r.id}>
+              <b>{period(r.startDate, r.endDate)}</b>: {r.items.reduce((sum, i) => sum + i.quantity, 0)} {r.status === 'confirmed' ? 'vermietet' : 'in einer Offerte'} ({r.title})
+            </div>
+          ))}
+          {rentals.length > 4 && <div>und {rentals.length - 4} weitere</div>}
+        </Alert>
+      )}
 
       <div>
         <Tabs<Tab>

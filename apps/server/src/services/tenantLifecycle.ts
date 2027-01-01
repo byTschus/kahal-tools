@@ -182,6 +182,7 @@ async function purgeTenantData(tenantId: string) {
   await inBatches(() => prisma.wikiFile.findMany(page), (ids) => prisma.wikiFile.deleteMany({ where: { id: { in: ids } } }));
   await inBatches(() => prisma.articleFile.findMany(page), (ids) => prisma.articleFile.deleteMany({ where: { id: { in: ids } } }));
   await inBatches(() => prisma.defectReportFile.findMany(page), (ids) => prisma.defectReportFile.deleteMany({ where: { id: { in: ids } } }));
+  await inBatches(() => prisma.rentalDocument.findMany(page), (ids) => prisma.rentalDocument.deleteMany({ where: { id: { in: ids } } }));
   await inBatches(() => prisma.wikiPage.findMany(page), (ids) => prisma.wikiPage.deleteMany({ where: { id: { in: ids } } }));
   await prisma.wikiSpace.deleteMany({ where });
   await prisma.passwordEntry.deleteMany({ where });

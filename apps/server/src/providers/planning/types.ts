@@ -35,6 +35,21 @@ export interface PlanningPerson {
   avatarUrl?: string;
 }
 
+/** Name und Adresse einer Person oder der Gemeinde, soweit das Planungstool sie kennt (für Offerten und Rechnungen) */
+export interface PlanningContact {
+  name: string;
+  email?: string;
+  phone?: string;
+  /** Strasse und Hausnummer */
+  address?: string;
+  zip?: string;
+  city?: string;
+  /** Ländercode, z.B. CH */
+  country?: string;
+  website?: string;
+  logoUrl?: string;
+}
+
 /** z.B. ein "Service Type" in Planning Center oder ein Kalender in ChurchTools */
 export interface PlanningEventSource {
   id: string;
@@ -71,6 +86,10 @@ export interface PlanningClient {
   listEvents(opts: { from?: Date; to?: Date; sourceIds?: string[]; order?: 'asc' | 'desc'; limit?: number }): Promise<PlanningEventSummary[]>;
   getEvent(id: string): Promise<PlanningEventDetail>;
   searchPeople(query: string): Promise<PlanningPerson[]>;
+  /** Adresse und Telefonnummer einer Person */
+  getPersonContact(id: string): Promise<PlanningContact>;
+  /** Angaben zur Gemeinde; die Adresse fehlt, wenn das Planungstool keine kennt */
+  getOrgContact(): Promise<PlanningContact>;
 }
 
 export interface PlanningProvider {

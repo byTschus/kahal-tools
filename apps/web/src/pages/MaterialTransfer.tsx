@@ -36,6 +36,7 @@ const COLUMN_LABEL: Record<string, string> = {
   purchaseDate: 'Kaufdatum',
   purchasePrice: 'Kaufpreis',
   currency: 'Währung',
+  rentalPrice: 'Mietpreis',
   productUrl: 'Link',
   imageUrl: 'Bild',
   description: 'Beschreibung',

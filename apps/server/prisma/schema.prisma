@@ -58,6 +58,11 @@ model Tenant {
   articles           Article[]
   articleGroups      ArticleGroup[]
   articlePurchases   ArticlePurchase[]
+  customers          Customer[]
+  rentals            Rental[]
+  rentalDocuments    RentalDocument[]
+  rentalCounters     RentalCounter[]
+  rentalLogo         RentalLogo?
   articleFiles       ArticleFile[]
   defectReports      DefectReport[]
   defectReportFiles  DefectReportFile[]
@@ -360,6 +365,8 @@ model Article {
   /// ok | defect | repair | retired
   status          String        @default("ok")
   notes           String?       @db.Text
+  /// Eigener Mietpreis pro Stück (sonst Prozentsatz des Neupreises aus den Einstellungen)
+  rentalPrice     Decimal?      @db.Decimal(10, 2)
   createdById     String?
   createdAt       DateTime      @default(now())
   updatedAt       DateTime      @updatedAt
@@ -375,12 +382,12 @@ model Article {
   /// Käufe (gleicher Artikel zu verschiedenen Daten/Preisen gekauft)
   purchases ArticlePurchase[]
   wikiPages WikiPageArticle[]
+  rentals   RentalItem[]
 
   @@index([tenantId, category, subcategory])
   @@index([groupId])
 }
 
-/// Baugruppe: fasst einzeln erfasste Artikel zusammen, die als Einheit verwendet werden (erscheint als ein Eintrag in der Liste)
 /// Ein Kauf eines Artikels: Anzahl, Stückpreis, Datum
 model ArticlePurchase {
   id            String             @id @default(cuid())
@@ -400,6 +407,7 @@ model ArticlePurchase {
   @@index([tenantId])
 }
 
+/// Baugruppe: fasst einzeln erfasste Artikel zusammen, die als Einheit verwendet werden (erscheint als ein Eintrag in der Liste)
 model ArticleGroup {
   id          String        @id @default(cuid())
   tenantId    String
@@ -673,4 +681,129 @@ model OperatorLoginToken {
   email     String   @db.VarChar(190)
   expiresAt DateTime
   createdAt DateTime @default(now())
+}
+
+/// Kunde einer Vermietung, von Hand erfasst oder aus dem Planungstool übernommen
+model Customer {
+  id         String   @id @default(cuid())
+  tenantId   String
+  tenant     Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  /// ID der Person im Planungstool, wenn sie von dort übernommen wurde
+  externalId String?
+  /// Person oder Organisation
+  name       String   @db.VarChar(190)
+  /// Kontaktperson bei Organisationen
+  contact    String?  @db.VarChar(190)
+  address    String?  @db.VarChar(190)
+  zip        String?  @db.VarChar(16)
+  city       String?  @db.VarChar(100)
+  country    String   @default("CH") @db.VarChar(2)
+  email      String?  @db.VarChar(190)
+  phone      String?  @db.VarChar(60)
+  notes      String?  @db.Text
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+  rentals    Rental[]
+
+  @@index([tenantId, name])
+}
+
+/// Vermietung: Materialliste mit Zeitraum, daraus entstehen Offerte und Rechnung
+model Rental {
+  id              String    @id @default(cuid())
+  tenantId        String
+  tenant          Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  title           String    @db.VarChar(190)
+  /// draft | offered | confirmed | cancelled
+  status          String    @default("draft")
+  customerId      String?
+  customer        Customer? @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  /// Erster und letzter Tag, an dem das Material weg ist
+  startDate       DateTime  @db.Date
+  endDate         DateTime  @db.Date
+  /// Verrechnete Tage (Vorschlag: alle Tage des Zeitraums)
+  days            Int       @default(1)
+  discountPercent Decimal   @default(0) @db.Decimal(5, 2)
+  notes           String?   @db.Text
+  /// Texte nur für diese Vermietung (null = Standardtext aus den Einstellungen)
+  offerIntro      String?   @db.Text
+  offerTerms      String?   @db.Text
+  invoiceIntro    String?   @db.Text
+  invoiceTerms    String?   @db.Text
+  offerNumber     String?   @db.VarChar(40)
+  /// Nummer der gültigen Rechnung (null = keine oder storniert); solange sie gesetzt ist, sind die Angaben gesperrt
+  invoiceNumber   String?   @db.VarChar(40)
+  invoiceDue      DateTime? @db.Date
+  paidAt          DateTime?
+  createdById     String?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  items     RentalItem[]
+  documents RentalDocument[]
+
+  @@index([tenantId, startDate])
+  @@index([customerId])
+}
+
+/// Position einer Vermietung: Material oder freie Position (z.B. Transport)
+model RentalItem {
+  id          String   @id @default(cuid())
+  rentalId    String
+  rental      Rental   @relation(fields: [rentalId], references: [id], onDelete: Cascade)
+  /// null bei freien Positionen und gelöschten Artikeln
+  articleId   String?
+  article     Article? @relation(fields: [articleId], references: [id], onDelete: SetNull)
+  position    Int
+  /// Bezeichnung zum Zeitpunkt der Erfassung
+  name        String   @db.VarChar(255)
+  description String?  @db.VarChar(500)
+  quantity    Int      @default(1)
+  unitPrice   Decimal  @default(0) @db.Decimal(10, 2)
+  /// Preis gilt pro Tag (sonst einmalig für die ganze Vermietung)
+  perDay      Boolean  @default(true)
+
+  @@index([rentalId])
+  @@index([articleId])
+}
+
+/// Erstellte Offerte oder Rechnung, unverändert aufbewahrt
+model RentalDocument {
+  id          String    @id @default(cuid())
+  tenantId    String
+  tenant      Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  rentalId    String
+  rental      Rental    @relation(fields: [rentalId], references: [id], onDelete: Cascade)
+  /// offer | invoice
+  kind        String
+  number      String    @db.VarChar(40)
+  total       Decimal   @db.Decimal(10, 2)
+  data        Bytes     @db.MediumBlob
+  createdById String?
+  createdAt   DateTime  @default(now())
+  /// Rechnung storniert
+  voidedAt    DateTime?
+
+  @@index([rentalId])
+  @@index([tenantId, kind, number])
+}
+
+/// Fortlaufende Nummern von Offerten und Rechnungen pro Jahr
+model RentalCounter {
+  tenantId String
+  tenant   Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  kind     String
+  year     Int
+  last     Int    @default(0)
+
+  @@id([tenantId, kind, year])
+}
+
+/// Logo der Gemeinde für Offerten und Rechnungen (PNG oder JPEG)
+model RentalLogo {
+  tenantId  String   @id
+  tenant    Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  mimeType  String   @db.VarChar(100)
+  data      Bytes    @db.MediumBlob
+  updatedAt DateTime @updatedAt
 }

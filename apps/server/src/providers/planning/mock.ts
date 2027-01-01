@@ -96,6 +96,16 @@ class MockClient implements PlanningClient {
     const q = query.toLowerCase();
     return MOCK_PEOPLE.filter((p) => p.name.toLowerCase().includes(q) || p.email.includes(q));
   }
+
+  async getPersonContact(id: string) {
+    const person = MOCK_PEOPLE.find((p) => p.externalId === id);
+    if (!person) throw new HttpError(404, 'Person nicht gefunden');
+    return { name: person.name, email: person.email, phone: '044 123 45 67', address: 'Beispielweg 3', zip: '8000', city: 'Zürich', country: 'CH' };
+  }
+
+  async getOrgContact() {
+    return { name: 'Demo-Gemeinde', address: 'Kirchgasse 1', zip: '8000', city: 'Zürich', country: 'CH', website: 'https://example.org' };
+  }
 }
 
 export const mockProvider: PlanningProvider = {

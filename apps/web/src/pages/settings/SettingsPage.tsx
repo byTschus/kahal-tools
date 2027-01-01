@@ -1,5 +1,5 @@
 import { Navigate, useNavigate, useParams } from 'react-router-dom';
-import { BookUser, Building2, CalendarDays, Mic, Package, Radio, Users, UsersRound, type LucideIcon } from 'lucide-react';
+import { BookUser, Building2, CalendarDays, HandCoins, Mic, Package, Radio, Users, UsersRound, type LucideIcon } from 'lucide-react';
 import { PageHeader, Tabs } from '../../components/ui';
 import { Workspace } from '../../components/Workspace';
 import { confirmLeave } from '../../lib/unsaved';
@@ -13,8 +13,9 @@ import { TenantSettings } from './TenantSettings';
 import { UsersSettings } from './UsersSettings';
 import { VisitorSettings } from './VisitorSettings';
 import { MaterialSettings } from './MaterialSettings';
+import { RentalSettings } from './RentalSettings';
 
-type TabKey = 'users' | 'groups' | 'planning' | 'livestream' | 'podcast' | 'visitors' | 'material' | 'tenant';
+type TabKey = 'users' | 'groups' | 'planning' | 'livestream' | 'podcast' | 'visitors' | 'material' | 'rental' | 'tenant';
 
 const ICONS: Record<TabKey, LucideIcon> = {
   users: Users,
@@ -24,11 +25,12 @@ const ICONS: Record<TabKey, LucideIcon> = {
   podcast: Mic,
   visitors: BookUser,
   material: Package,
+  rental: HandCoins,
   tenant: Building2,
 };
 const NAV: { label: string; keys: TabKey[] }[] = [
   { label: 'Personen', keys: ['users', 'groups'] },
-  { label: 'Tools', keys: ['livestream', 'podcast', 'visitors', 'material'] },
+  { label: 'Tools', keys: ['livestream', 'podcast', 'visitors', 'material', 'rental'] },
   { label: 'Gemeinde', keys: ['planning', 'tenant'] },
 ];
 
@@ -49,6 +51,7 @@ export function SettingsPage() {
     { key: 'podcast', label: 'Podcast', visible: can('podcast', 'settings') },
     { key: 'visitors', label: 'Besucherzähler', visible: can('visitors', 'settings') },
     { key: 'material', label: 'Material', visible: can('material', 'settings') },
+    { key: 'rental', label: 'Vermietung', visible: can('rental', 'settings') },
     { key: 'tenant', label: 'Gemeinde', visible: admin },
   ];
   const visible = tabs.filter((t) => t.visible);
@@ -92,6 +95,7 @@ export function SettingsPage() {
           {current === 'podcast' && <PodcastSettings />}
           {current === 'visitors' && <VisitorSettings />}
           {current === 'material' && <MaterialSettings />}
+          {current === 'rental' && <RentalSettings />}
           {current === 'tenant' && <TenantSettings />}
         </Workspace>
       </div>

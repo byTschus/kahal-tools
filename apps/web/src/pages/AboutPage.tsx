@@ -6,7 +6,7 @@ const TOOLS: { icon: LucideIcon; name: string; text: string }[] = [
   { icon: Radio, name: 'Livestream', text: 'Streams direkt aus dem Gottesdienstplan anlegen: Titel, Beschreibung, Startzeit und Vorschaubild kommen aus dem Plan.' },
   { icon: Mic, name: 'Podcast', text: 'Die Predigt aus dem Livestream herausschneiden und als Podcast veröffentlichen, auf Wunsch automatisch.' },
   { icon: Users, name: 'Besucherzähler', text: 'Besucher vor Ort und im Livestream erfassen und über die Zeit auswerten.' },
-  { icon: Package, name: 'Material', text: 'Geräte, Käufe und Quittungen verwalten. Defekte lassen sich ohne Anmeldung melden, etwa per QR-Code am Gerät.' },
+  { icon: Package, name: 'Material', text: 'Geräte, Käufe und Quittungen verwalten. Defekte lassen sich ohne Anmeldung melden, etwa per QR-Code am Gerät. Material vermieten, mit Kalender, Offerte und QR-Rechnung.' },
   { icon: BookOpen, name: 'Wiki', text: 'Anleitungen, Kanallisten und Netzwerkschemas an einem Ort, mit Diagrammen und Zeichnungen.' },
   { icon: KeyRound, name: 'Passwörter', text: 'Zugangsdaten der Gemeinde verschlüsselt ablegen und gezielt mit dem Team teilen.' },
 ];

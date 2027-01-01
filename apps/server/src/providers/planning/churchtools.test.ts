@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 process.env.SESSION_SECRET ||= 'test-session-secret-mit-genug-zeichen';
 process.env.ENCRYPTION_KEY ||= 'test-encryption-key-mit-genug-zeichen';
 
-const { isSupportedVersion, normalizeHost, responsibleText, toDetail, toPerson, toSummary } = await import('./churchtoolsMap.js');
+const { isSupportedVersion, normalizeHost, responsibleText, toContact, toDetail, toPerson, toSummary } = await import('./churchtoolsMap.js');
 const { churchtoolsProvider, probeChurchTools, transport } = await import('./churchtools.js');
 const { safeRequest } = await import('../../lib/safeFetch.js');
 const { render } = await import('../../lib/template.js');
@@ -148,6 +148,18 @@ test('Person', () => {
     name: 'Anna Admin',
     email: 'anna@example.org',
     avatarUrl: undefined,
+  });
+});
+
+test('Adresse einer Person', () => {
+  assert.deepEqual(toContact({ id: 5, firstName: 'Anna', lastName: 'Admin', email: '', street: 'Weg 3', zip: '8000', city: ' Zürich ', country: null, phonePrivate: '044 123 45 67', mobile: '' }), {
+    name: 'Anna Admin',
+    email: undefined,
+    phone: '044 123 45 67',
+    address: 'Weg 3',
+    zip: '8000',
+    city: 'Zürich',
+    country: undefined,
   });
 });
 

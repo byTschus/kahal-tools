@@ -10,7 +10,7 @@ export const ACTIONS = [
   { key: 'edit', label: 'Bearbeiten' },
   { key: 'delete', label: 'Löschen' },
   { key: 'settings', label: 'Einstellungen' },
-  /** Nur Material: wird bei Defektmeldungen per E-Mail benachrichtigt */
+  /** Material: E-Mail bei Defektmeldungen. Vermietung: E-Mail, wenn Material definitiv vermietet wird */
   { key: 'notify', label: 'Meldungen erhalten' },
 ] as const;
 
@@ -24,6 +24,8 @@ export const TOOLS = [
   { key: 'podcast', label: 'Podcast', actions: BASIC },
   { key: 'visitors', label: 'Besucherzähler', actions: BASIC },
   { key: 'material', label: 'Material', actions: [...BASIC, 'notify'] as ActionKey[] },
+  /** Teil des Material-Tools, aber mit eigenen Rechten: hier liegen Adressen von Kunden und Rechnungen */
+  { key: 'rental', label: 'Vermietung', actions: [...BASIC, 'notify'] as ActionKey[] },
   { key: 'wiki', label: 'Wiki', actions: BASIC },
   { key: 'passwords', label: 'Passwörter', actions: BASIC },
 ] as const;

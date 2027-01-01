@@ -1,5 +1,8 @@
+import { isIBANValid } from 'swissqrbill/utils';
 import { z } from 'zod';
 import { prisma } from './db.js';
+
+const line = (max: number) => z.string().trim().max(max).default('');
 
 /** Einstellungen pro Tool inkl. Standardwerte. Neues Tool -> Schema hier ergänzen. */
 export const settingsSchemas = {
@@ -125,6 +128,51 @@ export const settingsSchemas = {
     reportToken: z.string().default(''),
     /** Öffentliche Meldeseite aktiv */
     reportEnabled: z.boolean().default(true),
+  }),
+  rental: z.object({
+    /** Mietpreise gelten pro Tag oder einmal pro Vermietung */
+    priceMode: z.enum(['day', 'rental']).default('day'),
+    /** Mietpreis in Prozent des Neupreises, wenn der Artikel keinen eigenen Mietpreis hat */
+    percent: z.coerce.number().min(0).max(100).default(5),
+    /** Mehrwertsteuer in Prozent (0 = nicht mehrwertsteuerpflichtig); kommt zu den Preisen dazu */
+    vatRate: z.coerce.number().min(0).max(50).default(0),
+    vatNumber: line(40),
+    offerValidDays: z.coerce.number().int().min(1).max(365).default(30),
+    paymentDays: z.coerce.number().int().min(0).max(365).default(30),
+    /** Absender auf Offerte und Rechnung; Längen nach den Vorgaben der QR-Rechnung */
+    sender: z
+      .object({
+        name: line(70),
+        address: line(70),
+        zip: line(16),
+        city: line(35),
+        country: z
+          .string()
+          .trim()
+          .toUpperCase()
+          .regex(/^[A-Z]{2}$/, 'Ländercode mit zwei Buchstaben, z.B. CH')
+          .default('CH'),
+        email: line(190),
+        phone: line(60),
+        website: line(190),
+      })
+      .prefault({}),
+    iban: z
+      .string()
+      .default('')
+      .transform((v) => v.replace(/\s+/g, '').toUpperCase())
+      .refine((v) => !v || (/^(CH|LI)\d{2}[0-9A-Z]{17}$/.test(v) && isIBANValid(v)), 'Keine gültige Schweizer IBAN'),
+    /** Nur mit QR-IBAN: von der Bank vorgegebener Anfang der Referenznummer (Kunden- oder BESR-ID) */
+    referencePrefix: z.string().trim().regex(/^\d{0,12}$/, 'Höchstens 12 Ziffern').default(''),
+    offerIntro: z.string().max(3000).default('Guten Tag {{kunde}}\n\nVielen Dank für die Anfrage. Gerne offerieren wir das folgende Material zur Miete vom {{von}} bis {{bis}}.'),
+    offerTerms: z
+      .string()
+      .max(5000)
+      .default(
+        'Abholung und Rückgabe nach Absprache. Das Material ist in dem Zustand zurückzugeben, in dem es übernommen wurde. Für Verlust und für Schäden während der Mietdauer haftet die Mieterin oder der Mieter; die Versicherung ist ihre bzw. seine Sache. Eine Weitervermietung ist nicht gestattet.\n\nDie Reservation ist verbindlich, sobald wir die unterschriebene Offerte oder eine schriftliche Zusage erhalten haben.\n\nFreundliche Grüsse\n{{gemeinde}}',
+      ),
+    invoiceIntro: z.string().max(3000).default('Guten Tag {{kunde}}\n\nFür die Miete vom {{von}} bis {{bis}} stellen wir folgende Positionen in Rechnung.'),
+    invoiceTerms: z.string().max(5000).default('Zahlbar bis {{zahlbarBis}} ohne Abzug. Vielen Dank.\n\nFreundliche Grüsse\n{{gemeinde}}'),
   }),
   visitors: z.object({
     livestreamEnabled: z.boolean().default(false),

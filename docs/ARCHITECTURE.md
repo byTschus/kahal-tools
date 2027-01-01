@@ -81,6 +81,15 @@ Ressourcen sparen: Der Worker lädt **nur die Audiospur** und **nur den gewählt
 * Produktdaten aus einem Link: `lib/productMeta.ts` liest JSON-LD (`Product`, `BreadcrumbList`), dann Open-Graph/Meta-Tags. Abrufe sind gegen SSRF geschützt (nur http/https, keine privaten IP-Adressen, Weiterleitungen werden einzeln geprüft, Grössen- und Zeitlimit).
 * Öffentliche Meldeseite: serverseitig gerendertes HTML unter `/melden/<token>[/<artikel>]` (`routes/defectReport.ts`), Token in den Material-Einstellungen, `noindex`, Honeypot-Feld und Ratenlimit pro IP (vor dem Einlesen der Fotos). Das Formular wird als `multipart/form-data` mit `busboy` gelesen (`lib/multipart.ts`: max. 3 Dateien à 10 MB, Felder begrenzt); der Bildtyp wird am Dateiinhalt erkannt (`detectImageType`), nicht an der Angabe des Browsers. Fotos sind in der App nur angemeldet über `/api/material/report-files/:id` abrufbar (`nosniff`).
 
+## Vermietung
+
+* `Customer`, `Rental` (Zeitraum als `DATE`, `status` `draft|offered|confirmed|cancelled`), `RentalItem` (Name und Preis als Kopie, `articleId` `SET NULL`), `RentalDocument` (erstellte PDFs, unveränderlich), `RentalCounter` (Nummern pro Gemeinde, Art und Jahr), `RentalLogo`. Eigener Rechte-Schlüssel `rental`, Oberfläche in `pages/MaterialPage.tsx` und `pages/rental/`.
+* `services/rentalMath.ts` (rein, getestet): Mietpreis, Summen, Verfügbarkeit (`peakUsage`: höchste gleichzeitige Belegung), Zahlungsreferenz. `apps/web/src/lib/rental.ts` rechnet dieselben Summen für die Anzeige beim Bearbeiten.
+* `services/rentalPdf.ts`: PDF mit `pdfkit`, Zahlteil mit `swissqrbill`. Die eingebaute Schrift kennt nur westeuropäische Zeichen (`pdfText` ersetzt andere).
+* `services/rentals.ts`: `issueDocument` sperrt die Vermietung (`FOR UPDATE`), zählt die Nummer hoch und speichert das PDF in einer Transaktion. Solange `Rental.invoiceNumber` gesetzt ist, lehnt der Server Änderungen ab. `notifyRental` verschickt die Mailvorlage `rental`.
+* Adressen kommen über `getPersonContact` und `getOrgContact` aus dem Planungstool, mit dem Zugang der angemeldeten Person.
+* `GET /api/rental/calendar` ist auch mit `material:view` erlaubt und liefert darum weder Kunden noch Preise.
+
 ## Wiki
 
 * `WikiSpace` (Bereich, `groupIds` wie bei `PasswordCategory`) → `WikiPage` (Baum über `parentId`, Reihenfolge `position`, Inhalt Markdown) → `WikiRevision` (jede gespeicherte Fassung), `WikiFile` (Bilder und Anhänge, `LONGBLOB`), `WikiPageArticle` (Verknüpfung zum Material). Routen in `routes/wiki.ts`, Baum- und Suchlogik in `services/wikiTree.ts`.

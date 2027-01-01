@@ -23,6 +23,8 @@ export interface Article {
   purchases: Purchase[];
   status: ArticleStatus;
   notes: string | null;
+  /** Eigener Mietpreis pro Stück (null = Prozentsatz des Neupreises) */
+  rentalPrice: number | null;
   /** Baugruppe, zu der der Artikel gehört */
   groupId: string | null;
   fileCount?: number;
