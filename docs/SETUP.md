@@ -203,11 +203,15 @@ Ohne Prüfung sehen neue Gemeinden beim Verbinden eine Warnseite, und insgesamt 
 
 1. Die Version mit der öffentlichen Startseite muss online sein. Google verlangt eine Startseite, die die App beschreibt, ohne Anmeldung erreichbar ist und auf die Datenschutzerklärung verlinkt. Eine reine Anmeldeseite genügt nicht.
 2. `LEGAL_NAME`, `LEGAL_ADDRESS` und `LEGAL_EMAIL` in der Server-`.env` müssen gesetzt sein (Kontrolle: `/impressum`).
-3. In der [Google Search Console](https://search.google.com/search-console) die Domain bestätigen (Typ „Domain“, TXT-Eintrag im DNS), mit demselben Google-Konto wie das Google-Projekt.
+3. In der [Google Search Console](https://search.google.com/search-console) die Domain bestätigen, mit demselben Google-Konto, das im Google-Projekt Inhaber oder Bearbeiter ist:
+   1. **Property hinzufügen → Domain**, `kahal.tools` eingeben. Google zeigt einen Text, der mit `google-site-verification=` beginnt.
+   2. Im DNS der Domain (bei Infomaniak: **Domain → DNS-Zone → Eintrag hinzufügen**) einen Eintrag vom Typ **TXT** mit leerem Namen (bzw. `@`) und diesem Text anlegen. Bestehende TXT-Einträge (`v=spf1 …`) bleiben stehen.
+   3. Nach einigen Minuten in der Search Console **Bestätigen**. Den TXT-Eintrag danach stehen lassen, sonst verfällt die Bestätigung.
+   4. Bis zum Prüfen des Brandings **24 Stunden warten**, sonst meldet Google weiter „nicht auf Sie registriert“.
 
 **Beantragen** in der [Google Auth Platform](https://console.cloud.google.com/auth/branding)
 
-1. **Branding:** App-Name `kahal.tools`, Logo (`apps/web/public/icon-512.png`, vorher auf 120 × 120 Pixel verkleinern), Startseite `https://kahal.tools`, Datenschutzerklärung `https://kahal.tools/datenschutz`, autorisierte Domain `kahal.tools`. Dann **Branding prüfen** und danach **Branding veröffentlichen**. Ein geprüftes Branding muss innert 7 Tagen veröffentlicht werden.
+1. **Branding:** App-Name `kahal.tools`, Logo [`docs/google-logo-120.png`](google-logo-120.png) (mit Schriftzug; das K allein lehnte Google ab, weil es die Marke nicht eindeutig zeige), Startseite `https://kahal.tools`, Datenschutzerklärung `https://kahal.tools/datenschutz`, autorisierte Domain `kahal.tools`. Dann **Branding prüfen** und danach **Branding veröffentlichen**. Ein geprüftes Branding muss innert 7 Tagen veröffentlicht werden.
 2. **Zielgruppe:** Extern, Status „In Produktion“.
 3. **Clients:** Nur der Client für kahal.tools bleibt im Projekt. Die Weiterleitungs-URI auf `localhost` gehört in ein eigenes Projekt für die Entwicklung.
 4. **Datenzugriff:** nur `https://www.googleapis.com/auth/youtube`, mit dieser Begründung:
