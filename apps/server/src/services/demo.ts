@@ -67,6 +67,27 @@ export function ensureDemo(language: Language, now = new Date()) {
   return run;
 }
 
+let queue: Promise<unknown> = Promise.resolve();
+
+/** Beide Sprachen gleichzeitig zu erneuern führt in der Datenbank fast immer zu einem Deadlock */
+function oneByOne<T>(fn: () => Promise<T>): Promise<T> {
+  const run = queue.then(fn);
+  queue = run.catch(() => undefined);
+  return run;
+}
+
+/** Konflikte mit Schreibzugriffen von anderswo (z.B. einer zweiten Server-Instanz): die Transaktion ist zurückgerollt, also wiederholen */
+async function retryOnConflict<T>(fn: () => Promise<T>, attempts = 5): Promise<T> {
+  for (let i = 1; ; i++) {
+    try {
+      return await fn();
+    } catch (err) {
+      if ((err as { code?: string }).code !== 'P2034' || i >= attempts) throw err;
+      await new Promise((resolve) => setTimeout(resolve, i * 100 * (1 + Math.random())));
+    }
+  }
+}
+
 async function prepare(language: Language, now: Date) {
   const key = { planningProvider: DEMO, externalOrgId: language };
   const data = { name: language === 'en' ? 'Demo church' : 'Demo-Gemeinde', language, timeZone: DEMO_ZONE, country: 'CH' };
@@ -79,8 +100,8 @@ async function prepare(language: Language, now: Date) {
   const stamp = `${VERSION}:${now.toISOString().slice(0, 10)}`;
   const marker = { tenantId_tool: { tenantId: tenant.id, tool: DEMO } };
   const isCurrent = (row: { data: Prisma.JsonValue } | null) => (row?.data as { stamp?: string } | undefined)?.stamp === stamp;
-  if (!isCurrent(await prisma.toolSetting.findUnique({ where: marker }))) {
-    await prisma.$transaction(
+  const refresh = () =>
+    prisma.$transaction(
       async (tx) => {
         // Sperrt die Zeile: Mehrere Server-Instanzen legen die Daten nicht gleichzeitig an
         await tx.tenant.update({ where: { id: tenant.id }, data });
@@ -89,9 +110,10 @@ async function prepare(language: Language, now: Date) {
         await seed(tx, tenant.id, language, now);
         await tx.toolSetting.create({ data: { tenantId: tenant.id, tool: DEMO, data: { stamp } } });
       },
-      { timeout: 60_000, maxWait: 15_000 },
+      // ReadCommitted sperrt weniger Zeilen, die anderen Gemeinden gehören
+      { timeout: 60_000, maxWait: 15_000, isolationLevel: 'ReadCommitted' },
     );
-  }
+  if (!isCurrent(await prisma.toolSetting.findUnique({ where: marker }))) await oneByOne(() => retryOnConflict(refresh));
   return { tid: tenant.id, uid };
 }
 

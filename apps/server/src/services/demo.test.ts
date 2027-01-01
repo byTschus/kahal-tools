@@ -91,6 +91,13 @@ test('Beispieldaten', { skip: skipDb }, async (t) => {
     assert.equal((await prisma.article.findUniqueOrThrow({ where: { id: 'demo-en-mixer' } })).name, 'Main hall mixer');
   });
 
+  await t.test('lassen sich für beide Sprachen gleichzeitig erneuern', async () => {
+    for (let day = 1; day <= 8; day++) {
+      const now = new Date(Date.UTC(2027, 1, day, 10));
+      await Promise.all([ensureDemo('de', now), ensureDemo('en', now)]);
+    }
+  });
+
   await t.test('passen zum Kanal: jeder Stream hat seinen Plan, der letzte noch keinen Podcast', async () => {
     const { tid } = await ensureDemo('de');
     const { client } = (await streamingFor(tid))!;
